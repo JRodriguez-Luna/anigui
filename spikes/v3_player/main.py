@@ -27,7 +27,7 @@ from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 
 from core.cpu import own_cpu_seconds  # noqa: E402
 
-import mpv_item  # noqa: E402,F401  (registers MpvItem with QML)
+import mpv_item  # noqa: E402,F401  pyflakes: ignore (registers MpvItem with QML)
 
 
 class Spike(QObject):
@@ -156,6 +156,10 @@ def main() -> int:
         last.update(cpu=cpu, t=now)
         spike.samples["cpu"].append(pct)
         spike.samples["uiFps"].append(fps)
+        st = video.property("stats") or {}
+        if "rendersPerSec" in st:
+            spike.samples.setdefault("renders", []).append(float(st["rendersPerSec"]))
+            spike.samples.setdefault("video", []).append(float(st["videoPerSec"]))
         spike.set(cpu=f"{pct:5.1f} %", uiFps=f"{fps:5.1f}")
 
     meter = QTimer(interval=1000)
@@ -178,9 +182,13 @@ def main() -> int:
             f"decoding     {stats.get('hwdec', '?')}",
             f"render loop  {os.environ.get('QSG_RENDER_LOOP', 'threaded')}",
             f"dropped      {stats.get('drops', '?')}",
+            f"renders/s    {avg(spike.samples.get('renders', [])):.1f} (new video frames/s {avg(spike.samples.get('video', [])):.1f})",
+            f"variant      {os.environ.get('SPIKE_VARIANT', 'default')}"
+            + ("  (time-pos observed every frame, 2.x style)" if os.environ.get("SPIKE_OBSERVE") else ""),
         ]
         text = "\n".join(lines)
-        (HERE / "results.txt").write_text(text + "\n")
+        name = os.environ.get("SPIKE_VARIANT")
+        (HERE / (f"results-{name}.txt" if name else "results.txt")).write_text(text + "\n")
         print(text, flush=True)
 
     app.aboutToQuit.connect(write_results)

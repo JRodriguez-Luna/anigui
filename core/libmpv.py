@@ -279,11 +279,17 @@ class GlRenderer:
         self._update = UPDATE_FN(lambda _ctx: fn())
         self.mpv.lib.mpv_render_context_set_update_callback(self.ctx, self._update, None)
 
-    def render(self, fbo: int, width: int, height: int, flip_y: bool = True) -> None:
+    def update_flags(self) -> int:
+        """What mpv has for the next render (RENDER_UPDATE_FRAME: a new picture). Call on the
+        render thread, then render(..., update=False)."""
+        return int(self.mpv.lib.mpv_render_context_update(self.ctx))
+
+    def render(self, fbo: int, width: int, height: int, flip_y: bool = True, update: bool = True) -> None:
         """flip_y: True for a window's own framebuffer (QOpenGLWidget); False for an offscreen
         one that Qt Quick shows as a texture (3.0)."""
         lib = self.mpv.lib
-        lib.mpv_render_context_update(self.ctx)
+        if update:
+            lib.mpv_render_context_update(self.ctx)
         target = _Fbo(fbo, width, height, 0)
         flip = c_int(1 if flip_y else 0)
         # Don't wait for the frame's display time inside render: that wait happens on

@@ -8,6 +8,7 @@ thread needs those callbacks in native code: a small C++ helper, measured later 
 
 from __future__ import annotations
 
+import os
 import time
 
 from PySide6.QtCore import Property, QTimer, Qt, Signal, Slot
@@ -27,6 +28,7 @@ class _Renderer(QQuickFramebufferObject.Renderer):
         super().__init__()
         self.item = item
         self.gl: libmpv.GlRenderer | None = None
+        self._size = (0, 0)
         item._renderer = self
 
     def release(self) -> None:
@@ -44,9 +46,16 @@ class _Renderer(QQuickFramebufferObject.Renderer):
             self.gl.on_update(item.frameReady.emit)
             item.renderReady.emit()
         fbo = self.framebufferObject()
-        self.gl.render(fbo.handle(), fbo.width(), fbo.height(), flip_y=False)
-        QQuickOpenGLUtils.resetOpenGLState()      # mpv leaves its own GL state behind
-        item._frames_drawn += 1
+        item._renders += 1
+        flags = self.gl.update_flags()
+        size = (fbo.width(), fbo.height())
+        # Only draw when mpv has a new picture (or the size changed): the framebuffer keeps
+        # the last one, so a redraw for the controls costs no video work.
+        if flags & libmpv.RENDER_UPDATE_FRAME or size != self._size:
+            self._size = size
+            self.gl.render(fbo.handle(), fbo.width(), fbo.height(), flip_y=False, update=False)
+            QQuickOpenGLUtils.resetOpenGLState()      # mpv leaves its own GL state behind
+            item._frames_drawn += 1
 
 
 @QmlElement
@@ -70,6 +79,8 @@ class MpvItem(QQuickFramebufferObject):
         self._duration = 0.0
         self._paused = False
         self._frames_drawn = 0
+        self._renders = 0
+        self._last_counts = (0, 0, time.monotonic())
         self._loaded_at: float | None = None
         self._first_frame_s: float | None = None
         self._stats: dict = {}
@@ -77,6 +88,8 @@ class MpvItem(QQuickFramebufferObject):
         self.frameReady.connect(self.update, Qt.ConnectionType.QueuedConnection)
         self.wakeup.connect(self._drain, Qt.ConnectionType.QueuedConnection)
         self.renderReady.connect(self._load, Qt.ConnectionType.QueuedConnection)
+        self._pos_timer = QTimer(self, interval=250)
+        self._pos_timer.timeout.connect(self._read_position)
         self._poll = QTimer(self, interval=1000)
         self._poll.timeout.connect(self._read_stats)
 
@@ -112,8 +125,12 @@ class MpvItem(QQuickFramebufferObject):
         opts.update(options or {})
         self.mpv = libmpv.Mpv(opts)
         self.mpv.on_wakeup(self.wakeup.emit)
-        for i, (name, fmt) in enumerate((("time-pos", libmpv.FORMAT_DOUBLE), ("duration", libmpv.FORMAT_DOUBLE),
-                                          ("pause", libmpv.FORMAT_FLAG)), start=1):
+        watched = [("duration", libmpv.FORMAT_DOUBLE), ("pause", libmpv.FORMAT_FLAG)]
+        if os.environ.get("SPIKE_OBSERVE"):        # 2.x style: an event for every frame
+            watched.append(("time-pos", libmpv.FORMAT_DOUBLE))
+        else:                                       # 3.0: read the position 4 times a second
+            self._pos_timer.start()
+        for i, (name, fmt) in enumerate(watched, start=1):
             self.mpv.observe(i, name, fmt)
         self._source, self._referrer, self._start = source, referrer, start
         self._tracks = list(tracks or [])
@@ -154,6 +171,14 @@ class MpvItem(QQuickFramebufferObject):
                 self._first_frame_s = time.monotonic() - self._loaded_at
                 self.firstFrame.emit(self._first_frame_s)
 
+    def _read_position(self) -> None:
+        if self.mpv is None or not self.mpv.handle:
+            return
+        pos = self.mpv.get_double("time-pos")
+        if pos is not None and abs(pos - self._position) >= 0.05:
+            self._position = pos
+            self.positionChanged.emit()
+
     def _read_stats(self) -> None:
         m = self.mpv
         if m is None or not m.handle:
@@ -166,6 +191,12 @@ class MpvItem(QQuickFramebufferObject):
             "codec": m.get("video-codec") or "",
             "videoFramesDrawn": self._frames_drawn,
         }
+        renders, drawn, t = self._last_counts
+        now = time.monotonic()
+        dt = max(1e-6, now - t)
+        self._stats["rendersPerSec"] = round((self._renders - renders) / dt, 1)
+        self._stats["videoPerSec"] = round((self._frames_drawn - drawn) / dt, 1)
+        self._last_counts = (self._renders, self._frames_drawn, now)
         self.statsChanged.emit()
 
     # -- what the controls call ------------------------------------------------------------
@@ -197,6 +228,7 @@ class MpvItem(QQuickFramebufferObject):
 
     def close(self) -> None:
         self._poll.stop()
+        self._pos_timer.stop()
         if self.mpv is not None:
             mpv, self.mpv = self.mpv, None
             mpv.close()

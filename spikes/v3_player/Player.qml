@@ -169,7 +169,6 @@ Window {
                     spacing: 2
                     IconButton { label: "Subtitles"; path: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" }
                     IconButton { label: "Episodes"; path: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" }
-                    IconButton { label: "Play on TV"; path: "M5 17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-1M12 15l5 6H7z" }
                     IconButton {
                         label: "Full screen"; path: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
                         onClicked: win.visibility = (win.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen)
@@ -201,6 +200,7 @@ Window {
                 + "\nVideo          " + (video.stats.size || "–") + " " + (video.stats.codec || "") + " @ " + (video.stats.fps || 0) + " fps"
                 + "\nDecoding       " + (video.stats.hwdec || "–")
                 + "\nDropped        " + (video.stats.drops !== undefined ? video.stats.drops : "–")
+                + "\nRenders/s      " + (video.stats.rendersPerSec !== undefined ? video.stats.rendersPerSec + "  (video " + video.stats.videoPerSec + ")" : "–")
                 + "\nGlass blur     " + (win.blurOn ? "on" : "off") + "   (B)"
                 + (spike.status ? "\n\n" + spike.status : "")
         }
