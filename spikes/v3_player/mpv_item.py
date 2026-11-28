@@ -39,7 +39,7 @@ class _Renderer(QQuickFramebufferObject.Renderer):
 
     def render(self) -> None:
         item = self.item
-        if item.mpv is None or not item.mpv.handle:
+        if item.mpv is None or not item.mpv.handle or os.environ.get("SPIKE_VONULL"):
             return
         if self.gl is None:
             self.gl = libmpv.GlRenderer(item.mpv, libmpv.gl_proc_address())
@@ -123,6 +123,9 @@ class MpvItem(QQuickFramebufferObject):
         opts = {"vo": "libmpv", "hwdec": "auto-safe", "keep-open": "yes", "osc": "no",
                 "input-default-bindings": "no", "terminal": "no", "ytdl": "no"}
         opts.update(options or {})
+        novideo = bool(os.environ.get("SPIKE_VONULL"))   # measuring: mpv's own cost, no picture
+        if novideo:
+            opts["vo"] = "null"
         self.mpv = libmpv.Mpv(opts)
         self.mpv.on_wakeup(self.wakeup.emit)
         watched = [("duration", libmpv.FORMAT_DOUBLE), ("pause", libmpv.FORMAT_FLAG)]
@@ -135,7 +138,10 @@ class MpvItem(QQuickFramebufferObject):
         self._source, self._referrer, self._start = source, referrer, start
         self._tracks = list(tracks or [])
         self._poll.start()
-        self.update()
+        if novideo:
+            QTimer.singleShot(0, self._load)
+        else:
+            self.update()
 
     def _load(self) -> None:
         if not self._source or self.mpv is None:

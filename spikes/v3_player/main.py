@@ -93,7 +93,8 @@ def main() -> int:
     spike = Spike()
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("spike", spike)
-    engine.load(QUrl.fromLocalFile(str(HERE / "Player.qml")))
+    # SPIKE_BARE=1: only the video and the readout, no controls (measuring what the controls cost)
+    engine.load(QUrl.fromLocalFile(str(HERE / ("Bare.qml" if os.environ.get("SPIKE_BARE") else "Player.qml"))))
     if not engine.rootObjects():
         return 1
     win: QQuickWindow = engine.rootObjects()[0]
