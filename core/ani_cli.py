@@ -279,7 +279,8 @@ def friendly(message: str) -> str:
 # -- Synchronous resolve (used by tests and the terminal tool) -----------------
 
 def resolve_stream(req: ResolveRequest, timeout: float = DEFAULT_TIMEOUT) -> StreamInfo:
-    privacy.LOG.record("https://hianime.at/")          # (ani-cli asks hianime for the video)
+    privacy.LOG.record("https://hianime.at/")          # (ani-cli asks hianime for the video;
+    privacy.LOG.record("https://hianime.fm/")          #  5.1.8 still asks hianime.at, which redirects)
     ani_cli = find_ani_cli()
     shim = install_shim()
     fd, capture = tempfile.mkstemp(prefix="anigui-", suffix=".args")

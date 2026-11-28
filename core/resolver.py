@@ -4,7 +4,7 @@ A port of ani-cli 5.1.8's `hianime_m3u8` and `select_quality`. ani-cli searches 
 title and lists its episodes on every run before it gets here; AniGUI already knows the show
 and has its episode list (with hianime's episode ids), so a Play needs three requests:
 
-1. the episode's servers (hianime.at), for the ZokoAnime embed in the right mode (sub/dub)
+1. the episode's servers (hianime.fm), for the ZokoAnime embed in the right mode (sub/dub)
 2. the embed page, which carries the player's settings as an obfuscated blob
 3. the master playlist, for the quality variants and a separate audio track
 

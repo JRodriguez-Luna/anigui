@@ -27,7 +27,7 @@ DESTINATIONS: tuple[Destination, ...] = (
                 "Search words you type, and the AniList ids of shows you open. No account, no sign-in.",
                 "Show details, covers, seasons, trending and recommendations.",
                 "When you browse, search or open a show."),
-    Destination("hianime", ("hianime.at",),
+    Destination("hianime", ("hianime.fm", "hianime.at"),
                 "The show and episode you pick (through ani-cli, like the terminal).",
                 "Finding the episode list and the video for an episode.",
                 "When you open a show or press play."),

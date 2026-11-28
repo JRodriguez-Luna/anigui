@@ -1,4 +1,5 @@
-"""Search and episode lists from hianime.at, ported from ani-cli 5.1.6.
+"""Search and episode lists from hianime (hianime.fm since November 2026; hianime.at redirects
+there permanently), ported from ani-cli 5.1.6.
 
 Mirrors ani-cli's `hianime_search` and `hianime_episodes` so result order matches
 what `ani-cli -S <n>` selects. Requests go through the same curl binary and TLS
@@ -18,7 +19,7 @@ from dataclasses import dataclass
 from . import privacy
 from .env import find_curl, is_macos
 
-BASE_URL = "https://hianime.at"
+BASE_URL = "https://hianime.fm"
 SEARCH_URL = BASE_URL + "/search?keyword={}"
 EPISODES_URL = BASE_URL + "/api/theme/episode/list/{}"
 

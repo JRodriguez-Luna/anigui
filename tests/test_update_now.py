@@ -72,7 +72,9 @@ class FakeMac:
 
 
 @pytest.fixture
-def release(tmp_path):
+def release(tmp_path, monkeypatch):
+    from core import signer
+    monkeypatch.setattr(signer, "agent_path", lambda: tmp_path / "no-signer.plist")   # not this Mac's own
     src = tmp_path / "new.src"
     make_app(src / "AniGUI.app", "1.4.0")
     dmg = tmp_path / "new.dmg"

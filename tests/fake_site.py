@@ -1,4 +1,4 @@
-"""Offline stand-in for hianime.at.
+"""Offline stand-in for hianime.fm.
 
 Builds a bin directory with a fake `curl` (plus the curl-impersonate names
 ani-cli prefers) that serves fixture responses by URL, and a stub `fzf` so
@@ -139,12 +139,12 @@ def build(root: Path, cloudflare: bool = False) -> dict[str, str]:
 
     search_body = "<html><title>Just a moment...</title></html>" if cloudflare else _search_page()
     for q in ("frieren", "frieren+beyond"):
-        serve(f"https://hianime.at/search?keyword={q}", search_body, 403 if cloudflare else 200)
-    serve("https://hianime.at/api/theme/episode/list/18542", _episodes_json(ANIME_ID, ["1", "2", "3"]))
-    serve("https://hianime.at/api/theme/episode/list/19001", _episodes_json("frieren-mini-anime-19001", ["1"]))
+        serve(f"https://hianime.fm/search?keyword={q}", search_body, 403 if cloudflare else 200)
+    serve("https://hianime.fm/api/theme/episode/list/18542", _episodes_json(ANIME_ID, ["1", "2", "3"]))
+    serve("https://hianime.fm/api/theme/episode/list/19001", _episodes_json("frieren-mini-anime-19001", ["1"]))
 
     for ep_id in (101, 102, 103):
-        serve(f"https://hianime.at/api/theme/episode/servers?episodeId={ep_id}", _servers_json(ep_id))
+        serve(f"https://hianime.fm/api/theme/episode/servers?episodeId={ep_id}", _servers_json(ep_id))
         for kind in ("sub", "dub"):
             master = f"https://cdn.example/hls/{ep_id}/{kind}/master.m3u8"
             serve(f"{EMBED_HOST}/mal/52991/ep/{ep_id}/{kind}", _embed_page(master, f"https://cdn.example/subs/{ep_id}-en.vtt"))

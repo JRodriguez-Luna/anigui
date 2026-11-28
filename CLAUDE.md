@@ -93,6 +93,8 @@ The cloud container can't reach hianime/Miruro (blocked) or run macOS. When the 
   (deletion permission is needed for git's lock files).
 - Mac-only steps run as `.command` scripts launched from Finder (Go to Folder → select → Open);
   they write results to files that can be read back. `.venv` there has the app's packages.
-- Streams need the owner's VPN (Cloudflare WARP) on, since hianime is blocked on his network.
+- hianime (hianime.fm; hianime.at redirects there) answers on the owner's network without
+  Cloudflare WARP since Nov 2026: 39 of 40 requests without it (one 10 s timeout), 40 of 40 with
+  it. WARP is optional, a little steadier.
 - Measure with the window visible (macOS throttles windows on other Spaces).
 - Afterwards: quit AniGUI, close the Terminal windows the scripts opened, release control.

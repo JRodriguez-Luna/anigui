@@ -34,7 +34,7 @@ class CoverError(RuntimeError):
 def _default_fetcher(url: str) -> bytes:
     headers = {"Accept": "image/avif,image/webp,image/*,*/*;q=0.8"}
     if "anilist.co" not in url:
-        headers["Referer"] = "https://hianime.at/"  # hianime's image CDN checks this
+        headers["Referer"] = "https://hianime.fm/"  # hianime's image CDN checks this
     try:
         resp = http.request(url, headers=headers, timeout=20)
     except OSError as exc:

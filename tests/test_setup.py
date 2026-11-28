@@ -377,7 +377,7 @@ def test_check_network_runs_a_real_search():
 
     setup.check_network(Recorder(FetchResult(0, 200, fake_site._search_page())), control=lambda: True,
                         stream_probe=lambda c, r: None)
-    assert urls == ["https://hianime.at/search?keyword=one+piece"]
+    assert urls == ["https://hianime.fm/search?keyword=one+piece"]
 
 
 def test_dub_falls_back_to_sub(tmp_path):

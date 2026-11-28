@@ -189,7 +189,7 @@ def test_anigui_source_miruro_makes_hianime_unreachable_without_asking_it(monkey
     from core import privacy
 
     def hianime_requests():
-        return sum(count for host, count, _t, _d in privacy.LOG.snapshot() if host == "hianime.at")
+        return sum(count for host, count, _t, _d in privacy.LOG.snapshot() if host.startswith("hianime."))
     monkeypatch.setenv("ANIGUI_SOURCE", "miruro")
     before = hianime_requests()
     with pytest.raises(SiteUnreachable):
