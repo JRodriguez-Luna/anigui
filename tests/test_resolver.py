@@ -93,7 +93,7 @@ def test_quality_choice_matches_ani_cli():
 
 class FakeClient(HianimeClient):
     def __init__(self, pages: dict[str, str]) -> None:
-        self.curl, self.timeout = "curl", 10
+        super().__init__(curl="curl")
         self.pages = pages
         self.asked: list[tuple[str, str | None]] = []
 
