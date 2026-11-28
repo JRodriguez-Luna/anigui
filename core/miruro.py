@@ -31,7 +31,8 @@ from .resolver import ResolveError, Resolved, select_quality, variants
 BASE_URL = "https://miruro.cx"
 SEARCH_URL = BASE_URL + "/search?q={}"
 WATCH_URL = BASE_URL + "/watch/{}/x?ep={}"
-MAX_STREAMS_TRIED = 4
+MAX_STREAMS_TRIED = 12
+REFUSED_COOLDOWN_S = 10 * 60   # a provider whose servers refused us is tried last for a while
 _ORIGIN = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d+)?$")
 _ENGLISH = re.compile(r"^(en(-[A-Za-z]+)?|eng|english)$", re.I)
 
@@ -166,6 +167,8 @@ class MiruroClient:
         self.curl = curl or find_curl()
         self.timeout = timeout
         self._shows: dict[int, tuple[float, MiruroShow]] = {}
+        self._worked: str | None = None                 # the provider whose stream played last
+        self._refused: dict[str, float] = {}            # provider -> when its servers refused us
 
     def fetch(self, url: str, referrer: str | None = None, origin: str | None = None) -> tuple[int | None, str]:
         privacy.LOG.record(url)
@@ -216,6 +219,17 @@ class MiruroClient:
 
     # -- streams -------------------------------------------------------------------------------
 
+    def _order(self, found: list[Candidate]) -> list[Candidate]:
+        """The provider that worked last first; providers that just refused us last (stable)."""
+        now = time.monotonic()
+
+        def rank(c: Candidate) -> int:
+            if c.provider == self._worked:
+                return 0
+            when = self._refused.get(c.provider)
+            return 2 if when is not None and now - when < REFUSED_COOLDOWN_S else 1
+        return sorted(found, key=rank)
+
     def resolve(self, show: MiruroShow, *, show_title: str, episode: str, dub: bool = False,
                 quality: str = "best") -> Resolved:
         page = self._get(WATCH_URL.format(quote(show.miruro_id, safe=""), quote(episode, safe=".")))
@@ -223,7 +237,7 @@ class MiruroClient:
         if not found:
             raise MiruroError(f"No {'dubbed' if dub else 'subtitled'} version of this episode on Miruro.")
         last_error = "no stream worked"
-        for cand in found[:MAX_STREAMS_TRIED]:
+        for cand in self._order(found)[:MAX_STREAMS_TRIED]:
             if not cand.hls:
                 info = StreamInfo(cand.url, cand.referrer, f"{show_title} Episode {episode}", None,
                                   cand.subtitle, (), origin=cand.origin)
@@ -232,6 +246,8 @@ class MiruroClient:
                 playlist = self._get(cand.url, cand.referrer, cand.origin)
             except MiruroError as exc:
                 last_error = str(exc)
+                if "HTTP 403" in last_error or "HTTP 401" in last_error:
+                    self._refused[cand.provider] = time.monotonic()
                 continue
             if "#EXTM3U" not in playlist:
                 last_error = "a stream wasn't a playlist"
@@ -242,5 +258,7 @@ class MiruroClient:
             url = select_quality(links, quality)
             info = StreamInfo(url, cand.referrer, f"{show_title} Episode {episode}", audio,
                               cand.subtitle, (), origin=cand.origin)
+            self._worked = cand.provider
+            self._refused.pop(cand.provider, None)
             return Resolved(info, show.mal_id, tuple(q for q, _u in links))
         raise MiruroError(f"Miruro's streams for this episode didn't work ({last_error}).")

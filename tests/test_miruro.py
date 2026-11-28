@@ -72,7 +72,7 @@ def test_dub_uses_the_dub_track():
 
 class FakeMiruro(MiruroClient):
     def __init__(self, pages):
-        self.curl, self.timeout, self._shows = "curl", 10, {}
+        super().__init__(curl="curl")
         self.pages, self.asked = pages, []
 
     def fetch(self, url, referrer=None, origin=None):
@@ -113,3 +113,28 @@ def test_origin_reaches_every_player_and_is_checked():
     assert "--mpv-http-header-fields=Origin: https://ultracloud.example" in build_player_command("iina", "iina", info, "T")
     for bad in ("https://a.example,Cookie: x", "javascript:x", "https://a.example/path", "https://a.example\nX: y"):
         assert origin_header(StreamInfo("https://cdn.example/a.m3u8", None, "T", origin=bad)) is None
+
+
+def test_a_refusing_provider_goes_last_and_the_working_one_first():
+    pages = {
+        miruro.SEARCH_URL.format("Dragon%20Ball%20Z%20Kai"): SEARCH,
+        miruro.WATCH_URL.format("kaiID123", "3"): WATCH,
+        miruro.WATCH_URL.format("kaiID123", "4"): WATCH,
+        "https://cdn-c.example/master.m3u8?token=a.b": MASTER,
+    }
+
+    class Refusing(FakeMiruro):
+        def fetch(self, url, referrer=None, origin=None):
+            if "cdn-a" in url or "cdn-b" in url:
+                self.asked.append((url, referrer, origin))
+                return 403, "Forbidden"
+            return super().fetch(url, referrer, origin)
+
+    client = Refusing(pages)
+    show = client.show_for(6033, "Dragon Ball Z Kai")
+    r = client.resolve(show, show_title="Kai", episode="3")
+    assert r.info.url.startswith("https://cdn-c.example/") and r.info.referrer == "https://megaplay.example/"
+    client.asked.clear()
+    client.resolve(show, show_title="Kai", episode="4")
+    streams = [u for u, _r, _o in client.asked if "watch" not in u]
+    assert streams == ["https://cdn-c.example/master.m3u8?token=a.b"]      # straight to the provider that worked
