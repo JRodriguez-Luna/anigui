@@ -30,6 +30,20 @@ class Release:
 
 
 RELEASES: tuple[Release, ...] = (
+    Release("2.1.0", "November 28, 2026", (
+        Change("Episodes start faster", "AniGUI now asks the video source that answered fastest in our tests "
+                                        "first, and remembers which of its servers worked, so most episodes "
+                                        "start sooner."),
+        Change("Keeps working when hianime is down", "If hianime doesn't answer, searching, opening a show and "
+                                                     "playing an episode use a second source instead. AniGUI "
+                                                     "stops waiting on hianime for a few minutes, so you're not "
+                                                     "kept waiting each time."),
+        Change("Better search", "Search finds shows by their English or Japanese title and lists the best "
+                                "matches first. Misspelled a title? AniGUI still finds it."),
+        Change("Faster launch", "Home appears sooner, most of all with your own accent color or the holiday "
+                                "theme on."),
+        Change("Minor fixes", "Small fixes and improvements."),
+    )),
     Release("2.0.2", "November 14, 2026", (
         Change("ani-cli 5.1.8", "AniGUI now uses the newest ani-cli, which finds an episode's video a little "
                                 "faster. It's installed for you on the next launch."),
