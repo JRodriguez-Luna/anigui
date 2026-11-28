@@ -30,6 +30,20 @@ Owner: Jesus "Chuy" Rodriguez-Luna (JRodriguez-Luna). Public repo; users install
   wireframes are artifacts owned by the owner; `spikes/v3_player/RESULTS.md` has measured numbers.
 - `tv-test`: TV mode (AirPlay), paused. Don't merge it into `v3` or `next` unless asked.
 
+## pstack (agent workflows)
+
+`.claude/settings.json` loads pstack (Lauren Tan's skills, MIT), pinned to a reviewed commit of
+`cursor/plugins`. Use `/pstack:poteto-mode` for rigorous work: bug fix, perf, hillclimb, refactor.
+The rules above win over pstack's:
+- Trunk is `next` (`v3` for 3.0 work), never `main`. GitHub's default branch is `main`, so name
+  the base every time: PRs target `next` or `v3`, audits use `-b origin/next`. A merge or push
+  into `main` is a release: only on the owner's "go", never from a Shipping, Autopilot or Babysit
+  playbook.
+- "Never block on the human" covers reversible code work. Visible changes still get a mockup
+  first, and new features still ship off by default.
+- Steps that need Cursor-only tools (Bugbot, cursor-team-kit `/deslop`) are skipped.
+- To update pstack: read the diff between the pinned commit and the new one, then change `sha`.
+
 ## Layout
 
 - `core/`: no UI. `store.py` (SQLite), `catalog.py` (shows/episodes, AniList matching),

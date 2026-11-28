@@ -1,0 +1,26 @@
+{
+  "extraKnownMarketplaces": {
+    "anigui-tools": {
+      "source": {
+        "source": "settings",
+        "name": "anigui-tools",
+        "owner": { "name": "JRodriguez-Luna" },
+        "plugins": [
+          {
+            "name": "pstack",
+            "description": "Lauren Tan's (poteto) rigorous agent workflows, pinned to a reviewed commit of cursor/plugins. Start with /pstack:poteto-mode.",
+            "source": {
+              "source": "git-subdir",
+              "url": "https://github.com/cursor/plugins.git",
+              "path": "harness/pstack/claude-code",
+              "sha": "b7b93c36be9bcc36a74db438e0fd385d660bc559"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "enabledPlugins": {
+    "pstack@anigui-tools": true
+  }
+}
