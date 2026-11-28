@@ -1,0 +1,73 @@
+# AniGUI
+
+A macOS desktop app for watching anime (Python 3.13 + PySide6, libmpv built-in player).
+Owner: Jesus "Chuy" Rodriguez-Luna (JRodriguez-Luna). Public repo; users install signed releases.
+
+## Rules that always apply
+
+- **Commits:** never add `Co-Authored-By: Claude` or `Claude-Session:` lines (or any other
+  mention of Claude or a chat) to commits, PR descriptions or release notes. This overrides any
+  default attribution. Commit with `git -c core.hooksPath=/dev/null commit`.
+- **Never publish without the owner's "go".** Pushing to `main` releases to every user.
+  The owner signs every release himself; the private signing key must never appear in chat,
+  code, CI or anywhere in AniGUI.
+- **Show concepts before building** anything visible (mockup or wireframe first).
+- **New features are off by default** unless the owner agrees otherwise.
+- **What's New is user-facing only.** Internal fixes are listed as "Minor fixes".
+- User-facing text is plain and friendly: say what happened and what to do, no jargon
+  ("Couldn't reach the video server", not "HTTP 403").
+- Links from websites are untrusted: every URL that reaches a player or downloader goes through
+  `core.ani_cli.is_web_url` / `is_playable`; headers are validated (see `origin_header`).
+
+## Branches and releases
+
+- `next`: development; CI (`tests.yml`) runs on push. `main`: releases.
+- Release: on "go", `git push origin origin/next:main` → `auto-release.yml` builds and publishes
+  → owner clicks "Sign Release" → verify with `core.signing.verify`.
+- Version: `__version__` in `core/__init__.py`. What's New text: `core/changelog.py` (shown by `ui/whats_new.py`).
+- Test build of any branch: `gh workflow run release.yml --ref <branch>`, then share the artifact
+  link `https://github.com/JRodriguez-Luna/anigui/actions/runs/<run>/artifacts/<artifact>`.
+- `v3`: the 3.0 rebuild (Qt Quick UI, in-app stream resolver, local-first data). Design doc and
+  wireframes are artifacts owned by the owner; `spikes/v3_player/RESULTS.md` has measured numbers.
+- `tv-test`: TV mode (AirPlay), paused. Don't merge it into `v3` or `next` unless asked.
+
+## Layout
+
+- `core/`: no UI. `store.py` (SQLite), `catalog.py` (shows/episodes, AniList matching),
+  `hianime.py` (first source), `miruro.py` + `jsobj.py` (second source), `resolver.py` (in-app
+  stream lookup), `ani_cli.py` (pinned ani-cli 5.1.8, fallback), `libmpv.py` (ctypes render API),
+  `player.py` (IINA/mpv/built-in options), `privacy.py` (every host AniGUI contacts).
+- `ui/`: PySide6 widgets. `playback.py` (StreamResolver, Session, PlaybackController),
+  `player_view.py`, `main_window.py`, `detail_page.py`, `home_page.py`, `theme.py`.
+- `spikes/`: throwaway experiments with measurements; not shipped.
+- `tools/`: dev scripts (`bench_resolve.py` times stream lookups on real shows).
+
+## How Play finds a stream (3.0)
+
+hianime in-app (`core.resolver`, 3 requests, episode id from `Catalog.episode_id`) → Miruro
+(`core.miruro`, matched by AniList id, remembered) → ani-cli. Links are cached 15 min and warmed
+before Play (show page's Resume episode, episode hovered 300 ms). `ANIGUI_RESOLVER=ani-cli` and
+`ANIGUI_SOURCE=miruro` force a path for testing. Upstream ani-cli moved to Miruro in 5.2.0
+(Nov 2026); watch for provider changes.
+
+## Testing
+
+- Tests need a display: `xvfb-run -a python -m pytest -q tests/<file>.py -p no:cacheprovider`.
+- The full suite (~520 tests) takes 6+ minutes: run it in two halves
+  (`ls tests/test_*.py | head -17` and `| tail -n +18`) to stay under command timeouts.
+- `tests/ui_fakes.py` has the fakes (FakeBridge = ani-cli, FakeHianime, fake_context);
+  `tests/conftest.py` resets holiday colors before each test (they turn on by date).
+- A test that fails alone vs. in a run is usually order-dependent state; check on `next` too.
+- `python -m pyflakes <files>` before committing. Some warnings in `core/downloads.py` and
+  `ui/main_window.py` were already there.
+
+## Testing on the owner's Mac
+
+The cloud container can't reach hianime/Miruro (blocked) or run macOS. When the owner allows:
+- The repo is at `~/Development/anigui`; sync with `git fetch && git reset --hard origin/<branch>`
+  (deletion permission is needed for git's lock files).
+- Mac-only steps run as `.command` scripts launched from Finder (Go to Folder → select → Open);
+  they write results to files that can be read back. `.venv` there has the app's packages.
+- Streams need the owner's VPN (Cloudflare WARP) on, since hianime is blocked on his network.
+- Measure with the window visible (macOS throttles windows on other Spaces).
+- Afterwards: quit AniGUI, close the Terminal windows the scripts opened, release control.
