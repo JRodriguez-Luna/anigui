@@ -11,3 +11,4 @@ spikes/v3_player/spike.log
 spikes/v3_player/results-*.txt
 spikes/v3_player/*.mp4
 spikes/v3_player/_*.command
+bench-resolve.txt
