@@ -391,8 +391,9 @@ def current_status() -> SetupStatus:
     except AniCliError:
         pass
     managed = bool(path) and Path(path) == managed_ani_cli()
+    builtin = builtin_player()     # loads libmpv here, off the UI thread, even when IINA is found
     return SetupStatus(path, version, managed, bool(version and is_supported(version)),
-                       find_player() or (("anigui", "built-in") if builtin_player() else None),
+                       find_player() or (("anigui", "built-in") if builtin else None),
                        bool(find_player("iina")))
 
 

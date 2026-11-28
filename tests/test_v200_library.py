@@ -315,6 +315,42 @@ def QApplication_sheet():
     return QApplication.instance().styleSheet()
 
 
+def test_restyles_only_when_the_colors_change(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from ui import theme
+    app = QApplication.instance()
+    theme.apply_theme(app)
+    sheets = []
+    monkeypatch.setattr(app, "setStyleSheet", sheets.append)
+    theme.apply_theme(app)
+    assert sheets == []                                   # same colors: launch styles the app once
+    theme.set_accent(theme.accent_hex("ocean"))
+    try:
+        theme.apply_theme(app)
+        assert len(sheets) == 1 and theme.accent_hex("ocean").lower() in sheets[0].lower()
+    finally:
+        theme.set_accent(theme.accent_hex("ember"))
+
+
+def test_holiday_colors_switch_while_open(win):
+    from ui import theme
+    try:
+        win.apply_holiday(today=dt.date(2026, 12, 5), animate=False)
+        assert theme.HOLIDAY_COLORS["ACCENT"].lower() in QApplication_sheet().lower()
+    finally:
+        win.apply_holiday(today=dt.date(2026, 6, 1), animate=False)
+    assert theme.NORMAL_COLORS["ACCENT"].lower() in QApplication_sheet().lower()
+
+
+def test_holiday_icon_when_launched_in_holiday_colors(win, monkeypatch):
+    from ui import main_window, theme
+    hats = []
+    monkeypatch.setattr(main_window, "holiday_icon", lambda icon: hats.append(icon) or icon)
+    theme.set_holiday(True)                               # main() sets the colors before the window
+    win.apply_holiday(today=dt.date(2026, 12, 5), animate=False)
+    assert hats
+
+
 def test_greeting():
     import datetime as dt
     from ui.yours import greeting

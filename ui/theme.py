@@ -480,6 +480,10 @@ def stylesheet() -> str:
 
 
 def apply_theme(app: QApplication) -> None:
+    """Style the app in the current colors. Does nothing when it already has them."""
+    sheet = stylesheet()
+    if app.styleSheet() == sheet:
+        return
     app.setStyle("Fusion")
     pal = QPalette()
     for role, color in [
@@ -492,7 +496,7 @@ def apply_theme(app: QApplication) -> None:
     ]:
         pal.setColor(role, QColor(color))
     app.setPalette(pal)
-    app.setStyleSheet(stylesheet())
+    app.setStyleSheet(sheet)
 
 
 def _asset_dir() -> Path:

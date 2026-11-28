@@ -220,9 +220,10 @@ def main() -> int:
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
+    from ui import theme
     from ui.context import AppContext
+    from ui.holiday import is_on as holiday_on
     from ui.main_window import MainWindow
-    from ui.theme import apply_theme
 
     # One family of OpenGL contexts for every window: the video keeps its context when it
     # moves into the pop-out window and back, so it plays straight through (2.0)
@@ -235,10 +236,14 @@ def main() -> int:
     app.setOrganizationName("AniGUI")
     if ICON.is_file():
         app.setWindowIcon(QIcon(str(ICON)))
-    apply_theme(app)
 
     refresh_signer_agent()
     ctx = AppContext.create()
+    # Your accent and the holiday colors before the first stylesheet: restyling a built
+    # window costs 120-230 ms each time
+    theme.set_accent(theme.accent_hex(str(ctx.pref("accent"))))
+    theme.set_holiday(holiday_on(ctx))
+    theme.apply_theme(app)
     window = MainWindow(ctx)
     window.show()
     window.start()

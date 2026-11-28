@@ -815,9 +815,9 @@ class MainWindow(QMainWindow):
                 crossfade(self.centralWidget(), ms=520)
             theme.set_holiday(on)
             theme.apply_theme(app)
-            self._set_app_icon()
             for w in app.allWidgets():
                 QWidget.update(w)        # (some dialogs keep data in an attribute called `update`)
+        self._set_app_icon()             # also at launch, when main() already set the colors
         self.brand.refresh()
         self._set_footer()
         self.home.set_holiday(on, today)
