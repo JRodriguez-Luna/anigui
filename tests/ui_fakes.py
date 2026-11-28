@@ -18,6 +18,7 @@ from core.anilist import AniListClient
 from core.catalog import Catalog
 from core.covers import CoverCache
 from core.hianime import Episode, SearchResult
+from core.miruro import MiruroError
 from core.store import Store
 from core.tasks import TaskRunner
 from ui.context import AppContext
@@ -129,6 +130,16 @@ def fake_anilist_transport(payload: bytes) -> http.Response:
         i = v["id"] - 500
         data = {"Media": media_json(i) if 0 <= i < len(SHOWS) else None}
     return http.Response(200, {}, json.dumps({"data": data}).encode())
+
+
+class OfflineMiruro:
+    """Miruro as if it didn't answer, so no test reaches the real site. Tests that need it
+    put their own fake in catalog.miruro."""
+
+    def _down(self, *_a, **_k):
+        raise MiruroError("Miruro didn't answer (check your connection or VPN).")
+
+    search = show_for = resolve = _down
 
 
 class FakeHianime:
@@ -346,7 +357,8 @@ class FakePlayer:
 def fake_context(root: Path, with_history: bool = True) -> AppContext:
     store = Store(root / "anigui.db")
     hianime = FakeHianime()
-    catalog = Catalog(store, hianime=hianime, anilist=AniListClient(cache=store, transport=fake_anilist_transport))
+    catalog = Catalog(store, hianime=hianime, anilist=AniListClient(cache=store, transport=fake_anilist_transport),
+                      miruro=OfflineMiruro())
     if with_history:
         for i, ep, done in ((0, "4", False), (4, "7", True), (9, "12", True)):
             aid = slug(SHOWS[i][0], i)
