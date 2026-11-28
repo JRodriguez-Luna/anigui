@@ -835,7 +835,7 @@ class PlaybackController(QObject):
                              f"Open Setup to install {PLAYER_NAMES[wanted]}." if wanted == "iina" else
                              f"{PLAYER_NAMES[wanted]} isn't installed, so this opened in {PLAYER_NAMES[kind]}.", False)
         elif job.fell_back_to_sub:
-            self.notice.emit(f"Episode {job.episode} has no dub on hianime yet, so it's playing subbed.", False)
+            self.notice.emit(f"Episode {job.episode} has no dub yet, so it's playing subbed.", False)
         elif start:
             mins, secs = divmod(int(start), 60)
             self.notice.emit(f"Resuming episode {job.episode} at {mins}:{secs:02d}", False)
