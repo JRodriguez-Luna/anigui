@@ -62,18 +62,24 @@ The rules above win over pstack's:
 - `spikes/`: throwaway experiments with measurements; not shipped.
 - `tools/`: dev scripts (`bench_resolve.py` times stream lookups on real shows).
 
-## How Play finds a stream (3.0)
+## How Play finds a stream (2.1.0)
 
-hianime in-app (`core.resolver`, 3 requests, episode id from `Catalog.episode_id`) → Miruro
-(`core.miruro`, matched by AniList id, remembered) → ani-cli. Links are cached 15 min and warmed
-before Play (show page's Resume episode, episode hovered 300 ms). Typed search is AniList's
-(`Catalog.search`); when AniList is down or finds nothing (typos), hianime's, then Miruro's. An
-AniList result or card opens hianime's show (title match), else Miruro's by AniList id: such a
-show's id is `anilist:<AniList id>`, Play skips ani-cli for it, and it moves to hianime's id once
-hianime has it. `tools/bench_resolve.py sources` compares hianime and Miruro on 30 episodes
-(Nov 2026: Miruro cold 3.3 s vs hianime 2.0 s, so hianime stays first). `ANIGUI_RESOLVER=ani-cli` forces
-ani-cli; `ANIGUI_SOURCE=miruro` makes hianime act unreachable everywhere in the app (testing).
-Upstream ani-cli moved to Miruro in 5.2.0 (Nov 2026); watch for provider changes.
+Miruro (`core.miruro`, matched by AniList id, remembered; its working provider is saved in the
+store for a day, providers that refuse go last) → hianime in-app (`core.resolver`, 3 requests,
+episode id from `Catalog.episode_id`) → ani-cli. A show without an AniList link skips Miruro.
+Links are cached 15 min and warmed before Play (show page's Resume episode, episode hovered
+300 ms). Why Miruro first: `tools/bench_resolve.py sources` on 30 episodes with WARP on (Nov 28,
+2026): Miruro 30/30 played, median 1.16 s; hianime 28/30, 1.63 s. Rerun it before changing the
+order. Show ids, progress and episode names still come from hianime when it has the show.
+
+Typed search is AniList's (`Catalog.search`); when AniList is down or finds nothing (typos),
+hianime's, then Miruro's. An AniList result or card opens hianime's show (title match), else
+Miruro's by AniList id: such a show's id is `anilist:<AniList id>`, Play skips ani-cli for it, and
+it moves to hianime's id once hianime has it.
+
+Testing switches: `ANIGUI_RESOLVER=ani-cli` forces ani-cli; `ANIGUI_SOURCE=hianime` asks hianime
+first; `ANIGUI_SOURCE=miruro` makes hianime act unreachable everywhere in the app. Upstream ani-cli
+moved to Miruro in 5.2.0 (Nov 2026); watch for provider changes.
 
 ## Testing
 

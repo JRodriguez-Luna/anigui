@@ -71,8 +71,8 @@ def test_dub_uses_the_dub_track():
 
 
 class FakeMiruro(MiruroClient):
-    def __init__(self, pages):
-        super().__init__(curl="curl")
+    def __init__(self, pages, memory=None):
+        super().__init__(curl="curl", memory=memory)
         self.pages, self.asked = pages, []
 
     def fetch(self, url, referrer=None, origin=None):
@@ -115,21 +115,35 @@ def test_origin_reaches_every_player_and_is_checked():
         assert origin_header(StreamInfo("https://cdn.example/a.m3u8", None, "T", origin=bad)) is None
 
 
+KAI_PAGES = {
+    miruro.SEARCH_URL.format("Dragon%20Ball%20Z%20Kai"): SEARCH,
+    **{miruro.WATCH_URL.format("kaiID123", ep): WATCH for ep in ("3", "4", "5")},
+    "https://cdn-c.example/master.m3u8?token=a.b": MASTER,
+}
+
+
+class Refusing(FakeMiruro):
+    """Provider "sun" (cdn-a, cdn-b) refuses with 403; "bee" (cdn-c) works unless told to refuse."""
+    refuse = ("cdn-a", "cdn-b")
+
+    def fetch(self, url, referrer=None, origin=None):
+        if any(host in url for host in self.refuse):
+            self.asked.append((url, referrer, origin))
+            return 403, "Forbidden"
+        return super().fetch(url, referrer, origin)
+
+    def streams_tried(self, episode):
+        client_show = self.show_for(6033, "Dragon Ball Z Kai")
+        self.asked.clear()
+        try:
+            self.resolve(client_show, show_title="Kai", episode=episode)
+        except MiruroError:
+            pass
+        return [u for u, _r, _o in self.asked if "watch" not in u]
+
+
 def test_a_refusing_provider_goes_last_and_the_working_one_first():
-    pages = {
-        miruro.SEARCH_URL.format("Dragon%20Ball%20Z%20Kai"): SEARCH,
-        miruro.WATCH_URL.format("kaiID123", "3"): WATCH,
-        miruro.WATCH_URL.format("kaiID123", "4"): WATCH,
-        "https://cdn-c.example/master.m3u8?token=a.b": MASTER,
-    }
-
-    class Refusing(FakeMiruro):
-        def fetch(self, url, referrer=None, origin=None):
-            if "cdn-a" in url or "cdn-b" in url:
-                self.asked.append((url, referrer, origin))
-                return 403, "Forbidden"
-            return super().fetch(url, referrer, origin)
-
+    pages = KAI_PAGES
     client = Refusing(pages)
     show = client.show_for(6033, "Dragon Ball Z Kai")
     r = client.resolve(show, show_title="Kai", episode="3")
@@ -148,3 +162,28 @@ def test_failures_people_see_are_plain():
         with pytest.raises(MiruroError) as err:
             client.resolve(show, show_title="Kai", episode=episode)
         assert str(err.value) == miruro.UNAVAILABLE and "HTTP" not in str(err.value)
+
+
+def test_the_working_provider_is_remembered_across_launches_for_a_day(tmp_path, monkeypatch):
+    import time
+    from core.store import Store
+    saved = Store(tmp_path / "anigui.db")
+    first = Refusing(KAI_PAGES, memory=saved)
+    assert first.streams_tried("3")[-1].startswith("https://cdn-c.example/")      # "bee", after "sun" refused
+    next_launch = Refusing(KAI_PAGES, memory=saved)
+    assert next_launch.streams_tried("4") == ["https://cdn-c.example/master.m3u8?token=a.b"]
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + 25 * 3600)
+    a_day_later = Refusing(KAI_PAGES, memory=saved)
+    assert a_day_later.streams_tried("5")[0].startswith("https://cdn-a.example/")  # the page's order again
+
+
+def test_a_remembered_provider_that_refuses_goes_last(tmp_path):
+    from core.store import Store
+    saved = Store(tmp_path / "anigui.db")
+    Refusing(KAI_PAGES, memory=saved).streams_tried("3")                            # remembers "bee"
+    client = Refusing(dict(KAI_PAGES), memory=saved)
+    client.refuse = ("cdn-a", "cdn-c")                                              # now "bee" refuses, "sun"'s cdn-b works
+    client.pages["https://cdn-b.example/m/two.m3u8"] = MASTER
+    assert client.streams_tried("4")[0].startswith("https://cdn-c.example/")       # tried first once…
+    assert client.streams_tried("5")[0].startswith("https://cdn-a.example/")       # …then last

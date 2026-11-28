@@ -33,6 +33,8 @@ SEARCH_URL = BASE_URL + "/search?q={}"
 WATCH_URL = BASE_URL + "/watch/{}/x?ep={}"
 MAX_STREAMS_TRIED = 12
 REFUSED_COOLDOWN_S = 10 * 60   # a provider whose servers refused us is tried last for a while
+PROVIDER_KEY = "miruro:provider"  # the provider whose stream worked last, saved across launches
+PROVIDER_TTL_S = 24 * 3600
 _ORIGIN = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d+)?$")
 UNAVAILABLE = "Couldn't load this episode right now. Try again in a minute, or try another episode."
 _ENGLISH = re.compile(r"^(en(-[A-Za-z]+)?|eng|english)$", re.I)
@@ -164,11 +166,13 @@ def candidates(page: str, dub: bool) -> list[Candidate]:
 
 
 class MiruroClient:
-    def __init__(self, curl: str | None = None, timeout: float = 10.0) -> None:
+    def __init__(self, curl: str | None = None, timeout: float = 10.0, memory=None) -> None:
+        """memory: a Store, to remember the provider that worked across launches (a day)."""
         self.curl = curl or find_curl()
         self.timeout = timeout
+        self.memory = memory
         self._shows: dict[int, tuple[float, MiruroShow]] = {}
-        self._worked: str | None = None                 # the provider whose stream played last
+        self._worked: str | None = memory.cache_get(PROVIDER_KEY) if memory is not None else None
         self._refused: dict[str, float] = {}            # provider -> when its servers refused us
 
     def fetch(self, url: str, referrer: str | None = None, origin: str | None = None) -> tuple[int | None, str]:
@@ -221,14 +225,15 @@ class MiruroClient:
     # -- streams -------------------------------------------------------------------------------
 
     def _order(self, found: list[Candidate]) -> list[Candidate]:
-        """The provider that worked last first; providers that just refused us last (stable)."""
+        """Providers that just refused us last, even the one that worked before; else the one that
+        worked last first (stable)."""
         now = time.monotonic()
 
         def rank(c: Candidate) -> int:
-            if c.provider == self._worked:
-                return 0
             when = self._refused.get(c.provider)
-            return 2 if when is not None and now - when < REFUSED_COOLDOWN_S else 1
+            if when is not None and now - when < REFUSED_COOLDOWN_S:
+                return 2
+            return 0 if c.provider == self._worked else 1
         return sorted(found, key=rank)
 
     def resolve(self, show: MiruroShow, *, show_title: str, episode: str, dub: bool = False,
@@ -265,6 +270,8 @@ class MiruroClient:
             url = select_quality(links, quality)
             info = StreamInfo(url, cand.referrer, f"{show_title} Episode {episode}", audio,
                               cand.subtitle, (), origin=cand.origin)
+            if self.memory is not None:
+                self.memory.cache_put(PROVIDER_KEY, cand.provider, PROVIDER_TTL_S)
             self._worked = cand.provider
             self._refused.pop(cand.provider, None)
             return Resolved(info, show.mal_id, tuple(q for q, _u in links))

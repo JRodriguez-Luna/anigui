@@ -3,7 +3,7 @@
 import pytest
 
 from core.ani_cli import StreamInfo
-from core.miruro import MiruroShow
+from core.miruro import MiruroError, MiruroShow
 from core.resolver import Resolved, ResolveError
 from test_step4 import pump, win  # noqa: F401
 from ui import playback
@@ -128,6 +128,7 @@ def test_the_show_page_warms_its_resume_episode_and_rested_episodes(win, monkeyp
 class FakeMiruroSource:
     def __init__(self):
         self.resolved = []
+        self.fail: str | None = None
 
     def show_for(self, anilist_id, title):
         return MiruroShow("mid", anilist_id, None, title, 12, 12)
@@ -137,6 +138,8 @@ class FakeMiruroSource:
 
     def resolve(self, show, *, show_title, episode, dub=False, quality="best"):
         self.resolved.append((show.anilist_id, episode, dub))
+        if self.fail:
+            raise MiruroError(self.fail)
         info = StreamInfo(f"https://miruro-cdn.example/{episode}.m3u8", "https://ultracloud.example/",
                           f"{show_title} Episode {episode}", origin="https://ultracloud.example")
         return Resolved(info, None, ("1080p",))
@@ -180,3 +183,44 @@ def test_no_anilist_match_means_ani_cli_as_before(setup):
     ctx.catalog.miruro = FakeMiruroSource()
     job, got = play(res)
     assert len(ctx.bridge.requests) == 1        # no AniList id: Miruro can't be asked, ani-cli plays it
+
+
+# -- Miruro first (2.1.0) ------------------------------------------------------------------------
+
+def test_miruro_answers_first_and_hianime_isnt_asked(with_miruro):
+    ctx, res, fake, src = with_miruro
+    job, got = play(res)
+    assert got["info"].url == "https://miruro-cdn.example/3.m3u8" and job.found_by == "inside AniGUI (Miruro)"
+    assert fake.calls == [] and ctx.bridge.requests == []
+
+
+def test_miruro_failing_plays_from_hianime(with_miruro):
+    ctx, res, fake, src = with_miruro
+    src.fail = "Miruro's streams for this episode didn't work."
+    job, got = play(res)
+    assert got["info"].url == "https://zoko.example/10003/sub.m3u8" and job.found_by == "inside AniGUI (hianime)"
+    assert src.resolved == [(6033, "3", False)] and ctx.bridge.requests == []
+
+
+def test_both_failing_hands_the_episode_to_ani_cli(with_miruro):
+    ctx, res, fake, src = with_miruro
+    src.fail = "Miruro's streams for this episode didn't work."
+    fake.fail = "The video page didn't have a player."
+    job, got = play(res)
+    assert len(ctx.bridge.requests) == 1 and job.found_by == "ani-cli (fallback)"
+
+
+def test_anigui_source_hianime_asks_hianime_first(with_miruro, monkeypatch):
+    ctx, res, fake, src = with_miruro
+    monkeypatch.setenv("ANIGUI_SOURCE", "hianime")
+    job, got = play(res)
+    assert got["info"].url == "https://zoko.example/10003/sub.m3u8" and src.resolved == []
+
+
+def test_warming_keeps_miruros_link_for_play(with_miruro):
+    ctx, res, fake, src = with_miruro
+    res.warm(SHOW, TITLE, "5")
+    assert pump(lambda: res.cached_link(SHOW, "5", False, "best"), 5)
+    job, got = play(res, "5")
+    assert got["info"].url == "https://miruro-cdn.example/5.m3u8" and job.found_by == "ready (warmed)"
+    assert src.resolved == [(6033, "5", False)]                                   # looked up once

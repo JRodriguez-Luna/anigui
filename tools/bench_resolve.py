@@ -10,7 +10,8 @@ stream. Writes bench-resolve.txt.
 
 `sources` asks both in-app sources, hianime and Miruro, for about 30 episodes (shows airing now,
 older finished shows, long-running shows and dubs), each from cold: a new client and an empty store
-per episode. It records whether a stream was found, whether its first video segment downloads with
+per episode, except that Miruro keeps the provider that worked in the store, as the app does
+(2.1.0), so only its first episode starts from the page's order. It records whether a stream was found, whether its first video segment downloads with
 the player's own headers, how long finding the show and the stream took, and which Miruro
 provider worked. Writes bench-sources-<label>.json; `report` prints the tables and the decision.
 Needs the same network access as playing (a VPN such as Cloudflare WARP where hianime is blocked).
@@ -230,8 +231,8 @@ def run_hianime(case: Case, media, store: Store, anilist, tmp: Path) -> dict:
     return out
 
 
-def run_miruro(case: Case, media, tmp: Path) -> dict:
-    client = MiruroClient()
+def run_miruro(case: Case, media, tmp: Path, memory: Store) -> dict:
+    client = MiruroClient(memory=memory)          # a new client, but the app's saved working provider
     out = {"provider": None}
     t0 = time.monotonic()
     try:
@@ -253,7 +254,7 @@ def sources() -> int:
     label = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv else time.strftime("%Y%m%d-%H%M")
     with tempfile.TemporaryDirectory(prefix="anigui-bench-") as d:
         tmp = Path(d)
-        shared = Store(tmp / "anilist.db")            # AniList answers only; it isn't what's measured
+        shared = Store(tmp / "anilist.db")      # AniList answers, and Miruro's saved provider (as in the app)
         anilist = AniListClient(cache=shared)
         cases = airing_cases(anilist) + FIXED
         rows = []
@@ -264,7 +265,7 @@ def sources() -> int:
             for source in order:
                 store = Store(tmp / f"{i}-{source}.db")
                 r = (run_hianime(case, media, store, anilist, tmp) if source == "hianime"
-                     else run_miruro(case, media, tmp))
+                     else run_miruro(case, media, tmp, shared))
                 store.close()
                 row = {"source": source, "kind": case.kind, "anilist_id": case.anilist_id, "title": title,
                        "episode": case.episode, "dub": case.dub, "found": "stream_s" in r, **r}

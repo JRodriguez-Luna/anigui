@@ -130,33 +130,41 @@ class StreamResolver(QObject):
         return None
 
     def _find(self, anime_id: str, title: str, episode: str, dub: bool, quality: str) -> tuple[StreamInfo, str]:
-        """Worker thread: hianime first, then Miruro (3.0); (stream, where it came from)."""
-        first: Exception | None = None
-        try:
-            episode_id = self.ctx.catalog.episode_id(anime_id, episode)
-        except (HianimeError, OSError) as exc:
-            episode_id, first = None, exc
-        if episode_id and not episode_id.startswith(MIRURO_EPISODE):
+        """Worker thread: Miruro first, then hianime (2.1.0: Miruro answered more episodes, faster,
+        in tools/bench_resolve.py); ANIGUI_SOURCE=hianime asks hianime first. Returns (stream,
+        where it came from); when every source fails, the error names each one."""
+        sources = [("Miruro", self._on_miruro), ("hianime", self._on_hianime)]
+        if os.environ.get("ANIGUI_SOURCE", "").lower() == "hianime":
+            sources.reverse()
+        failed: dict[str, Exception] = {}
+        for name, find in sources:
             try:
-                return self._in_app.resolve(episode_id, show_title=title, episode=episode, dub=dub,
-                                            quality=quality).info, "hianime"
+                info = find(anime_id, title, episode, dub, quality)
             except (HianimeError, OSError) as exc:
-                first = exc
-        try:
-            show = self.ctx.catalog.miruro_show(anime_id)
-        except (HianimeError, OSError) as exc:
-            raise first or exc
-        if show is None:
-            raise first or ResolveError(f"Episode {episode} isn't listed for this show.")
-        try:
-            info = self.ctx.catalog.miruro.resolve(show, show_title=title, episode=episode, dub=dub, quality=quality).info
-        except (HianimeError, OSError) as exc:
-            if first is not None and "dubbed" not in str(exc):
-                raise ResolveError(f"{first} Miruro: {exc}") from exc
-            raise
-        if first is not None:
-            print(f"resolver: hianime failed ({first}); found on Miruro", flush=True)
-        return info, "Miruro"
+                failed[name] = exc
+                continue
+            if info is not None:
+                if failed:
+                    print(f"resolver: {', '.join(f'{n} failed ({e})' for n, e in failed.items())}; "
+                          f"found on {name}", flush=True)
+                return info, name
+        if not failed:
+            raise ResolveError(f"Episode {episode} isn't listed for this show.")
+        if len(failed) == 1:
+            raise next(iter(failed.values()))
+        raise ResolveError(f"{failed['hianime']} Miruro: {failed['Miruro']}")
+
+    def _on_miruro(self, anime_id: str, title: str, episode: str, dub: bool, quality: str) -> StreamInfo | None:
+        show = self.ctx.catalog.miruro_show(anime_id)
+        if show is None:                       # no AniList link: Miruro can't be asked
+            return None
+        return self.ctx.catalog.miruro.resolve(show, show_title=title, episode=episode, dub=dub, quality=quality).info
+
+    def _on_hianime(self, anime_id: str, title: str, episode: str, dub: bool, quality: str) -> StreamInfo | None:
+        episode_id = self.ctx.catalog.episode_id(anime_id, episode)
+        if not episode_id or episode_id.startswith(MIRURO_EPISODE):     # not on hianime (found on Miruro)
+            return None
+        return self._in_app.resolve(episode_id, show_title=title, episode=episode, dub=dub, quality=quality).info
 
     def warm(self, anime_id: str, title: str, episode: str) -> None:
         """Find this episode's stream now, quietly, so a Play right after starts at once."""

@@ -144,7 +144,9 @@ class Catalog:
                  anilist: AniListClient | None = None, miruro: MiruroClient | None = None) -> None:
         self.store = store
         self.hianime = hianime or HianimeClient()
-        self.miruro = miruro if miruro is not None else MiruroClient(getattr(self.hianime, "curl", None))
+        if miruro is None:
+            miruro = MiruroClient(getattr(self.hianime, "curl", None), memory=store)
+        self.miruro = miruro
         self.anilist = anilist or AniListClient(cache=store)
         self._mature_by_anime: dict[str, int] = {}   # search result -> AniList id (this session)
         self._maturity_tried: set[str] = set()         # saved shows already looked up (this session)
