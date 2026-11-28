@@ -32,9 +32,10 @@ DESTINATIONS: tuple[Destination, ...] = (
                 "Finding the episode list and the video for an episode.",
                 "When you open a show or press play."),
     Destination("Miruro", ("miruro.cx",),
-                "The title of a show you play (to find it by its AniList id) and the episode number.",
-                "A second source for episode lists and videos, used only when hianime doesn't answer.",
-                "When you open a show or press play and hianime is down."),
+                "What you search for, the title of a show you open or play (to find it by its AniList id) "
+                "and the episode number.",
+                "A second source for search, episode lists and videos, used only when hianime doesn't answer.",
+                "When you search, open a show or press play and hianime is down."),
     Destination("Video hosts", (),
                 "A normal video request for the episode you play (from the built-in player, IINA or mpv).",
                 "Streaming the episode.",

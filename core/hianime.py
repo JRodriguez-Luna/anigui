@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 import unicodedata
 import subprocess
@@ -111,8 +112,11 @@ class HianimeClient:
     # -- HTTP -----------------------------------------------------------------
 
     def fetch(self, url: str, referer: str | None = None) -> FetchResult:
+        """Raw request: never raises for network trouble; callers classify the result.
+        ANIGUI_SOURCE=miruro answers as if hianime's name didn't resolve, for testing Miruro."""
+        if os.environ.get("ANIGUI_SOURCE", "").lower() == "miruro":
+            return FetchResult(6, None, "")
         privacy.LOG.record(url)
-        """Raw request: never raises for network trouble; callers classify the result."""
         cmd = [self.curl, "-sL", "-A", USER_AGENT, "--max-time", str(int(self.timeout))]
         if is_macos():
             cmd += ["--ciphers", _CIPHERS, "--tls13-ciphers", _TLS13_CIPHERS]

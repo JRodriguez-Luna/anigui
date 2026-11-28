@@ -21,7 +21,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from core import aniskip, sharper
 from core.ani_cli import StreamInfo, is_playable, origin_header
-from core.catalog import MIRURO_EPISODE, CatalogError
+from core.catalog import MIRURO_EPISODE, CatalogError, anilist_id_of
 from core.hianime import HianimeError
 from core.mpv_ipc import MpvIpc
 from core.resolver import ResolveError, Resolver
@@ -136,8 +136,6 @@ class StreamResolver(QObject):
             episode_id = self.ctx.catalog.episode_id(anime_id, episode)
         except (HianimeError, OSError) as exc:
             episode_id, first = None, exc
-        if os.environ.get("ANIGUI_SOURCE", "").lower() == "miruro":       # testing the second source
-            episode_id, first = None, ResolveError("Miruro was asked for (ANIGUI_SOURCE).")
         if episode_id and not episode_id.startswith(MIRURO_EPISODE):
             try:
                 return self._in_app.resolve(episode_id, show_title=title, episode=episode, dub=dub,
@@ -212,6 +210,9 @@ class StreamResolver(QObject):
             job.dub, job.fell_back_to_sub = False, True
             job.on_status("No dub for this episode, trying sub…")
             self._locate(job)
+            return
+        if anilist_id_of(job.anime_id) is not None:     # found on Miruro: ani-cli only knows hianime
+            self._fail(job, message)
             return
         print(f"resolver: finding it inside AniGUI failed ({message}); asking ani-cli", flush=True)
         job.in_app_failed, job.found_by = True, "ani-cli (fallback)"

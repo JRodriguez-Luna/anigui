@@ -35,7 +35,18 @@ _SEASON_PATTERNS = [
 
 
 MIRURO_EPISODE = "miruro:"    # an episode id from Miruro's list (hianime was down)
+ANILIST_SHOW = "anilist:"     # a show found on Miruro while hianime was down, named by its AniList id
 EPISODE_IDS_TTL_S = 30 * 60      # an episode's id doesn't change; new episodes are fetched when missing
+
+
+def anilist_show_id(anilist_id: int) -> str:
+    return f"{ANILIST_SHOW}{anilist_id}"
+
+
+def anilist_id_of(anime_id: str) -> int | None:
+    """The AniList id in a show id from Miruro ("anilist:6033"); None for hianime's ids."""
+    rest = anime_id.removeprefix(ANILIST_SHOW)
+    return int(rest) if rest != anime_id and rest.isdigit() else None
 
 
 class CatalogError(RuntimeError):
@@ -154,8 +165,11 @@ class Catalog:
     def _enrich(self, anime_id: str, title: str, poster: str | None = None) -> Media | None:
         self.store.upsert_show(anime_id, title, poster)
         show = self.store.get_show(anime_id)
-        if show and show.anilist_id:
-            return self.anilist.media(show.anilist_id)
+        anilist_id = (show.anilist_id if show else None) or anilist_id_of(anime_id)
+        if anilist_id:
+            if show and not show.anilist_id:
+                self.store.set_anilist_match(anime_id, anilist_id, 1.0)
+            return self.anilist.media(anilist_id)
 
         miss_key = f"nomatch2:anilist:{anime_id}"   # 2: since 1.8.5 adult entries can match
         if self.store.cache_get(miss_key):
@@ -169,8 +183,12 @@ class Catalog:
 
     def search_rated(self, query: str) -> list[SearchResult]:
         """hianime's results for a search, with 18+ looked up on AniList (one extra request):
-        each result is matched to AniList's results for the same words, and saved."""
-        results = self.hianime.search(query)
+        each result is matched to AniList's results for the same words, and saved. While
+        hianime is down, Miruro's results instead."""
+        try:
+            results = self.hianime.search(query)
+        except (HianimeError, OSError) as exc:
+            return self._search_miruro(query, exc)
         if not results:
             return results
         try:
@@ -182,6 +200,33 @@ class Catalog:
             if media is not None and score >= AUTO_MATCH:
                 self.remember_maturity(media)
                 self._mature_by_anime[r.anime_id] = media.anilist_id
+        return results
+
+    def _search_miruro(self, query: str, first: Exception) -> list[SearchResult]:
+        """Miruro's results that carry an AniList id, in Miruro's order, with AniList's covers
+        and 18+ status for exactly those ids (one request)."""
+        try:
+            shows = self.miruro.search(query)
+        except (MiruroError, OSError):
+            raise first from None
+        found = []
+        for s in shows:
+            if s.anilist_id and all(f.anilist_id != s.anilist_id for f in found):
+                found.append(s)
+        try:
+            media = self.anilist.airing([s.anilist_id for s in found]) if found else {}
+        except Exception:  # noqa: BLE001 - AniList down: results still show, just without covers
+            media = {}
+        results = []
+        for s in found:
+            m = media.get(s.anilist_id)
+            anime_id = anilist_show_id(s.anilist_id)
+            self._mature_by_anime[anime_id] = s.anilist_id
+            if m is not None:
+                self.remember_maturity(m)
+            results.append(SearchResult(len(results) + 1, anime_id, s.title or (m.display_title if m else ""),
+                                        m.cover if m else None))
+        print(f"catalog: hianime failed ({first}); search from Miruro", flush=True)
         return results
 
     def backfill_maturity(self, shows, max_lookups: int = 10) -> int:
@@ -237,7 +282,8 @@ class Catalog:
 
     # AniList -> hianime (a trending card the user clicked)
     def find_streamable(self, media: Media) -> SearchResult | None:
-        """The hianime show for an AniList entry. Its `index` is not an ani-cli index; use locate()."""
+        """The show for an AniList entry: hianime's, or Miruro's while hianime is down. Its
+        `index` is not an ani-cli index; use locate()."""
         known = self.store.find_by_anilist(media.anilist_id)
         if known:
             return SearchResult(index=0, anime_id=known.anime_id, title=known.title, poster=known.poster)
@@ -245,6 +291,28 @@ class Catalog:
         miss_key = f"nomatch:hianime:{media.anilist_id}"
         if self.store.cache_get(miss_key):
             return None
+        try:
+            found = self._hianime_match(media)
+        except (HianimeError, OSError) as exc:
+            return self._streamable_on_miruro(media, exc)
+        if found is None:
+            self.store.cache_put(miss_key, "1", NOT_STREAMABLE_TTL)
+        return found
+
+    def _streamable_on_miruro(self, media: Media, first: Exception) -> SearchResult:
+        try:
+            self.miruro.show_for(media.anilist_id, media.title_english or media.title_romaji or media.display_title)
+        except (MiruroError, OSError):
+            raise first from None
+        anime_id, title = anilist_show_id(media.anilist_id), media.display_title
+        self.store.upsert_show(anime_id, title, media.cover)
+        self.store.set_anilist_match(anime_id, media.anilist_id, 1.0)
+        print(f"catalog: hianime failed ({first}); {title} from Miruro", flush=True)
+        return SearchResult(index=0, anime_id=anime_id, title=title, poster=media.cover)
+
+    def _hianime_match(self, media: Media) -> SearchResult | None:
+        """hianime's show for an AniList entry, by title (hianime has no AniList ids); saved
+        and linked when found."""
         titles = media.all_titles
         tried: set[str] = set()
         for query in (media.title_english, media.title_romaji):
@@ -257,7 +325,6 @@ class Catalog:
                 self.store.upsert_show(result.anime_id, result.title, result.poster)
                 self.store.set_anilist_match(result.anime_id, media.anilist_id, score)
                 return result
-        self.store.cache_put(miss_key, "1", NOT_STREAMABLE_TTL)
         return None
 
     # -- seasons ---------------------------------------------------------------------------
@@ -316,15 +383,18 @@ class Catalog:
         raise CatalogError(f"Couldn't find {title} on hianime anymore")
 
     def episodes(self, anime_id: str) -> list[Episode]:
-        try:
-            eps = self.hianime.episodes(anime_id)
-        except HianimeError as exc:
-            # hianime is down or blocked: a show we've matched to AniList can still list its
-            # episodes from Miruro (3.0), and Play finds them there too.
-            eps = self._miruro_episodes(anime_id)
-            if eps is None:
-                raise
-            print(f"catalog: hianime failed ({exc}); episodes from Miruro", flush=True)
+        if anilist_id_of(anime_id) is not None:       # found on Miruro while hianime was down
+            eps = self._miruro_list(self.miruro_show(anime_id))
+        else:
+            try:
+                eps = self.hianime.episodes(anime_id)
+            except HianimeError as exc:
+                # hianime is down or blocked: a show we've matched to AniList can still list its
+                # episodes from Miruro (3.0), and Play finds them there too.
+                eps = self._miruro_episodes(anime_id)
+                if eps is None:
+                    raise
+                print(f"catalog: hianime failed ({exc}); episodes from Miruro", flush=True)
         if eps:
             with self._ids_lock:
                 self._episode_ids[anime_id] = (time.monotonic(), {e.number: e.episode_id for e in eps})
@@ -333,18 +403,20 @@ class Catalog:
     def miruro_show(self, anime_id: str):
         """The Miruro show for one of ours, by its AniList id (None if it has none)."""
         show = self.store.get_show(anime_id)
-        if not show or not show.anilist_id:
+        anilist_id = (show.anilist_id if show else None) or anilist_id_of(anime_id)
+        if not anilist_id:
             return None
-        return self.miruro.show_for(show.anilist_id, show.title)
+        return self.miruro.show_for(anilist_id, show.title if show else "")
+
+    def _miruro_list(self, show) -> list[Episode]:
+        return [Episode(n, f"{MIRURO_EPISODE}{n}", None) for n in self.miruro.episode_numbers(show)]
 
     def _miruro_episodes(self, anime_id: str) -> list[Episode] | None:
         try:
             show = self.miruro_show(anime_id)
         except (MiruroError, OSError):
             return None
-        if show is None:
-            return None
-        return [Episode(n, f"{MIRURO_EPISODE}{n}", None) for n in self.miruro.episode_numbers(show)]
+        return None if show is None else self._miruro_list(show)
 
     def episode_id(self, anime_id: str, episode: str, max_age: float = EPISODE_IDS_TTL_S) -> str | None:
         """hianime's id for an episode (what the in-app resolver needs), from the list fetched
@@ -362,8 +434,14 @@ class Catalog:
 
         Ids saved by older ani-cli providers can later point at a different show and
         list nothing for the slug we have. Then search hianime by title, and on a
-        confident match move the show's progress to the current id.
+        confident match move the show's progress to the current id. A show found on Miruro
+        while hianime was down moves to hianime's id the same way, once hianime has it.
         """
+        if anilist_id_of(anime_id) is not None:
+            back = self._back_on_hianime(anime_id)
+            if back is None:
+                return anime_id, title, self.episodes(anime_id)
+            anime_id, title = back.anime_id, back.title
         eps = self.episodes(anime_id)
         if eps:
             return anime_id, title, eps
@@ -371,6 +449,25 @@ class Catalog:
         if fresh is None:
             return anime_id, title, []
         return fresh.anime_id, fresh.title, self.episodes(fresh.anime_id)
+
+    def _back_on_hianime(self, anime_id: str) -> SearchResult | None:
+        """hianime's show for one found on Miruro, with its progress and lists moved over, so
+        Play asks hianime first again. None while hianime is down or doesn't have it."""
+        anilist_id = anilist_id_of(anime_id)
+        miss_key = f"nomatch:hianime:{anilist_id}"
+        if self.store.cache_get(miss_key):
+            return None
+        try:
+            media = self.anilist.media(anilist_id)
+            found = self._hianime_match(media) if media else None
+        except Exception:  # noqa: BLE001 - hianime (or AniList) still down: stay on Miruro
+            return None
+        if found is None:
+            self.store.cache_put(miss_key, "1", NOT_STREAMABLE_TTL)
+            return None
+        self.store.rename_show(anime_id, found.anime_id, found.title, found.poster)
+        print(f"catalog: {found.title} is on hianime again; moved from Miruro", flush=True)
+        return found
 
     def relink(self, anime_id: str, title: str) -> SearchResult | None:
         query = normalize_query(title)
