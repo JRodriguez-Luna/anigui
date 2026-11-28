@@ -34,6 +34,7 @@ WATCH_URL = BASE_URL + "/watch/{}/x?ep={}"
 MAX_STREAMS_TRIED = 12
 REFUSED_COOLDOWN_S = 10 * 60   # a provider whose servers refused us is tried last for a while
 _ORIGIN = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d+)?$")
+UNAVAILABLE = "Couldn't load this episode right now. Try again in a minute, or try another episode."
 _ENGLISH = re.compile(r"^(en(-[A-Za-z]+)?|eng|english)$", re.I)
 
 
@@ -232,7 +233,13 @@ class MiruroClient:
 
     def resolve(self, show: MiruroShow, *, show_title: str, episode: str, dub: bool = False,
                 quality: str = "best") -> Resolved:
-        page = self._get(WATCH_URL.format(quote(show.miruro_id, safe=""), quote(episode, safe=".")))
+        try:
+            page = self._get(WATCH_URL.format(quote(show.miruro_id, safe=""), quote(episode, safe=".")))
+        except MiruroError as exc:
+            if "answered HTTP" not in str(exc):
+                raise                                   # "didn't answer" and the like are plain already
+            print(f"miruro: episode page failed ({exc})", flush=True)
+            raise MiruroError(UNAVAILABLE) from None
         found = candidates(page, dub)
         if not found:
             raise MiruroError(f"No {'dubbed' if dub else 'subtitled'} version of this episode on Miruro.")
@@ -261,4 +268,5 @@ class MiruroClient:
             self._worked = cand.provider
             self._refused.pop(cand.provider, None)
             return Resolved(info, show.mal_id, tuple(q for q, _u in links))
-        raise MiruroError(f"Miruro's streams for this episode didn't work ({last_error}).")
+        print(f"miruro: no stream worked ({last_error})", flush=True)
+        raise MiruroError(UNAVAILABLE)

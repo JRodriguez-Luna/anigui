@@ -138,3 +138,13 @@ def test_a_refusing_provider_goes_last_and_the_working_one_first():
     client.resolve(show, show_title="Kai", episode="4")
     streams = [u for u, _r, _o in client.asked if "watch" not in u]
     assert streams == ["https://cdn-c.example/master.m3u8?token=a.b"]      # straight to the provider that worked
+
+
+def test_failures_people_see_are_plain():
+    client = FakeMiruro({miruro.SEARCH_URL.format("Dragon%20Ball%20Z%20Kai"): SEARCH,
+                         miruro.WATCH_URL.format("kaiID123", "3"): WATCH})       # every stream link is dead
+    show = client.show_for(6033, "Dragon Ball Z Kai")
+    for episode in ("3", "4"):                                                 # 4: the page itself is missing
+        with pytest.raises(MiruroError) as err:
+            client.resolve(show, show_title="Kai", episode=episode)
+        assert str(err.value) == miruro.UNAVAILABLE and "HTTP" not in str(err.value)
