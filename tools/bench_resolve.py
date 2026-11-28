@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 from core.ani_cli import AniCliError, resolve_stream  # noqa: E402
 from core.catalog import Catalog  # noqa: E402
 from core.hianime import HianimeError  # noqa: E402
+from core.miruro import MiruroError  # noqa: E402,F401
 from core.resolver import Resolver  # noqa: E402
 from core.store import Store  # noqa: E402
 
@@ -57,7 +58,8 @@ def main() -> int:
     resolver = Resolver(catalog.hianime)
     items = store.continue_watching(shows)
     lines = [f"Stream lookup: ani-cli 5.1.8 vs in-app resolver · {time.strftime('%Y-%m-%d %H:%M')}", ""]
-    times: dict[str, list[float]] = {"ani-cli": [], "in-app (list cached)": [], "in-app (list fetched)": []}
+    times: dict[str, list[float]] = {"ani-cli": [], "in-app (list cached)": [], "in-app (list fetched)": [],
+                                     "Miruro (second source)": []}
     for item in items:
         show, ep = item.show, item.last.episode
         lines.append(f"{show.title} · episode {ep}")
@@ -79,6 +81,18 @@ def main() -> int:
             times["ani-cli"].append(ta) if not ea else None
             times["in-app (list fetched)"].append(tc) if not ec else None
             times["in-app (list cached)"].append(tw) if not ew else None
+            def from_miruro():
+                show_m = catalog.miruro_show(show.anime_id)
+                if show_m is None:
+                    raise ValueError("no AniList match")
+                return catalog.miruro.resolve(show_m, show_title=show.title, episode=ep).info
+
+            m, tm, em = timed(from_miruro)
+            if not em:
+                times["Miruro (second source)"].append(tm)
+            lines.append(f"  round {r + 1}: Miruro {tm:5.2f} s{' (' + em + ')' if em else ''} · "
+                         f"{'origin ' + (m.origin or '-') + ' · audio ' + ('yes' if m.audio_url else 'no') + ' · subs ' + ('yes' if m.subtitle_url else 'no') if m else ''}")
+            print(lines[-1], flush=True)
             lines.append(f"  round {r + 1}: ani-cli {ta:5.2f} s{' (' + ea + ')' if ea else ''} · "
                          f"in-app {tw:5.2f} s{' (' + ew + ')' if ew else ''} cached list, "
                          f"{tc:5.2f} s{' (' + ec + ')' if ec else ''} fetching it · stream: {same_stream(a, w)}")

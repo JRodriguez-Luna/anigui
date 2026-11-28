@@ -20,8 +20,9 @@ from typing import Callable
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from core import aniskip, sharper
-from core.ani_cli import StreamInfo, is_playable
-from core.catalog import CatalogError
+from core.ani_cli import StreamInfo, is_playable, origin_header
+from core.catalog import MIRURO_EPISODE, CatalogError
+from core.hianime import HianimeError
 from core.mpv_ipc import MpvIpc
 from core.resolver import ResolveError, Resolver
 from core.player import PLAYER_NAMES
@@ -128,12 +129,36 @@ class StreamResolver(QObject):
             return hit[1]
         return None
 
-    def _find(self, anime_id: str, title: str, episode: str, dub: bool, quality: str) -> StreamInfo:
-        """Worker thread."""
-        episode_id = self.ctx.catalog.episode_id(anime_id, episode)
-        if not episode_id:
-            raise ResolveError(f"Episode {episode} isn't listed for this show.")
-        return self._in_app.resolve(episode_id, show_title=title, episode=episode, dub=dub, quality=quality).info
+    def _find(self, anime_id: str, title: str, episode: str, dub: bool, quality: str) -> tuple[StreamInfo, str]:
+        """Worker thread: hianime first, then Miruro (3.0); (stream, where it came from)."""
+        first: Exception | None = None
+        try:
+            episode_id = self.ctx.catalog.episode_id(anime_id, episode)
+        except (HianimeError, OSError) as exc:
+            episode_id, first = None, exc
+        if os.environ.get("ANIGUI_SOURCE", "").lower() == "miruro":       # testing the second source
+            episode_id, first = None, ResolveError("Miruro was asked for (ANIGUI_SOURCE).")
+        if episode_id and not episode_id.startswith(MIRURO_EPISODE):
+            try:
+                return self._in_app.resolve(episode_id, show_title=title, episode=episode, dub=dub,
+                                            quality=quality).info, "hianime"
+            except (HianimeError, OSError) as exc:
+                first = exc
+        try:
+            show = self.ctx.catalog.miruro_show(anime_id)
+        except (HianimeError, OSError) as exc:
+            raise first or exc
+        if show is None:
+            raise first or ResolveError(f"Episode {episode} isn't listed for this show.")
+        try:
+            info = self.ctx.catalog.miruro.resolve(show, show_title=title, episode=episode, dub=dub, quality=quality).info
+        except (HianimeError, OSError) as exc:
+            if first is not None and "dubbed" not in str(exc):
+                raise ResolveError(f"{first} Miruro: {exc}") from exc
+            raise
+        if first is not None:
+            print(f"resolver: hianime failed ({first}); found on Miruro", flush=True)
+        return info, "Miruro"
 
     def warm(self, anime_id: str, title: str, episode: str) -> None:
         """Find this episode's stream now, quietly, so a Play right after starts at once."""
@@ -148,9 +173,9 @@ class StreamResolver(QObject):
             return
         self._warming.add(key)
 
-        def done(info, key=key):
+        def done(found, key=key):
             self._warming.discard(key)
-            self._links[key] = (time.monotonic(), info)
+            self._links[key] = (time.monotonic(), found[0])
 
         self.ctx.runner.submit(self._find, anime_id, title, episode, dub, quality,
                                on_done=done, on_error=lambda _msg, key=key: self._warming.discard(key))
@@ -169,8 +194,10 @@ class StreamResolver(QObject):
         job.on_status("Finding stream…")
         key = self._key(job.anime_id, job.episode, dub, quality)
 
-        def done(info, j=job, key=key):
+        def done(found, j=job, key=key):
+            info, source = found
             self._links[key] = (time.monotonic(), info)
+            j.found_by = f"inside AniGUI ({source})"
             if not j.cancelled:
                 self._deliver(j, info)
 
@@ -385,6 +412,7 @@ class Session(QObject):
             self._load_episode_list()
         self.loading = True
         self.ipc.command("set_property", "options/referrer", info.referrer or "")
+        self.ipc.command("set_property", "options/http-header-fields", origin_header(info) or "")
         self.ipc.command("set_property", "force-media-title", media_title(title, episode))
         self.ipc.command("set_property", "options/start", f"{start:.0f}" if start else "none")
         self.now.pending_tracks = [("audio-add", info.audio_url, "select")] if info.audio_url else []

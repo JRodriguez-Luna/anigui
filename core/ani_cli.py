@@ -54,6 +54,18 @@ class StreamInfo:
     subtitle_url: str | None = None
     extra_args: tuple[str, ...] = field(default_factory=tuple)  # e.g. ani-skip flags
     show_subtitles: bool = True  # False: load the subtitle track but leave it off (dubs)
+    origin: str | None = None    # an Origin header the stream needs (Miruro's servers, 3.0)
+
+
+_SAFE_ORIGIN = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d+)?$")
+
+
+def origin_header(info: StreamInfo) -> str | None:
+    """'Origin: https://host' for mpv's http-header-fields, or None. Checked strictly, since
+    mpv splits that option on commas."""
+    if info.origin and _SAFE_ORIGIN.match(info.origin):
+        return f"Origin: {info.origin}"
+    return None
 
 
 # -- Discovery ------------------------------------------------------------------

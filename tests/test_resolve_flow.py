@@ -3,6 +3,7 @@
 import pytest
 
 from core.ani_cli import StreamInfo
+from core.miruro import MiruroShow
 from core.resolver import Resolved, ResolveError
 from test_step4 import pump, win  # noqa: F401
 from ui import playback
@@ -120,3 +121,62 @@ def test_the_show_page_warms_its_resume_episode_and_rested_episodes(win, monkeyp
     assert warmed[0][0] == SHOW
     win.detail.grid.episodeRested.emit("2")
     assert (SHOW, "2") in warmed
+
+
+# -- Miruro, when hianime fails (3.0) ------------------------------------------------------------
+
+class FakeMiruroSource:
+    def __init__(self):
+        self.resolved = []
+
+    def show_for(self, anilist_id, title):
+        return MiruroShow("mid", anilist_id, None, title, 12, 12)
+
+    def episode_numbers(self, show, dub=False):
+        return [str(n) for n in range(1, 13)]
+
+    def resolve(self, show, *, show_title, episode, dub=False, quality="best"):
+        self.resolved.append((show.anilist_id, episode, dub))
+        info = StreamInfo(f"https://miruro-cdn.example/{episode}.m3u8", "https://ultracloud.example/",
+                          f"{show_title} Episode {episode}", origin="https://ultracloud.example")
+        return Resolved(info, None, ("1080p",))
+
+
+@pytest.fixture
+def with_miruro(setup):
+    ctx, res, fake = setup
+    ctx.store.set_anilist_match(SHOW, 6033, 1.0)
+    src = FakeMiruroSource()
+    ctx.catalog.miruro = src
+    return ctx, res, fake, src
+
+
+def test_hianime_failing_plays_from_miruro(with_miruro):
+    ctx, res, fake, src = with_miruro
+    fake.fail = "The video page didn't have a player."
+    job, got = play(res)
+    assert got["info"].url == "https://miruro-cdn.example/3.m3u8" and got["info"].origin == "https://ultracloud.example"
+    assert src.resolved == [(6033, "3", False)] and ctx.bridge.requests == []
+    assert "Miruro" in job.found_by
+
+
+def test_hianime_down_lists_episodes_from_miruro_and_plays_them(with_miruro):
+    from core.hianime import SiteUnreachable
+    ctx, res, fake, src = with_miruro
+
+    def down(_anime_id):
+        raise SiteUnreachable("hianime is down")
+    ctx.catalog.hianime.episodes = down
+    eps = ctx.catalog.episodes(SHOW)
+    assert [e.number for e in eps][:3] == ["1", "2", "3"] and eps[0].episode_id == "miruro:1"
+    job, got = play(res, "4")
+    assert got["info"].url.endswith("/4.m3u8") and fake.calls == []      # straight to Miruro
+    assert src.resolved == [(6033, "4", False)]
+
+
+def test_no_anilist_match_means_ani_cli_as_before(setup):
+    ctx, res, fake = setup
+    fake.fail = "The video page didn't have a player."
+    ctx.catalog.miruro = FakeMiruroSource()
+    job, got = play(res)
+    assert len(ctx.bridge.requests) == 1        # no AniList id: Miruro can't be asked, ani-cli plays it

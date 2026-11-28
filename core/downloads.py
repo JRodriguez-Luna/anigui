@@ -21,7 +21,7 @@ from typing import Callable
 from urllib.parse import urljoin, urlparse
 
 from . import http
-from .ani_cli import MEDIA_EXTS, StreamInfo, is_download, is_web_url  # noqa: F401
+from .ani_cli import MEDIA_EXTS, StreamInfo, is_download, is_web_url, origin_header  # noqa: F401
 
 CHUNK = 256 * 1024
 TRIES = 4
@@ -295,6 +295,8 @@ class Downloader:
             if link is not None and not is_web_url(link):
                 raise DownloadError("The stream link didn't look right, so it wasn't saved.")
         self._headers = {"Referer": info.referrer} if info.referrer else {}
+        if origin_header(info):
+            self._headers["Origin"] = origin_header(info).split(": ", 1)[1]
         folder.mkdir(parents=True, exist_ok=True)
         name = safe_name(name)
         parts: list[Path] = []

@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 from . import privacy
-from .ani_cli import StreamInfo, is_playable, is_web_url
+from .ani_cli import StreamInfo, is_playable, is_web_url, origin_header
 from .env import child_env, find_player
 
 INSTALL_HINT = "No video player found. Open Setup in AniGUI to install IINA."
@@ -49,6 +49,8 @@ def build_player_command(kind: str, path: str, info: StreamInfo, title: str,
     opts: list[tuple[str, str]] = []
     if info.referrer:
         opts.append(("referrer", info.referrer))
+    if origin_header(info):
+        opts.append(("http-header-fields", origin_header(info)))
     if ipc_path:
         opts.append(("input-ipc-server", ipc_path))
     if start:
@@ -101,6 +103,8 @@ def embedded_options(info: StreamInfo, title: str, ipc_path: str | None = None,
     }
     if info.referrer:
         opts["referrer"] = info.referrer
+    if origin_header(info):
+        opts["http-header-fields"] = origin_header(info)
     if ipc_path:
         opts["input-ipc-server"] = ipc_path
     if start:

@@ -14,7 +14,8 @@ from difflib import SequenceMatcher
 
 from .ani_cli import ResolveRequest
 from .anilist import AniListClient, Media
-from .hianime import Episode, HianimeClient, SearchResult, normalize_query
+from .hianime import Episode, HianimeClient, HianimeError, SearchResult, normalize_query
+from .miruro import MiruroClient, MiruroError
 from . import seasons
 from .seasons import Series
 from .store import ContinueItem, Store, episode_key
@@ -33,6 +34,7 @@ _SEASON_PATTERNS = [
 ]
 
 
+MIRURO_EPISODE = "miruro:"    # an episode id from Miruro's list (hianime was down)
 EPISODE_IDS_TTL_S = 30 * 60      # an episode's id doesn't change; new episodes are fetched when missing
 
 
@@ -127,9 +129,10 @@ class NextSeason:
 
 class Catalog:
     def __init__(self, store: Store, hianime: HianimeClient | None = None,
-                 anilist: AniListClient | None = None) -> None:
+                 anilist: AniListClient | None = None, miruro: MiruroClient | None = None) -> None:
         self.store = store
         self.hianime = hianime or HianimeClient()
+        self.miruro = miruro if miruro is not None else MiruroClient(getattr(self.hianime, "curl", None))
         self.anilist = anilist or AniListClient(cache=store)
         self._mature_by_anime: dict[str, int] = {}   # search result -> AniList id (this session)
         self._maturity_tried: set[str] = set()         # saved shows already looked up (this session)
@@ -313,11 +316,35 @@ class Catalog:
         raise CatalogError(f"Couldn't find {title} on hianime anymore")
 
     def episodes(self, anime_id: str) -> list[Episode]:
-        eps = self.hianime.episodes(anime_id)
+        try:
+            eps = self.hianime.episodes(anime_id)
+        except HianimeError as exc:
+            # hianime is down or blocked: a show we've matched to AniList can still list its
+            # episodes from Miruro (3.0), and Play finds them there too.
+            eps = self._miruro_episodes(anime_id)
+            if eps is None:
+                raise
+            print(f"catalog: hianime failed ({exc}); episodes from Miruro", flush=True)
         if eps:
             with self._ids_lock:
                 self._episode_ids[anime_id] = (time.monotonic(), {e.number: e.episode_id for e in eps})
         return eps
+
+    def miruro_show(self, anime_id: str):
+        """The Miruro show for one of ours, by its AniList id (None if it has none)."""
+        show = self.store.get_show(anime_id)
+        if not show or not show.anilist_id:
+            return None
+        return self.miruro.show_for(show.anilist_id, show.title)
+
+    def _miruro_episodes(self, anime_id: str) -> list[Episode] | None:
+        try:
+            show = self.miruro_show(anime_id)
+        except (MiruroError, OSError):
+            return None
+        if show is None:
+            return None
+        return [Episode(n, f"{MIRURO_EPISODE}{n}", None) for n in self.miruro.episode_numbers(show)]
 
     def episode_id(self, anime_id: str, episode: str, max_age: float = EPISODE_IDS_TTL_S) -> str | None:
         """hianime's id for an episode (what the in-app resolver needs), from the list fetched
