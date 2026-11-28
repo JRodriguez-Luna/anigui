@@ -19,3 +19,23 @@ def pytest_runtest_logreport(report):
         detail = str(report.longrepr).strip().splitlines()
         tail = " | ".join(line.strip() for line in detail[-12:] if line.strip())
         print(f"\n::error title=test failed: {report.nodeid}::{tail[:1500]}", flush=True)
+
+
+try:
+    import pytest
+
+    @pytest.fixture(autouse=True)
+    def _normal_colors():
+        """Every test starts in the normal colors. From late November the app switches to the
+        holiday colors by itself, and a window made in one test used to leave them on for the
+        next (test_colors_switch_and_switch_back failed only in holiday season)."""
+        try:
+            from ui import theme
+        except ImportError:
+            yield
+            return
+        if theme.HOLIDAY:
+            theme.set_holiday(False)
+        yield
+except ImportError:  # pragma: no cover
+    pass
