@@ -1,0 +1,10 @@
+AniGUI 3.0 player spike · 2026-11-27 19:33 · linux
+title        test1080.mp4
+lookup       (none: a link was given)
+first frame  0.33 s  (load → first frame)
+CPU avg      181.2 % over 3 s
+UI fps avg   5.9
+video        1920×1080 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 @ 24.0 fps
+decoding     no
+render loop  basic
+dropped      80
