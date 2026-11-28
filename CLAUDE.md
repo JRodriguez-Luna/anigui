@@ -81,7 +81,9 @@ Testing switches: `ANIGUI_RESOLVER=ani-cli` forces ani-cli; `ANIGUI_SOURCE=hiani
 first; `ANIGUI_SOURCE=miruro` makes hianime act unreachable everywhere in the app. Upstream ani-cli
 moved to Miruro in 5.2.0 (Nov 2026); watch for provider changes: `stream-check.yml` plays 3 known
 episodes from each source nightly (`tools/stream_check.py`) and opens an issue when a source fails
-two nights in a row (schedules run from `main`, so it starts with the next release).
+two nights in a row (schedules run from `main`, so it starts with the next release). Miruro answers
+GitHub's servers with a Cloudflare challenge (even with curl-impersonate), so there it shows as
+"couldn't check": the nightly check watches hianime; Miruro still needs a check from a Mac.
 
 ## Testing
 

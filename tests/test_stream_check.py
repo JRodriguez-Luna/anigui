@@ -15,11 +15,19 @@ import stream_check  # noqa: E402
 
 def result(hianime=True, miruro=True):
     def source(ok, what):
-        eps = [{"title": "ONE PIECE", "episode": "1", "plays": ok, "what": "ts" if ok else what},
-               {"title": "Death Note", "episode": "1", "plays": True, "what": "ts"}]
+        state = "plays" if ok else "fails"
+        eps = [{"title": "ONE PIECE", "episode": "1", "state": state, "plays": ok, "what": "ts" if ok else what},
+               {"title": "Death Note", "episode": "1", "state": "plays", "plays": True, "what": "ts"}]
         return {"ok": ok, "episodes": eps}
     return {"hianime": source(hianime, "Can't reach hianime from your network."),
             "Miruro": source(miruro, "Miruro answered HTTP 403.")}
+
+
+def blocked_miruro():
+    r = result()
+    r["Miruro"]["episodes"] = [{"title": "ONE PIECE", "episode": "1", "state": "blocked", "plays": False,
+                                "what": "Miruro is behind a Cloudflare check right now."}]
+    return r
 
 
 def test_one_failed_check_isnt_reported_yet():
@@ -45,7 +53,14 @@ def test_first_check_ever_counts_as_a_pass_before_it():
 
 def test_both_passing_closes_the_issue():
     out = stream_check.decide(result(hianime=False), result())
-    assert out["action"] == "close" and "Both sources play" in out["body"]
+    assert out["action"] == "close" and "Neither source fails" in out["body"]
+
+
+def test_a_cloudflare_check_on_githubs_servers_isnt_a_failure():
+    assert stream_check._state({"error": "Miruro is behind a Cloudflare check right now."}) == "blocked"
+    assert stream_check._state({"error": "Miruro answered HTTP 403."}) == "fails"
+    assert stream_check.decide(blocked_miruro(), blocked_miruro())["action"] == "close"
+    assert "couldn't check" in stream_check.summary(blocked_miruro())
 
 
 def test_the_workflow_checks_read_only_and_reports_from_a_separate_job():
