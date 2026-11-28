@@ -152,6 +152,9 @@ class FakeHianime:
         hits = [(i, s) for i, s in enumerate(SHOWS) if any(w in s[0].lower() for w in q.split())]
         return [SearchResult(n, slug(s[0], i), s[0], f"fake://cover/{i}") for n, (i, s) in enumerate(hits, start=1)]
 
+    def is_down(self) -> bool:
+        return False
+
     def episodes(self, anime_id: str) -> list[Episode]:
         i = int(anime_id.rsplit("-", 1)[-1]) - 1000
         count = SHOWS[i][3] if 0 <= i < len(SHOWS) else self.eps

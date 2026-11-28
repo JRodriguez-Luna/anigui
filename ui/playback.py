@@ -219,8 +219,8 @@ class StreamResolver(QObject):
             job.on_status("No dub for this episode, trying sub…")
             self._locate(job)
             return
-        if anilist_id_of(job.anime_id) is not None:     # found on Miruro: ani-cli only knows hianime
-            self._fail(job, message)
+        if anilist_id_of(job.anime_id) is not None or self.ctx.catalog.hianime.is_down():
+            self._fail(job, message)                   # ani-cli only knows hianime: nothing to ask
             return
         print(f"resolver: finding it inside AniGUI failed ({message}); asking ani-cli", flush=True)
         job.in_app_failed, job.found_by = True, "ani-cli (fallback)"

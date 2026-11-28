@@ -14,6 +14,7 @@ import os
 import re
 import unicodedata
 import subprocess
+import time
 from dataclasses import dataclass
 
 from . import privacy
@@ -70,6 +71,8 @@ UNREACHABLE_MESSAGE = (
     "Turn on a VPN such as Cloudflare WARP, then try again."
 )
 
+DOWN_FOR_S = 3 * 60   # after hianime fails to answer, it's treated as down this long (2.1.0)
+
 # curl exit codes that mean "never got a real answer from the site"
 # 6 resolve host, 7 connect, 28 timeout, 35 TLS handshake, 52 empty reply,
 # 56 receive failure (often a reset), 60 certificate problem (block-page interception)
@@ -109,6 +112,15 @@ class HianimeClient:
     def __init__(self, curl: str | None = None, timeout: float = 10.0) -> None:
         self.curl = curl or find_curl()
         self.timeout = timeout
+        self._down_until = 0.0     # hianime didn't answer: search, shows and Play skip it until then
+
+    def is_down(self) -> bool:
+        return time.monotonic() < self._down_until
+
+    def _unreachable(self, url: str) -> SiteUnreachable:
+        if url.startswith(BASE_URL):            # not the video servers, which only some episodes use
+            self._down_until = time.monotonic() + DOWN_FOR_S
+        return SiteUnreachable(UNREACHABLE_MESSAGE)
 
     # -- HTTP -----------------------------------------------------------------
 
@@ -133,16 +145,18 @@ class HianimeClient:
         return FetchResult(proc.returncode, status, body)
 
     def _get(self, url: str, referer: str | None = None) -> str:
+        if url.startswith(BASE_URL) and self.is_down():
+            raise SiteUnreachable(UNREACHABLE_MESSAGE)
         r = self.fetch(url, referer)
         if r.curl_exit in NETWORK_EXIT_CODES or (r.curl_exit != 0 and r.status is None):
-            raise SiteUnreachable(UNREACHABLE_MESSAGE)
+            raise self._unreachable(url)
         if r.curl_exit != 0:
             raise HianimeError(f"Could not fetch {url} (HTTP {r.status}; curl exit {r.curl_exit})")
         if "just a moment" in r.body[:4000].lower():
             hint = " Install curl-impersonate: brew install curl-impersonate" if self.curl.endswith("curl") else ""
             raise CloudflareBlocked("Blocked by Cloudflare." + hint)
         if r.status in (403, 451) or (r.status and r.status >= 500 and "hianime" not in r.body.lower()):
-            raise SiteUnreachable(UNREACHABLE_MESSAGE)
+            raise self._unreachable(url)
         if r.status == 404:
             raise NotFound(f"HTTP 404 from {url}")
         if not (r.status and 200 <= r.status < 300):
