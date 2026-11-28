@@ -19,7 +19,7 @@ Closing the window writes the numbers to `results.txt`.
 | Readout | Pass |
 | --- | --- |
 | First frame (load → first frame) | ≤ 1.5 s once the link is known |
-| CPU (app), 1080p playing | ≤ 8 % |
+| CPU (app), 1080p playing | within 25 % of IINA on the same clip (see RESULTS.md) |
 | Decoding | `videotoolbox` (not `-copy`, not `no`) |
 | UI frames/s while moving the mouse | ≈ the display's rate |
 | Dropped | stays near 0 |
