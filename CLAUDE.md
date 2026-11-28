@@ -80,6 +80,9 @@ Upstream ani-cli moved to Miruro in 5.2.0 (Nov 2026); watch for provider changes
 - Tests need a display: `xvfb-run -a python -m pytest -q tests/<file>.py -p no:cacheprovider`.
 - The full suite (~520 tests) takes 6+ minutes: run it in two halves
   (`ls tests/test_*.py | head -17` and `| tail -n +18`) to stay under command timeouts.
+- About 10 tests run the real ani-cli against `tests/fake_site.py` and skip when `ani-cli` isn't on
+  PATH; CI runs them. On a Mac, put AniGUI's copy first:
+  `PATH="$HOME/Library/Application Support/AniGUI/bin:$PATH"`, and check `-rs` shows no ani-cli skips.
 - `tests/ui_fakes.py` has the fakes (FakeBridge = ani-cli, FakeHianime, fake_context);
   `tests/conftest.py` resets holiday colors before each test (they turn on by date).
 - A test that fails alone vs. in a run is usually order-dependent state; check on `next` too.
