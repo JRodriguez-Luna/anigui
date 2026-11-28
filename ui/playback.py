@@ -60,6 +60,8 @@ class ResolveJob:
     dub: bool | None = None          # None = follow the Sub/Dub preference
     fell_back_to_sub: bool = False
     in_app_failed: bool = False      # the 3.0 resolver gave up: ani-cli finds it instead
+    started_at: float = field(default_factory=time.monotonic)
+    found_by: str = "ani-cli"
 
     def cancel(self) -> None:
         self.cancelled = True
@@ -160,8 +162,10 @@ class StreamResolver(QObject):
         dub, quality = self._choice(job)
         cached = self.cached_link(job.anime_id, job.episode, dub, quality)
         if cached is not None:
+            job.found_by = "ready (warmed)"
             QTimer.singleShot(0, lambda: job.cancelled or self._deliver(job, cached))
             return
+        job.found_by = "inside AniGUI"
         job.on_status("Finding stream…")
         key = self._key(job.anime_id, job.episode, dub, quality)
 
@@ -183,7 +187,7 @@ class StreamResolver(QObject):
             self._locate(job)
             return
         print(f"resolver: finding it inside AniGUI failed ({message}); asking ani-cli", flush=True)
-        job.in_app_failed = True
+        job.in_app_failed, job.found_by = True, "ani-cli (fallback)"
         self._locate_cli(job)
 
     # -- ani-cli (2.x, and the fallback) --------------------------------------------------------
@@ -221,6 +225,8 @@ class StreamResolver(QObject):
         self._deliver(job, info)
 
     def _deliver(self, job: ResolveJob, info: StreamInfo) -> None:
+        print(f"resolver: episode {job.episode} found {job.found_by} in {time.monotonic() - job.started_at:.2f} s",
+              flush=True)
         # Subtitles are made for the Japanese audio: with a dub they're out of sync and worded
         # differently, so they're loaded but off unless Settings says otherwise.
         dub = (self.ctx.pref("dub", False) if job.dub is None else job.dub) and not job.fell_back_to_sub
