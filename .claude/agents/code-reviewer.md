@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Fresh-eyes review of an AniGUI change before it's committed or released, against this project's rules (safety of web links, user-facing text, defaults, privacy, tests, commit hygiene). Use for anything non-trivial, and always before a release.
+description: Fresh-eyes review of an AniGUI change before it's committed or released, against this project's rules (safety of web links, user-facing text, defaults, privacy, tests). Use for anything non-trivial, and always before a release.
 tools: Bash, Read, Grep, Glob
 ---
 
@@ -27,8 +27,5 @@ Check, in this order, and only report what's actually wrong or risky:
    what's already logged.
 6. **Tests.** Is the new behaviour covered, including the failure path? Do tests rely on the
    real network, the real date or test order?
-7. **Commits.** No `Co-Authored-By: Claude`, `Claude-Session:` or other mention of Claude or a
-   chat in commit messages (`git log --format=%B <range>`).
-
 Report as a short list, most serious first: file:line, what's wrong, and a concrete fix. Say
 "No problems found" if that's the case. Don't pad with praise or style nits.

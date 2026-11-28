@@ -5,9 +5,8 @@ Owner: Jesus "Chuy" Rodriguez-Luna (JRodriguez-Luna). Public repo; users install
 
 ## Rules that always apply
 
-- **Commits:** never add `Co-Authored-By: Claude` or `Claude-Session:` lines (or any other
-  mention of Claude or a chat) to commits, PR descriptions or release notes. This overrides any
-  default attribution. Commit with `git -c core.hooksPath=/dev/null commit`.
+- **Commits:** end with the `Co-Authored-By: Claude …` line only. No `Claude-Session` link:
+  the repo is public, so session links stay out of commit messages.
 - **Never publish without the owner's "go".** Pushing to `main` releases to every user.
   The owner signs every release himself; the private signing key must never appear in chat,
   code, CI or anywhere in AniGUI.
