@@ -63,13 +63,16 @@ class _Fbo(Structure):
 
 
 def candidates() -> list[str]:
-    """Where libmpv may be, best first: bundled with AniGUI, inside IINA, Homebrew."""
+    """Where libmpv may be, best first: bundled with AniGUI, an installed AniGUI, inside IINA, Homebrew."""
     found: list[str] = []
     env = os.environ.get("ANIGUI_LIBMPV")
     if env:
         found.append(env)
     here = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
     found += sorted(glob.glob(str(here / "libmpv" / "libmpv*.dylib")))
+    # Running from source: the copy inside an installed AniGUI works too (3.0 development)
+    for app in ("/Applications/AniGUI.app", str(Path.home() / "Applications" / "AniGUI.app")):
+        found += sorted(glob.glob(f"{app}/Contents/Frameworks/libmpv/libmpv*.dylib"), reverse=True)
     for app in ("/Applications/IINA.app", str(Path.home() / "Applications" / "IINA.app")):
         found += sorted(glob.glob(f"{app}/Contents/Frameworks/libmpv*.dylib"), reverse=True)
     for prefix in ("/opt/homebrew", "/usr/local"):
