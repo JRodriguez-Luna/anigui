@@ -13,3 +13,6 @@ spikes/v3_player/*.mp4
 spikes/v3_player/_*.command
 bench-resolve.txt
 _miruro/
+
+# Claude Code personal settings
+.claude/settings.local.json
