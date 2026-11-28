@@ -6,6 +6,8 @@ All methods block on the network; call them from worker threads (core/tasks.py).
 from __future__ import annotations
 
 import re
+import threading
+import time
 import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -29,6 +31,9 @@ _SEASON_PATTERNS = [
     re.compile(r"\bpart (\d+)\b"),
     re.compile(r"\bcour (\d+)\b"),
 ]
+
+
+EPISODE_IDS_TTL_S = 30 * 60      # an episode's id doesn't change; new episodes are fetched when missing
 
 
 class CatalogError(RuntimeError):
@@ -128,6 +133,8 @@ class Catalog:
         self.anilist = anilist or AniListClient(cache=store)
         self._mature_by_anime: dict[str, int] = {}   # search result -> AniList id (this session)
         self._maturity_tried: set[str] = set()         # saved shows already looked up (this session)
+        self._episode_ids: dict[str, tuple[float, dict[str, str]]] = {}   # show -> (when, number -> id)
+        self._ids_lock = threading.Lock()
 
     # hianime -> AniList (artwork and details for something the user found or watched)
     def enrich(self, anime_id: str, title: str, poster: str | None = None) -> Media | None:
@@ -306,7 +313,22 @@ class Catalog:
         raise CatalogError(f"Couldn't find {title} on hianime anymore")
 
     def episodes(self, anime_id: str) -> list[Episode]:
-        return self.hianime.episodes(anime_id)
+        eps = self.hianime.episodes(anime_id)
+        if eps:
+            with self._ids_lock:
+                self._episode_ids[anime_id] = (time.monotonic(), {e.number: e.episode_id for e in eps})
+        return eps
+
+    def episode_id(self, anime_id: str, episode: str, max_age: float = EPISODE_IDS_TTL_S) -> str | None:
+        """hianime's id for an episode (what the in-app resolver needs), from the list fetched
+        when the show was opened, else fetched now (3.0)."""
+        with self._ids_lock:
+            hit = self._episode_ids.get(anime_id)
+        if hit is None or time.monotonic() - hit[0] > max_age or episode not in hit[1]:
+            self.episodes(anime_id)
+            with self._ids_lock:
+                hit = self._episode_ids.get(anime_id)
+        return hit[1].get(episode) if hit else None
 
     def episodes_for(self, anime_id: str, title: str) -> tuple[str, str, list[Episode]]:
         """Episodes for a saved show, repairing stale ids. Returns (anime_id, title, episodes).

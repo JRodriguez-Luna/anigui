@@ -216,6 +216,7 @@ class DetailPage(QScrollArea):
         self.pager.skip_fillers.toggled.connect(lambda on: ctx.set_pref("skip_fillers", on))
         self.grid = EpisodeGrid(ctx.images)
         self.grid.episodeClicked.connect(self.play)
+        self.grid.episodeRested.connect(lambda ep: self.anime_id and self.playback.warm(self.anime_id, self.show_title, ep))
         self.grid.markRequested.connect(self._mark)
         self.message = QLabel("", objectName="EmptyState", wordWrap=True)
         self.message.setTextFormat(Qt.TextFormat.PlainText)
@@ -647,6 +648,8 @@ class DetailPage(QScrollArea):
         self.rewatch_btn.setVisible(bool(rw))
         self.play_target = target.number if target else None
         self._up_next_number = target.number if target else None
+        if target and kind != "rewatch":
+            self.playback.warm(self.anime_id, self.show_title, target.number)   # Play starts at once (3.0)
         busy = self.playback.active
         playing = self.playback.now_playing
         pages = page_ranges(numbers)

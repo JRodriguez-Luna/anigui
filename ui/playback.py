@@ -12,6 +12,7 @@ isn't tracked, same as Step 3.
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field, replace
 from typing import Callable
@@ -22,6 +23,7 @@ from core import aniskip, sharper
 from core.ani_cli import StreamInfo, is_playable
 from core.catalog import CatalogError
 from core.mpv_ipc import MpvIpc
+from core.resolver import ResolveError, Resolver
 from core.player import PLAYER_NAMES
 from core.stills import number_key
 
@@ -57,18 +59,36 @@ class ResolveJob:
     request_id: str | None = None
     dub: bool | None = None          # None = follow the Sub/Dub preference
     fell_back_to_sub: bool = False
+    in_app_failed: bool = False      # the 3.0 resolver gave up: ani-cli finds it instead
 
     def cancel(self) -> None:
         self.cancelled = True
 
 
+LINK_TTL_S = 15 * 60          # a found stream link is reused this long (pre-resolved on hover, 3.0)
+WARM_AT_ONCE = 2
+
+
+def in_app_resolver_on() -> bool:
+    """3.0 finds streams inside AniGUI; ANIGUI_RESOLVER=ani-cli goes back to ani-cli for every Play."""
+    return os.environ.get("ANIGUI_RESOLVER", "").lower() != "ani-cli"
+
+
 class StreamResolver(QObject):
-    """Turns (show, episode) into a StreamInfo. Several jobs can run at once."""
+    """Turns (show, episode) into a StreamInfo. Several jobs can run at once.
+
+    3.0: the stream is found inside AniGUI (core.resolver, three requests, the show's episode
+    id already known), and ani-cli takes over by itself if that fails. Found links are kept for
+    a while, and warm() finds one before you click (an episode under the cursor, the next
+    episode near the end), so most Plays start without waiting."""
 
     def __init__(self, ctx: AppContext, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.ctx = ctx
         self._jobs: dict[str, ResolveJob] = {}
+        self._links: dict[tuple, tuple[float, StreamInfo]] = {}
+        self._warming: set[tuple] = set()
+        self._in_app = Resolver(ctx.catalog.hianime) if hasattr(ctx.catalog, "hianime") else None
         ctx.bridge.streamResolved.connect(self._on_resolved)
         ctx.bridge.failed.connect(self._on_failed)
 
@@ -91,7 +111,84 @@ class StreamResolver(QObject):
             self._jobs.pop(job.request_id, None)
             self.ctx.bridge.cancel(job.request_id)
 
+    # -- 3.0: inside AniGUI ------------------------------------------------------------------
+
+    def _choice(self, job: ResolveJob) -> tuple[bool, str]:
+        dub = bool(show_pref(self.ctx, job.anime_id, "dub")) if job.dub is None else job.dub
+        return dub, str(show_pref(self.ctx, job.anime_id, "quality") or "best")
+
+    def _key(self, anime_id: str, episode: str, dub: bool, quality: str) -> tuple:
+        return (anime_id, episode, dub, quality)
+
+    def cached_link(self, anime_id: str, episode: str, dub: bool, quality: str) -> StreamInfo | None:
+        hit = self._links.get(self._key(anime_id, episode, dub, quality))
+        if hit and time.monotonic() - hit[0] < LINK_TTL_S:
+            return hit[1]
+        return None
+
+    def _find(self, anime_id: str, title: str, episode: str, dub: bool, quality: str) -> StreamInfo:
+        """Worker thread."""
+        episode_id = self.ctx.catalog.episode_id(anime_id, episode)
+        if not episode_id:
+            raise ResolveError(f"Episode {episode} isn't listed for this show.")
+        return self._in_app.resolve(episode_id, show_title=title, episode=episode, dub=dub, quality=quality).info
+
+    def warm(self, anime_id: str, title: str, episode: str) -> None:
+        """Find this episode's stream now, quietly, so a Play right after starts at once."""
+        if self._in_app is None or not in_app_resolver_on():
+            return
+        dub = bool(show_pref(self.ctx, anime_id, "dub"))
+        quality = str(show_pref(self.ctx, anime_id, "quality") or "best")
+        key = self._key(anime_id, episode, dub, quality)
+        if key in self._warming or len(self._warming) >= WARM_AT_ONCE or self.cached_link(*key):
+            return
+        if offline_stream(self.ctx, anime_id, episode) is not None:
+            return
+        self._warming.add(key)
+
+        def done(info, key=key):
+            self._warming.discard(key)
+            self._links[key] = (time.monotonic(), info)
+
+        self.ctx.runner.submit(self._find, anime_id, title, episode, dub, quality,
+                               on_done=done, on_error=lambda _msg, key=key: self._warming.discard(key))
+
     def _locate(self, job: ResolveJob) -> None:
+        if self._in_app is None or not in_app_resolver_on() or job.in_app_failed:
+            self._locate_cli(job)
+            return
+        dub, quality = self._choice(job)
+        cached = self.cached_link(job.anime_id, job.episode, dub, quality)
+        if cached is not None:
+            QTimer.singleShot(0, lambda: job.cancelled or self._deliver(job, cached))
+            return
+        job.on_status("Finding stream…")
+        key = self._key(job.anime_id, job.episode, dub, quality)
+
+        def done(info, j=job, key=key):
+            self._links[key] = (time.monotonic(), info)
+            if not j.cancelled:
+                self._deliver(j, info)
+
+        self.ctx.runner.submit(self._find, job.anime_id, job.title, job.episode, dub, quality,
+                               on_done=done, on_error=lambda msg, j=job, d=dub: self._in_app_failed(j, msg, d))
+
+    def _in_app_failed(self, job: ResolveJob, message: str, dub: bool) -> None:
+        if job.cancelled:
+            return
+        if dub and "dubbed" in message and not job.fell_back_to_sub:
+            # Not every episode has a dub; play it subbed instead of failing.
+            job.dub, job.fell_back_to_sub = False, True
+            job.on_status("No dub for this episode, trying sub…")
+            self._locate(job)
+            return
+        print(f"resolver: finding it inside AniGUI failed ({message}); asking ani-cli", flush=True)
+        job.in_app_failed = True
+        self._locate_cli(job)
+
+    # -- ani-cli (2.x, and the fallback) --------------------------------------------------------
+
+    def _locate_cli(self, job: ResolveJob) -> None:
         job.on_status("Finding stream…")
         self.ctx.runner.submit(
             self.ctx.catalog.play_request, job.anime_id, job.episode, title=job.title,
@@ -117,10 +214,13 @@ class StreamResolver(QObject):
         except CatalogError:
             if not job.retried:  # search order shifted under us; look it up again once
                 job.retried, job.request_id = True, None
-                self._locate(job)
+                self._locate_cli(job)
                 return
             self._fail(job, "ani-cli kept picking a different show. Try searching for it again.")
             return
+        self._deliver(job, info)
+
+    def _deliver(self, job: ResolveJob, info: StreamInfo) -> None:
         # Subtitles are made for the Japanese audio: with a dub they're out of sync and worded
         # differently, so they're loaded but off unless Settings says otherwise.
         dub = (self.ctx.pref("dub", False) if job.dub is None else job.dub) and not job.fell_back_to_sub
@@ -136,7 +236,7 @@ class StreamResolver(QObject):
             # Not every episode has a dub; play it subbed instead of failing.
             job.dub, job.fell_back_to_sub, job.request_id = False, True, None
             job.on_status("No dub for this episode, trying sub…")
-            self._locate(job)
+            self._locate_cli(job)
             return
         self._fail(job, message)
 
@@ -652,6 +752,12 @@ class PlaybackController(QObject):
         if self._job:
             self.resolver.cancel(self._job)
         self._job = None
+
+    def warm(self, anime_id: str, title: str, episode: str) -> None:
+        """Find this episode's stream before Play is pressed (3.0): the show page's Resume
+        episode, an episode under the cursor. Quiet; nothing happens if it fails."""
+        if self._job is None:                 # (a Play is already being looked up: let it have the line)
+            self.resolver.warm(anime_id, title, episode)
 
     def resume_position(self, anime_id: str, episode: str) -> float | None:
         p = self.ctx.store.get_progress(anime_id, episode)

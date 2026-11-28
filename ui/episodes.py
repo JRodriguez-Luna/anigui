@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIntValidator, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractButton, QHBoxLayout, QLabel, QLineEdit, QListView, QMenu, QPushButton, QSizePolicy, QStyle,
@@ -386,7 +386,9 @@ class EpisodeGrid(QListView):
 
     episodeClicked = Signal(str)
     markRequested = Signal(str, str)  # episode, "watched" | "unwatched" | "upto"
+    episodeRested = Signal(str)       # the pointer stayed on an episode for a moment (3.0: warm its link)
     SPACING = 6
+    REST_MS = 300
 
     def __init__(self, images: ImageLoader | None = None, parent=None) -> None:
         super().__init__(parent)
@@ -410,11 +412,30 @@ class EpisodeGrid(QListView):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
         self.clicked.connect(self._clicked)
+        self._rest_on: str | None = None
+        self._rest = QTimer(self, singleShot=True, interval=self.REST_MS)
+        self._rest.timeout.connect(lambda: self._rest_on and self.episodeRested.emit(self._rest_on))
         self.model_.modelReset.connect(self._fit)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
         if images is not None:
             images.loaded.connect(lambda _url: self.viewport().update())
+
+    def mouseMoveEvent(self, event) -> None:
+        idx = self.indexAt(event.position().toPoint())
+        item = idx.data(EP_ROLE) if idx.isValid() else None
+        number = item.number if item is not None and not item.upcoming else None
+        if number != self._rest_on:
+            self._rest_on = number
+            self._rest.stop()
+            if number:
+                self._rest.start()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._rest_on = None
+        self._rest.stop()
+        super().leaveEvent(event)
 
     def _clicked(self, idx) -> None:
         item: EpisodeItem = idx.data(EP_ROLE)
