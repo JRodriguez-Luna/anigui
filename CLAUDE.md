@@ -26,8 +26,10 @@ Owner: Jesus "Chuy" Rodriguez-Luna (JRodriguez-Luna). Public repo; users install
 - Version: `__version__` in `core/__init__.py`. What's New text: `core/changelog.py` (shown by `ui/whats_new.py`).
 - Test build of any branch: `gh workflow run release.yml --ref <branch>`, then share the artifact
   link `https://github.com/JRodriguez-Luna/anigui/actions/runs/<run>/artifacts/<artifact>`.
-- `v3`: the 3.0 rebuild (Qt Quick UI, in-app stream resolver, local-first data). Design doc and
-  wireframes are artifacts owned by the owner; `spikes/v3_player/RESULTS.md` has measured numbers.
+- `v3`: the 3.0 UI rebuild (Qt Quick). Stream and data work (in-app resolver, Miruro, AniList
+  search, local-first data) lands on `next` so users get it sooner; merge `next` into `v3` after.
+  Design doc and wireframes are artifacts owned by the owner; `spikes/v3_player/RESULTS.md` has
+  measured numbers.
 - `tv-test`: TV mode (AirPlay), paused. Don't merge it into `v3` or `next` unless asked.
 
 ## pstack (agent workflows)
@@ -35,7 +37,7 @@ Owner: Jesus "Chuy" Rodriguez-Luna (JRodriguez-Luna). Public repo; users install
 `.claude/settings.json` loads pstack (Lauren Tan's skills, MIT), pinned to a reviewed commit of
 `cursor/plugins`. Use `/pstack:poteto-mode` for rigorous work: bug fix, perf, hillclimb, refactor.
 The rules above win over pstack's:
-- Trunk is `next` (`v3` for 3.0 work), never `main`. GitHub's default branch is `main`, so name
+- Trunk is `next` (`v3` only for Qt Quick UI work), never `main`. GitHub's default branch is `main`, so name
   the base every time: PRs target `next` or `v3`, audits use `-b origin/next`. A merge or push
   into `main` is a release: only on the owner's "go", never from a Shipping, Autopilot or Babysit
   playbook.
