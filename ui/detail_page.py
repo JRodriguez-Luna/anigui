@@ -304,7 +304,7 @@ class DetailPage(QScrollArea):
     # -- opening ------------------------------------------------------------------------
 
     def open_media(self, media: Media, autoplay: bool | str = False) -> None:
-        """From an AniList card: find it on hianime first."""
+        """From an AniList card or search result: find where it streams (hianime, else Miruro)."""
         self._reset(autoplay)
         self.current_item = media
         self._show_media(media)
@@ -572,8 +572,8 @@ class DetailPage(QScrollArea):
             return
         if result is None:
             self._set_status("")
-            self._show_message("This show isn't on hianime yet, or its title there is too different to match. "
-                               "Try Search with another title.")
+            self._show_message("Neither hianime nor Miruro has this show yet, so it can't be played. "
+                               "Try again after it airs, or search for another title.")
             return
         poster = result.poster or (self.media.cover if self.media else None)
         self._bind_show(result.anime_id, result.title, poster)

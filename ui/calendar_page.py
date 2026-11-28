@@ -250,7 +250,7 @@ class CalendarPage(QScrollArea):
 
         def done(anime_id):
             if anime_id is None:
-                self.toast.emit(f"{entry.title} isn't on hianime yet, so it can't be added.", True)
+                self.toast.emit(f"{entry.title} isn't on hianime or Miruro yet, so it can't be added.", True)
                 return
             self.toast.emit(f"{'Saved' if add else 'Removed'} {entry.title}" + ("" if add else " from Saved"), False)
             self.libraryChanged.emit()

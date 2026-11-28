@@ -1,5 +1,5 @@
-"""Search as you type. Plain searches ask hianime (what can actually be streamed);
-with filters on, AniList does the filtering and browsing, and a click finds the show on hianime."""
+"""Search as you type. Plain searches ask AniList (hianime, then Miruro, when AniList is down or
+finds nothing); with filters on, AniList browses. Opening an AniList result finds where it streams."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QStackedLayout, QToolButton, QVBoxLayout, QWidget,
 )
 
-from core.anilist import GENRES
+from core.anilist import GENRES, Media
+from core.hianime import SearchResult
 
 from .mature import decorate_all, hiding, visible
 from .cards import Card, CardGrid, media_card
@@ -27,7 +28,14 @@ FORMATS = [("Any format", None), ("TV", "TV"), ("Movie", "MOVIE"), ("OVA", "OVA"
 STATUSES = [("Any status", None), ("Airing", "RELEASING"), ("Finished", "FINISHED")]
 SORTS = [("Best match", None), ("Most popular", "POPULARITY_DESC"), ("Top rated", "SCORE_DESC"),
          ("Trending", "TRENDING_DESC"), ("Newest", "START_DATE_DESC")]
-HINT = "Find anything on hianime: titles in English or Japanese both work. Or pick filters to browse."
+HINT = "Find anything: titles in English or Japanese both work. Or pick filters to browse."
+
+
+def result_card(r: Media | SearchResult) -> Card:
+    """The same plain card (title and cover) for an AniList result or a streaming source's."""
+    if isinstance(r, Media):
+        return Card(key=f"anilist:{r.anilist_id}", title=r.display_title, cover=r.cover, payload=r)
+    return Card(key=f"show:{r.anime_id}", title=r.title, cover=r.poster, payload=r)
 
 
 @dataclass
@@ -216,7 +224,7 @@ class SearchPage(QWidget):
         self.status.setText(f"Searching for “{query}”…")
         self.stack.setCurrentWidget(self.grid)
         self.grid.cards.set_loading(12)
-        self.ctx.runner.submit(self.ctx.catalog.search_rated, query,
+        self.ctx.runner.submit(self.ctx.catalog.search, query,
                                on_done=lambda results, q=query: self._show(q, results),
                                on_error=self._error, group="search")
 
@@ -261,9 +269,7 @@ class SearchPage(QWidget):
             self.stack.setCurrentWidget(self.empty)
             return
         self.status.setText(f"{len(results)} result{'' if len(results) == 1 else 's'} for “{query}”")
-        self.grid.cards.set_cards(decorate_all(self.ctx, [
-            Card(key=f"show:{r.anime_id}", title=r.title, cover=r.poster, payload=r) for r in results
-        ]))
+        self.grid.cards.set_cards(decorate_all(self.ctx, [result_card(r) for r in results]))
         self.stack.setCurrentWidget(self.grid)
 
     def _set_hidden(self, count: int) -> None:

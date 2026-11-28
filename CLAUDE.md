@@ -59,9 +59,12 @@ The rules above win over pstack's:
 
 hianime in-app (`core.resolver`, 3 requests, episode id from `Catalog.episode_id`) → Miruro
 (`core.miruro`, matched by AniList id, remembered) → ani-cli. Links are cached 15 min and warmed
-before Play (show page's Resume episode, episode hovered 300 ms). While hianime is down, search
-and AniList cards also come from Miruro: such a show's id is `anilist:<AniList id>`, Play skips
-ani-cli for it, and it moves to hianime's id once hianime has it. `ANIGUI_RESOLVER=ani-cli` forces
+before Play (show page's Resume episode, episode hovered 300 ms). Typed search is AniList's
+(`Catalog.search`); when AniList is down or finds nothing (typos), hianime's, then Miruro's. An
+AniList result or card opens hianime's show (title match), else Miruro's by AniList id: such a
+show's id is `anilist:<AniList id>`, Play skips ani-cli for it, and it moves to hianime's id once
+hianime has it. `tools/bench_resolve.py sources` compares hianime and Miruro on 30 episodes
+(Nov 2026: Miruro cold 3.3 s vs hianime 2.0 s, so hianime stays first). `ANIGUI_RESOLVER=ani-cli` forces
 ani-cli; `ANIGUI_SOURCE=miruro` makes hianime act unreachable everywhere in the app (testing).
 Upstream ani-cli moved to Miruro in 5.2.0 (Nov 2026); watch for provider changes.
 

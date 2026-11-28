@@ -553,7 +553,7 @@ def test_browse_variables():
     assert sent[2]["sort"] == ["SCORE_DESC"]
 
 
-def test_search_without_filters_still_uses_hianime(win):
+def test_search_without_filters_uses_anilist(win):
     page = win.search
     page.box.setText("Starfall")
     page._search()
@@ -561,7 +561,7 @@ def test_search_without_filters_still_uses_hianime(win):
         __import__("ui.cards", fromlist=["CARD_ROLE"]).CARD_ROLE).is_skeleton)
     from ui.cards import CARD_ROLE
     card = page.grid.cards.index(0, 0).data(CARD_ROLE)
-    assert card.key.startswith("show:")                      # a hianime result, as before
+    assert card.key == "anilist:500" and card.title == "Starfall Academy"     # AniList's result (3.0)
     assert not page.filter_bar.clear_btn.isVisible()
 
 
