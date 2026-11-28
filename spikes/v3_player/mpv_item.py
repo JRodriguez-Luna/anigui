@@ -127,6 +127,9 @@ class MpvItem(QQuickFramebufferObject):
         opts = {"vo": "libmpv", "hwdec": "auto-safe", "keep-open": "yes", "osc": "no",
                 "input-default-bindings": "no", "terminal": "no", "ytdl": "no"}
         opts.update(options or {})
+        for pair in filter(None, os.environ.get("SPIKE_MPV", "").split(",")):   # measuring: extra mpv options
+            key, _, value = pair.partition("=")
+            opts[key.strip()] = value.strip()
         novideo = bool(os.environ.get("SPIKE_VONULL"))   # measuring: mpv's own cost, no picture
         if novideo:
             opts["vo"] = "null"
