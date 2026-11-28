@@ -136,6 +136,8 @@ def build(root: Path, cloudflare: bool = False) -> dict[str, str]:
         name = f"r{len(manifest)}.txt"
         (site / name).write_text(body, encoding="utf-8")
         manifest[url] = {"file": name, "code": code}
+        if url.startswith("https://hianime.fm/"):     # ani-cli 5.1.8 still asks hianime.at (it redirects)
+            manifest[url.replace("https://hianime.fm/", "https://hianime.at/", 1)] = {"file": name, "code": code}
 
     search_body = "<html><title>Just a moment...</title></html>" if cloudflare else _search_page()
     for q in ("frieren", "frieren+beyond"):
