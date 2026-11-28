@@ -6,3 +6,4 @@ build/
 .DS_Store
 *.egg-info/
 shots/
+spikes/v3_player/results.txt

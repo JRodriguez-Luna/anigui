@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Property, QObject, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import Property, QTimer, Qt, Signal, Slot
 from PySide6.QtQml import QmlElement
 from PySide6.QtQuick import QQuickFramebufferObject, QQuickOpenGLUtils
 
