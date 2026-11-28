@@ -29,8 +29,9 @@ Owner: Jesus "Chuy" Rodriguez-Luna (JRodriguez-Luna). Public repo; users install
   link `https://github.com/JRodriguez-Luna/anigui/actions/runs/<run>/artifacts/<artifact>`.
 - `v3`: the 3.0 UI rebuild (Qt Quick). Stream and data work (in-app resolver, Miruro, AniList
   search, local-first data) lands on `next` so users get it sooner; merge `next` into `v3` after.
-  Design doc and wireframes are artifacts owned by the owner; `spikes/v3_player/RESULTS.md` has
-  measured numbers.
+  Build 3.0 screens from `design/3.0/` (read its README; compare your result with the screen's
+  PNG). It's a copy of the owner's design artifacts; `spikes/v3_player/RESULTS.md` has measured
+  numbers.
 - `tv-test`: TV mode (AirPlay), paused. Don't merge it into `v3` or `next` unless asked.
 
 ## pstack (agent workflows)
