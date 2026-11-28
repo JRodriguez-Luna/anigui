@@ -39,7 +39,7 @@ class _Renderer(QQuickFramebufferObject.Renderer):
 
     def render(self) -> None:
         item = self.item
-        if item.mpv is None or not item.mpv.handle or os.environ.get("SPIKE_VONULL"):
+        if item.mpv is None or not item.mpv.handle or os.environ.get("SPIKE_VONULL") or item.underlay:
             return
         if self.gl is None:
             self.gl = libmpv.GlRenderer(item.mpv, libmpv.gl_proc_address())
@@ -85,6 +85,10 @@ class MpvItem(QQuickFramebufferObject):
         self._first_frame_s: float | None = None
         self._stats: dict = {}
         self._renderer: _Renderer | None = None
+        # SPIKE_UNDERLAY=1: mpv draws straight into the window, under everything Qt Quick draws,
+        # instead of into a texture that Qt then shows (one window draw per video frame, not two).
+        self.underlay = bool(os.environ.get("SPIKE_UNDERLAY"))
+        self._gl_under: libmpv.GlRenderer | None = None
         self.frameReady.connect(self.update, Qt.ConnectionType.QueuedConnection)
         self.wakeup.connect(self._drain, Qt.ConnectionType.QueuedConnection)
         self.renderReady.connect(self._load, Qt.ConnectionType.QueuedConnection)
@@ -140,6 +144,13 @@ class MpvItem(QQuickFramebufferObject):
         self._poll.start()
         if novideo:
             QTimer.singleShot(0, self._load)
+        elif self.underlay:
+            win = self.window()
+            self.setVisible(False)                 # the texture would cover the picture
+            win.beforeRenderPassRecording.connect(self._draw_under, Qt.ConnectionType.DirectConnection)
+            self.frameReady.disconnect()
+            self.frameReady.connect(win.update, Qt.ConnectionType.QueuedConnection)
+            win.update()
         else:
             self.update()
 
@@ -227,10 +238,32 @@ class MpvItem(QQuickFramebufferObject):
         if self.mpv:
             self.mpv.set("volume", f"{volume:.0f}")
 
+    def _draw_under(self) -> None:
+        """Render thread, inside the window's render pass, before Qt Quick draws its items."""
+        if self.mpv is None or not self.mpv.handle:
+            return
+        win = self.window()
+        if self._gl_under is None:
+            self._gl_under = libmpv.GlRenderer(self.mpv, libmpv.gl_proc_address())
+            self._gl_under.on_update(self.frameReady.emit)
+            self.renderReady.emit()
+        self._renders += 1
+        if self._gl_under.update_flags() & libmpv.RENDER_UPDATE_FRAME:
+            self._frames_drawn += 1
+        win.beginExternalCommands()
+        fbo = libmpv.current_framebuffer()
+        dpr = win.effectiveDevicePixelRatio()
+        libmpv.plain_gl_state(win.width() * dpr, win.height() * dpr)
+        self._gl_under.render(fbo, int(win.width() * dpr), int(win.height() * dpr), flip_y=fbo == 0, update=False)
+        win.endExternalCommands()
+
     def release_gl(self) -> None:
         """Connect to the window's sceneGraphInvalidated (direct): mpv's renderer goes first."""
         if self._renderer is not None:
             self._renderer.release()
+        if self._gl_under is not None:
+            self._gl_under.close()
+            self._gl_under = None
 
     def close(self) -> None:
         self._poll.stop()

@@ -327,3 +327,37 @@ def gl_proc_address():
         except AttributeError:
             return 0
     return get
+
+
+_GL_FRAMEBUFFER_BINDING = 0x8CA6
+
+
+_gl_lib = None
+
+
+def _gl():
+    global _gl_lib
+    if _gl_lib is None:
+        if sys.platform == "darwin":
+            _gl_lib = ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL")
+        else:
+            _gl_lib = ctypes.CDLL(ctypes.util.find_library("GL") or "libGL.so.1")
+    return _gl_lib
+
+
+def current_framebuffer() -> int:
+    """The OpenGL framebuffer bound right now (0 is the window's own). For drawing under Qt
+    Quick's scene, whose target isn't always the window (a grab draws offscreen)."""
+    out = c_int(0)
+    _gl().glGetIntegerv(ctypes.c_uint(_GL_FRAMEBUFFER_BINDING), byref(out))
+    return int(out.value)
+
+
+def plain_gl_state(width: int, height: int) -> None:
+    """Undo the drawing state Qt Quick leaves on (scissor, depth, stencil, blending) so mpv
+    draws over the whole target."""
+    gl = _gl()
+    for cap in (0x0C11, 0x0B71, 0x0B90, 0x0BE2, 0x0B44):   # scissor, depth, stencil, blend, cull face
+        gl.glDisable(ctypes.c_uint(cap))
+    gl.glColorMask(1, 1, 1, 1)
+    gl.glViewport(0, 0, int(width), int(height))
