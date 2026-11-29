@@ -6,15 +6,15 @@ from dataclasses import replace
 
 import random
 
-from PySide6.QtCore import QPoint, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer, Signal
 from PySide6.QtWidgets import QLabel, QMenu, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
-from core import holiday, recommend
+from core import holiday, home_snapshot, recommend
 from core.anilist import Media, current_season
 from core.store import ContinueItem, NewEpisodes, Show
 
 from .mature import decorate_all, flags_for, hiding, visible
-from .cards import Card, CardRow, media_card
+from .cards import Card, CardDelegate, CardRow, media_card
 from .context import AppContext
 from . import theme
 from .hero import HeroBanner
@@ -146,9 +146,17 @@ class HomePage(QScrollArea):
     # -- data ---------------------------------------------------------------------------
 
     def load_remote(self) -> None:
-        self.trending_row.set_loading()
-        self.season_row.set_loading()
-        self.hero.set_loading()
+        """What Home showed last time, at once (from home_snapshot); then AniList, in place."""
+        snap = home_snapshot.load(self.ctx.store.path.parent)
+        if snap is not None and snap.trending:
+            self.hero.set_items(visible(self.ctx, snap.trending)[0], prefetch=False)   # on screen: before the first paint
+        else:
+            self.trending_row.set_loading()
+            self.hero.set_loading()
+        if snap is None or not snap.season:
+            self.season_row.set_loading()
+        if snap is not None:                                    # the rows further down: right after it
+            self._after_first_paint(lambda: self._fill_from(snap))
         self.ctx.runner.submit(self.ctx.catalog.anilist.trending, per_page=24,
                                on_done=self._on_trending, on_error=lambda msg: self._on_error(self.trending_row, msg),
                                group="home-trending")
@@ -178,6 +186,32 @@ class HomePage(QScrollArea):
         self._load_because(items, library)
         self.apply_rows()
         self.update_greeting()
+
+    def warm_posters(self, rows: int = 1, per_row: int = 8) -> int:
+        """Decode the first posters of the first row on show from disk now, so the window's first
+        paint shows them finished (3.0: Home at once). Returns how many are ready."""
+        wanted = []
+        box = self.rows_box
+        for i in range(box.count()):
+            holder = box.itemAt(i).widget()
+            if holder is None or holder.isHidden() or len(wanted) >= rows * per_row:
+                continue
+            for row in holder.findChildren(CardRow, options=Qt.FindChildOption.FindDirectChildrenOnly):
+                if row.isHidden() or len(wanted) >= rows * per_row:
+                    continue
+                cards = [c for c in row.model().cards() if c.cover and not c.is_skeleton][:per_row]
+                wanted += [(c.cover, CardDelegate.W, CardDelegate.H) for c in cards]
+        return self.ctx.images.preload(wanted)
+
+    def save_snapshot(self) -> None:
+        """For the next launch's Home (on quit)."""
+        trending, season = getattr(self, "_trending", None), getattr(self, "_season", None)
+        if not (trending or season or self._because):
+            return
+        try:
+            home_snapshot.save(self.ctx.store.path.parent, list(trending or []), list(season or []), self._because)
+        except OSError as exc:
+            print(f"home: couldn't save the snapshot ({exc})", flush=True)
 
     # -- make it yours (2.0) ----------------------------------------------------------------
 
@@ -263,7 +297,9 @@ class HomePage(QScrollArea):
         self.ctx.runner.submit(recommend.because_rows, self.ctx.store, self.ctx.catalog.anilist.related,
                                on_done=self._on_because, on_error=lambda _m: None, group="home-because")
 
-    def _on_because(self, rows) -> None:
+    def _on_because(self, rows, redo: bool = False) -> None:
+        if not redo and rows is not None and self._because and list(rows) == self._because:
+            return                                     # the same as shown already: leave the rows be
         self._because = list(rows or [])
         filled = 0
         for data in self._because:
@@ -319,13 +355,41 @@ class HomePage(QScrollArea):
         if hasattr(window, "toast"):
             window.toast.show_message(text)
 
-    def _on_trending(self, items) -> None:
+    def _fill_from(self, snap: home_snapshot.Snapshot) -> None:
+        """The snapshot's rows, unless AniList already answered (fresher); the hero's banners."""
+        self.hero.prefetch()
+        if getattr(self, "_trending", None) is None and snap.trending:
+            self._on_trending(snap.trending, hero=False)       # the hero has them already
+        if getattr(self, "_season", None) is None and snap.season:
+            self._on_season(snap.season)
+        if not self._because and snap.because:
+            self._on_because(snap.because)
+
+    def _after_first_paint(self, fn) -> None:
+        page = self
+
+        class Once(QObject):
+            def eventFilter(self, obj, event):
+                if event.type() == QEvent.Type.Paint:
+                    obj.removeEventFilter(self)
+                    QTimer.singleShot(0, fn)
+                return False
+        self._first_paint = Once(page)
+        self.hero.installEventFilter(self._first_paint)        # (always paints itself, at Home's top)
+
+    def _on_trending(self, items, hero: bool = True, redo: bool = False) -> None:
+        """redo: the same shows again, filtered anew (a setting changed)."""
+        if not redo and items == getattr(self, "_trending", None):
+            return                                     # the same as shown already (hero keeps its place)
         self._trending = items
         shown, _hidden = visible(self.ctx, items)
         self.trending_row.set_cards(decorate_all(self.ctx, [media_card(m) for m in shown]))
-        self.hero.set_items(shown)
+        if hero and self.hero.pick(shown) != self.hero.items:
+            self.hero.set_items(shown)
 
-    def _on_season(self, items) -> None:
+    def _on_season(self, items, redo: bool = False) -> None:
+        if not redo and items == getattr(self, "_season", None):
+            return
         self._season = items
         shown, _hidden = visible(self.ctx, items)
         self.season_row.set_cards(decorate_all(self.ctx, [media_card(m) for m in shown]))
@@ -440,10 +504,10 @@ class HomePage(QScrollArea):
         if self._xmas is not None and theme.HOLIDAY:
             self._on_xmas(self._xmas)
         if getattr(self, "_trending", None) is not None:
-            self._on_trending(self._trending)
+            self._on_trending(self._trending, redo=True)
         if getattr(self, "_season", None) is not None:
-            self._on_season(self._season)
-        self._on_because(self._because)
+            self._on_season(self._season, redo=True)
+        self._on_because(self._because, redo=True)
         self.refresh_local()
 
     def _on_error(self, row: CardRow, message: str) -> None:

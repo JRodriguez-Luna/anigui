@@ -899,6 +899,7 @@ class MainWindow(QMainWindow):
         self.go(self.home)
 
     def closeEvent(self, event) -> None:
+        self.home.save_snapshot()  # the next launch shows Home's rows at once
         self.playback.shutdown()  # save the current position before quitting
         self.ctx.downloads.shutdown()
         super().closeEvent(event)
@@ -910,6 +911,7 @@ class MainWindow(QMainWindow):
         self._holiday_timer.start()
         self.home.load_remote()
         self.home.refresh_local()
+        self.home.warm_posters()
         self.alerts.start()
         if self.ctx.settings.value("import_history") is None and self.ctx.pref("setup_done", False):
             self.ctx.set_pref("import_history", True)  # 1.0/1.1 imported automatically; keep that

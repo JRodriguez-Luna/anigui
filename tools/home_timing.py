@@ -243,6 +243,7 @@ uimages.ImageLoader._fail = _fail
 # A card draws "final" once its poster has fully faded in; the last non-final draw is the
 # last frame before every visible poster is fully shown.
 DRAWS = {"final": 0, "not_final": 0, "last_not_final": 0.0}
+FINAL_AT: dict[str, float] = {}     # card -> when it was first drawn finished (poster in, faded in)
 _orig_draw = ucards.CardDelegate._draw
 
 
@@ -252,6 +253,8 @@ def _draw(self, p, r, card, hover, lift, view):
         DRAWS["final" if final else "not_final"] += 1
         if not final:
             DRAWS["last_not_final"] = ms()
+        elif card.cover:
+            FINAL_AT.setdefault(card.key, ms())
     return final
 
 
@@ -299,10 +302,11 @@ def check():
     open_ = [r for r in reqs if "done" not in r and "failed" not in r]
     last = max([r.get("done", r.get("failed", 0)) for r in reqs] + [0])
     timed_out = ms() > DEADLINE
-    if (rows_in and reqs and not open_ and ms() - max(last, DRAWS["last_not_final"]) > QUIET) or timed_out:
+    settled = ms() - max([last, DRAWS["last_not_final"], *FINAL_AT.values()]) > QUIET
+    if (rows_in and FINAL_AT and not open_ and settled) or timed_out:
         app = QApplication.instance()
         ru = resource.getrusage(resource.RUSAGE_SELF)
-        out = {"events": EV, "images": list(REQ.values()), "stalls": STALLS, "draws": DRAWS,
+        out = {"events": EV, "images": list(REQ.values()), "stalls": STALLS, "draws": DRAWS, "final_at": FINAL_AT,
                "callbacks": CALLBACKS, "samples": SAMPLES, "timed_out": timed_out, "end": ms(),
                "cpu_s": round(ru.ru_utime + ru.ru_stime, 2), "dpr": app.devicePixelRatio(),
                "window": [window.width(), window.height()],
@@ -313,6 +317,7 @@ def check():
         if PROF is not None:
             PROF.disable()
             PROF.dump_stats(os.environ["HT_OUT"] + ".prof")
+        window.close()                  # as when you quit: what the app saves for next time
         os._exit(0)
 
 

@@ -7,6 +7,7 @@ Responses are cached in the Store, and HTTP 429 is retried using Retry-After.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import hashlib
 import html
@@ -202,6 +203,17 @@ class Media:
             if t and t not in seen:
                 seen.append(t)
         return tuple(seen)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Plain data, for Home's snapshot on disk (core/home_snapshot.py)."""
+        return dataclasses.asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "Media":
+        known = {f.name for f in dataclasses.fields(cls)}
+        d = {k: v for k, v in d.items() if k in known}
+        return cls(**{**d, "synonyms": tuple(d.get("synonyms") or ()), "genres": tuple(d.get("genres") or ()),
+                      "tags": tuple(Tag(**t) for t in d.get("tags") or ())})
 
     @classmethod
     def from_json(cls, d: dict[str, Any]) -> "Media":
