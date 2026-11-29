@@ -4,8 +4,13 @@ sample state (no video) and writes, next to design/3.0/screens/Player.png:
     out/player.png              our player (2x, like the design's PNG)
     out/player-vs-design.png    ours | design, side by side
     out/player-diff.png         where they differ (black = the same)
+    out/states.png              the states the design doesn't draw: paused, Up next, a message,
+                                the mini-player and the floating window
 
-    .venv/bin/python tools/qml_player_preview.py [out folder, default ./qml-preview]
+    out/player-video.png        the same with a video file playing under it (--clip), beside the
+                                design in player-video-vs-design.png
+
+    .venv/bin/python tools/qml_player_preview.py [out folder, default ./qml-preview] [--clip video.mp4]
 
 Run it on a Mac with a Retina screen (the window shows for a moment). It prints how many
 pixels differ by more than a little, the number to bring down while matching the design.
@@ -28,10 +33,14 @@ SAMPLE = {"title": "Show title · Episode 6", "position": 748.0, "duration": 144
           "skip_label": "intro"}
 
 
-def render(out: Path) -> QImage:
+def render(out: Path, clip: Path | None = None, name: str = "player.png") -> QImage:
     from ui import quick_player
     quick_player.use_opengl()
-    view = quick_player.QuickPlayer(None, "", [])
+    if clip is None:
+        view = quick_player.QuickPlayer(None, "", [])
+    else:                                    # muted, from a minute in; the controls keep the sample state
+        view = quick_player.QuickPlayer({"vo": "libmpv", "hwdec": "auto-safe", "mute": "yes", "start": "60",
+                                         "osd-level": "0", "input-default-bindings": "no"}, str(clip), [])
     view.resize(1280, 800)
     view.title = SAMPLE["title"]
     view.position, view.duration = SAMPLE["position"], SAMPLE["duration"]
@@ -43,15 +52,73 @@ def render(out: Path) -> QImage:
     def grab():
         shot.append(view.grabFramebuffer())
         QApplication.instance().quit()
-    QTimer.singleShot(800, grab)
+    QTimer.singleShot(800 if clip is None else 2500, grab)
     QApplication.instance().exec()
     img = shot[0]
-    img.save(str(out / "player.png"))
+    img.save(str(out / name))
+    view.close_engine()
     view.close()
     return img
 
 
-def compare(ours: QImage, out: Path) -> int:
+STATES = [
+    ("paused", (1280, 800), {"mode": "theater", "paused": True}),
+    ("up next", (1280, 800), {"mode": "theater", "countdown": ("Episode 7", 8), "next_title": "Episode 7 · A new journey"}),
+    ("message", (1280, 800), {"mode": "theater", "message": "That's the last episode"}),
+    ("mini-player", (336, 189), {"mode": "mini"}),
+    ("floating window", (480, 270), {"mode": "pop"}),
+]
+
+
+def render_states(out: Path) -> None:
+    from ui import quick_player
+    shots = []
+    for name, (w, h), state in STATES:
+        view = quick_player.QuickPlayer(None, "", [])
+        view.resize(w, h)
+        view.title = SAMPLE["title"]
+        view.position, view.duration = SAMPLE["position"], SAMPLE["duration"]
+        view.set_buffered(SAMPLE["buffered"])
+        view.mode = state["mode"]
+        view.set_paused(state.get("paused", False))
+        if "countdown" in state:
+            view.next_title = state["next_title"]
+            view.set_countdown(*state["countdown"])
+        if "message" in state:
+            view.show_message(state["message"], 60_000)
+        view.show()
+        got: list[QImage] = []
+
+        def grab(v=view):
+            got.append(v.grabFramebuffer())
+            QApplication.instance().quit()
+        QTimer.singleShot(600, grab)
+        QApplication.instance().exec()
+        shots.append((name, got[0]))
+        view.close()
+    gap, label_h = 40, 60
+    width = max(img.width() for _n, img in shots[:3]) * 3 + gap * 2
+    row2 = sum(img.width() for _n, img in shots[3:]) + gap
+    height = shots[0][1].height() + label_h * 2 + max(img.height() for _n, img in shots[3:]) + gap
+    sheet = QImage(max(width, row2), height, QImage.Format.Format_RGB32)
+    sheet.fill(QColor("#FFFFFF"))
+    p = QPainter(sheet)
+    font = p.font()
+    font.setPixelSize(32)
+    p.setFont(font)
+    x, y = 0, 0
+    for i, (name, img) in enumerate(shots):
+        if i == 3:
+            x, y = 0, shots[0][1].height() + label_h + gap
+        p.setPen(QColor("#333333"))
+        p.drawText(x, y + 40, name)
+        p.drawImage(x, y + label_h, img)
+        x += img.width() + gap
+    p.end()
+    sheet.save(str(out / "states.png"))
+
+
+def compare(ours: QImage, out: Path, side_name: str = "player-vs-design.png") -> int:
     design = QImage(str(DESIGN)).convertToFormat(QImage.Format.Format_RGB32)
     ours = ours.convertToFormat(QImage.Format.Format_RGB32).scaled(
         design.size(), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
@@ -61,7 +128,7 @@ def compare(ours: QImage, out: Path) -> int:
     p.drawImage(0, 0, ours)
     p.drawImage(design.width() + 40, 0, design)
     p.end()
-    side.save(str(out / "player-vs-design.png"))
+    side.save(str(out / side_name))
     diff = QImage(design)
     p = QPainter(diff)
     p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Difference)
@@ -78,7 +145,13 @@ def compare(ours: QImage, out: Path) -> int:
 
 
 def main() -> int:
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("qml-preview")
+    args = sys.argv[1:]
+    clip = None
+    if "--clip" in args:
+        i = args.index("--clip")
+        clip = Path(args[i + 1]).resolve()
+        del args[i:i + 2]
+    out = Path(args[0]) if args else Path("qml-preview")
     out.mkdir(parents=True, exist_ok=True)
     QApplication(sys.argv)
     ours = render(out)
@@ -86,7 +159,11 @@ def main() -> int:
     total = ours.width() * ours.height()
     print(f"ours {ours.width()}×{ours.height()} (dpr {ours.devicePixelRatio()}); "
           f"pixels that differ: {differ} of {total} ({100 * differ / total:.2f} %)")
-    print(f"wrote {out}/player.png, player-vs-design.png, player-diff.png")
+    render_states(out)
+    print(f"wrote {out}/player.png, player-vs-design.png, player-diff.png, states.png")
+    if clip is not None:
+        compare(render(out, clip, "player-video.png"), out, "player-video-vs-design.png")
+        print(f"wrote {out}/player-video.png, player-video-vs-design.png")
     return 0
 
 
