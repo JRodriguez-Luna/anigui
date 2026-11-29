@@ -1,0 +1,5 @@
+module AniGUI
+singleton Theme 1.0 Theme.qml
+Glass 1.0 Glass.qml
+Icon 1.0 Icon.qml
+IconButton 1.0 IconButton.qml

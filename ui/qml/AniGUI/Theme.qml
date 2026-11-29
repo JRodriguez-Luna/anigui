@@ -1,0 +1,68 @@
+// AniGUI 3.0 design tokens, all in one place (design/3.0: README "Tokens", DESIGN.md "UI system").
+// A restyle is this file. The holiday theme swaps the accent tokens (set from Python).
+pragma Singleton
+import QtQuick
+
+QtObject {
+    // -- colours -------------------------------------------------------------------------------
+    readonly property color playerBg: "#08090B"
+    readonly property color bg: "#0E0F13"
+    readonly property color bg2: "#121318"
+    readonly property color surface1: "#1A1C22"
+    readonly property color surface2: "#1C1E25"
+    readonly property color surface3: "#1F2128"
+    readonly property color surface4: "#24262E"
+    readonly property color line: "#2A2C34"
+    readonly property color line2: "#3A3D47"
+    readonly property color text: "#EDEEF1"
+    readonly property color textSecondary: "#A3A6B0"
+    readonly property color textMuted: "#8A8E9A"
+    readonly property color white: "#FFFFFF"
+    property color accent: "#FF7A3D"                      // AniGUI orange; holiday red swaps in
+    property color textOnAccent: "#1A0E07"
+
+    // glass (frosted pills over the picture)
+    readonly property color glassFill: Qt.rgba(30 / 255, 32 / 255, 38 / 255, 0.42)
+    readonly property color glassLine: Qt.rgba(1, 1, 1, 0.16)
+    readonly property real glassBlur: 20
+    readonly property color hover: Qt.rgba(1, 1, 1, 0.12)
+
+    // -- type ------------------------------------------------------------------------------------
+    readonly property string font: Qt.fontFamilies().indexOf("Inter") >= 0 ? "Inter"   // else the system font
+                                                                            : Qt.application.font.family
+    readonly property int size12: 12
+    readonly property int size13: 13
+    readonly property int size14: 14                      // player pills (Player.html)
+    readonly property int size15: 15
+    readonly property int size20: 20
+    readonly property int size28: 28
+    readonly property int size40: 40
+
+    // -- space and shape -----------------------------------------------------------------------
+    readonly property int grid: 4
+    readonly property int radiusS: 6
+    readonly property int radiusM: 10
+    readonly property int radiusL: 16
+    readonly property int iconButton: 44
+    readonly property int iconButtonRadius: 12
+    readonly property int icon: 20
+    readonly property real iconStroke: 1.8
+
+    // -- motion ----------------------------------------------------------------------------------
+    readonly property int hoverMs: 120
+    readonly property int stateMs: 200
+    readonly property int pageMs: 320
+    readonly property int easing: Easing.OutCubic          // one curve for everything
+    property bool reduceMotion: false
+
+    // -- the player --------------------------------------------------------------------------------
+    readonly property int controlsHideMs: 2500
+    readonly property int gradientHeight: 240
+    readonly property color gradientBottom: Qt.rgba(0, 0, 0, 0.62)
+    readonly property color seekTrack: Qt.rgba(1, 1, 1, 0.28)
+    readonly property color seekBuffered: Qt.rgba(1, 1, 1, 0.32)
+    readonly property color seekSegment: Qt.rgba(1, 1, 1, 0.45)
+    readonly property color timeText: Qt.rgba(1, 1, 1, 0.86)
+    readonly property color subtitleText: Qt.rgba(1, 1, 1, 0.72)
+    readonly property color placeholderText: "#6E7280"
+}

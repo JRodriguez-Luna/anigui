@@ -1,0 +1,84 @@
+"""The 3.0 player in Qt Quick (ui/quick_player.py, ui/qml/Player.qml): it loads, shows the state
+PlayerHost gives it, and hands back the same actions the 2.x controls did."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+
+from test_step4 import pump  # noqa: F401
+
+quick_player = pytest.importorskip("ui.quick_player")
+
+
+@pytest.fixture
+def view():
+    v = quick_player.QuickPlayer(None, "", [])
+    v.resize(1280, 800)
+    v.show()
+    pump(lambda: v.rootObject() is not None, 1)
+    yield v
+    v.close()
+    v.deleteLater()
+
+
+def test_the_qml_loads_cleanly(view):
+    assert view.errors() == [] and view.rootObject() is not None
+    assert view.item is not None and view.mpv is None                    # no engine without options
+
+
+def test_what_playerhost_sets_reaches_the_screen(view):
+    s = view.state
+    view.title = "Frieren · Episode 6"
+    assert (s.get("showTitle"), s.get("episodeTitle")) == ("Frieren", "Episode 6")
+    view.position, view.duration = None, None
+    assert view.position is None and view.duration is None and s.get("position") == -1.0
+    view.position, view.duration = 748.0, 1440.0
+    assert view.position == 748.0 and s.get("duration") == 1440.0
+    view.segments = [SimpleNamespace(start=0.0, end=90.0)]
+    assert s.get("segments") == [[0.0, 90.0]] and view.segments[0].end == 90.0
+    view.skip_label = "intro"
+    assert s.get("skipLabel") == "intro" and view.skip_label == "intro"
+    view.skip_label = None
+    assert view.skip_label is None
+    view.set_countdown("Episode 7", 8)
+    assert (s.get("countdownLabel"), s.get("countdownSecs")) == ("Episode 7", 8) and view.countdown == ("Episode 7", 8)
+    view.countdown = None
+    assert s.get("countdownSecs") == -1
+    view.set_paused(True)
+    view.muted = True
+    view.mode = "full"
+    assert view.paused and view.muted and s.get("mode") == "full"
+    view.show_message("That's the last episode", 2500)
+    assert s.get("message") == "That's the last episode"
+
+
+def test_what_you_do_comes_back_as_the_2x_actions(view):
+    got = []
+    view.action.connect(lambda name: got.append(("action", name)))
+    view.seekTo.connect(lambda t: got.append(("seek", t)))
+    view.skip.connect(lambda: got.append(("skip",)))
+    view.upNext.connect(lambda play: got.append(("upnext", play)))
+    view.dragBy.connect(lambda d: got.append(("drag", d.x(), d.y())))
+    s = view.state
+    s.act("full")
+    s.seek(300.0)
+    s.skip()
+    s.upNext(True)
+    s.drag(5.0, -3.0)
+    s.menuAt(10, 20, 44, 44)
+    assert got == [("action", "full"), ("seek", 300.0), ("skip",), ("upnext", True), ("drag", 5.0, -3.0)]
+    assert view._hits["btn:menu"].topLeft().toPoint() == QPoint(10, 20)
+
+
+def test_clicking_the_back_pill_goes_back(view):
+    got = []
+    view.action.connect(got.append)
+    view.title = "Frieren · Episode 6"
+    pump(lambda: False, 0.2)
+    QTest.mouseClick(view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(60, 43))
+    assert pump(lambda: got, 1)
+    assert got == ["back"]
