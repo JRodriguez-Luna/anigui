@@ -38,7 +38,6 @@ TOOLS = Path(__file__).resolve().parent
 REAL_DATA = Path.home() / "Library" / "Application Support" / "AniGUI"
 REAL_CACHE = Path.home() / "Library" / "Caches" / "AniGUI"
 SCENARIOS = ("cold", "asis", "relaunch", "plain")
-FADE_MS = 240           # ImageLoader.FADE_S
 
 
 def export_settings(py: Path, ini: Path, plain: bool) -> None:
@@ -95,8 +94,11 @@ def milestones(r: dict) -> dict:
     m["posters downloaded"] = sum("fetch_ms" in i for i in cards)
     if done:
         m["first poster in"] = min(i["done"] for i in done)
-        m["POSTERS FULLY SHOWN"] = max(i["done"] for i in done) + FADE_MS
         m["poster waits for UI ms"] = st.median(i["done"] - i["work_end"] for i in done)
+    final = r.get("final_at") or {}
+    if final:                       # every poster drawn on screen, fully faded in
+        m["posters drawn"] = len(final)
+        m["POSTERS FULLY SHOWN"] = max(final.values())
     m["UI stall max ms"] = max([s["gap"] for s in r["stalls"]] + [0])
     return m
 
@@ -147,6 +149,7 @@ def main() -> None:
                 prepare(home, cold=scen == "cold")
                 if scen == "relaunch":
                     launch(py, repo, home, ini, args.work / "primer.json")
+                    time.sleep(2)        # as between all runs: no one reopens the app the instant it quits
                 r = launch(py, repo, home, ini, results / f"{name}-{scen}-{i}.json")
                 print(f"{name} {scen} #{i}: {milestones(r).get('POSTERS FULLY SHOWN', -1):.0f} ms", flush=True)
                 time.sleep(2)

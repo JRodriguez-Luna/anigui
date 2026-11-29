@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import time
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QImage, QPixmap
@@ -21,7 +22,21 @@ Key = tuple[str, int, int]
 
 def load_cropped(covers: CoverCache, url: str, w: int, h: int, dpr: float) -> QImage:
     """Worker-thread safe: QImage (unlike QPixmap) can be used off the UI thread."""
-    path = covers.get(url)
+    return _crop(covers.get(url), url, w, h, dpr)
+
+
+def _from_disk(covers: CoverCache, url: str, w: int, h: int, dpr: float) -> QImage | None:
+    """Like load_cropped, for a picture already on disk; None (no download) otherwise."""
+    path = covers.cached_path(url)
+    if path is None:
+        return None
+    try:
+        return _crop(path, url, w, h, dpr)
+    except ValueError:
+        return None
+
+
+def _crop(path, url: str, w: int, h: int, dpr: float) -> QImage:
     img = QImage(str(path))
     if img.isNull():
         raise ValueError(f"Unreadable image: {url}")
@@ -110,6 +125,24 @@ class ImageLoader(QObject):
 
     def prefetch(self, url: str | None, w: int, h: int) -> None:
         self.pixmap(url, w, h)
+
+    def preload(self, wanted: list[tuple[str, int, int]]) -> int:
+        """Decode pictures that are already on disk now, a few at a time, so the window's first
+        paint shows them finished instead of fading them in (3.0: Home at once). Anything not
+        on disk loads the usual way when it's painted. Returns how many are ready."""
+        dpr = QGuiApplication.instance().devicePixelRatio() if QGuiApplication.instance() else 1.0
+        todo = list(dict.fromkeys((u, int(w), int(h)) for u, w, h in wanted
+                                  if u and w > 0 and h > 0 and (u, int(w), int(h)) not in self._cache))
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            images = list(pool.map(lambda k: _from_disk(self.covers, k[0], k[1], k[2], dpr), todo))
+        ready = 0
+        for key, img in zip(todo, images):
+            if img is not None:
+                pm = QPixmap.fromImage(img)
+                pm.setDevicePixelRatio(dpr)
+                self._put(key, pm)
+                ready += 1
+        return ready
 
     def _done(self, key: Key, img: QImage, dpr: float) -> None:
         self._pending.discard(key)

@@ -189,11 +189,21 @@ class HeroBanner(Backdrop):
         self.play.setVisible(False)
         self.info.setVisible(False)
 
-    def set_items(self, items: list[Media]) -> None:
-        self.items = [m for m in items if m.banner][:6] or items[:6]
-        self.dots.set_count(len(self.items))
+    def prefetch(self) -> None:
         for m in self.items:
             self.images.prefetch(m.banner or m.cover, ((max(self.width(), 900) + BUCKET - 1) // BUCKET) * BUCKET, self.height())
+
+    @staticmethod
+    def pick(items: list[Media]) -> list[Media]:
+        """The shows the hero rotates through: up to six, those with a banner first."""
+        return [m for m in items if m.banner][:6] or items[:6]
+
+    def set_items(self, items: list[Media], prefetch: bool = True) -> None:
+        """prefetch=False: load the banners later, with prefetch() (Home's launch: after the first paint)."""
+        self.items = self.pick(items)
+        self.dots.set_count(len(self.items))
+        if prefetch:
+            self.prefetch()
         if self.items:
             self.show_item(0)
             self.timer.start()
