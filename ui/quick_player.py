@@ -7,9 +7,10 @@ ui/playback.Session still drives mpv through its control socket, so progress, Sk
 Up next work as before. QuickPlayer only shows the state it's given (ui/qml/Player.qml) and
 hands the clicks back as the same actions PlayerControls sent.
 
-mpv draws into a Qt Quick framebuffer (MpvItem, from spikes/v3_player, measured in its
-RESULTS.md). A QQuickWidget renders on the UI thread, so mpv's callbacks never reach Qt Quick
-from another thread (the spike's threaded-render-loop freeze can't happen here).
+mpv draws straight into Qt Quick's render target under the controls (MpvItem, from
+spikes/v3_player and measured in its RESULTS.md). A QQuickWidget renders on the UI thread, so
+mpv's callbacks never reach Qt Quick from another thread (the spike's threaded-render-loop
+freeze can't happen here).
 """
 
 from __future__ import annotations
@@ -18,8 +19,9 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QPointF, QRectF, QTimer, QUrl, Qt, Signal, Slot
+from PySide6.QtGui import QColor, QOpenGLContext
 from PySide6.QtQml import QmlElement
-from PySide6.QtQuick import QQuickFramebufferObject, QQuickOpenGLUtils, QQuickWindow, QSGRendererInterface
+from PySide6.QtQuick import QQuickItem, QQuickWindow, QSGRendererInterface
 from PySide6.QtQuickWidgets import QQuickWidget
 
 from core import libmpv
@@ -38,47 +40,13 @@ def use_opengl() -> None:
 
 # -- the video -----------------------------------------------------------------------------------
 
-class _Renderer(QQuickFramebufferObject.Renderer):
-    """Runs where Qt Quick renders (the UI thread, in a QQuickWidget), OpenGL context current."""
-
-    def __init__(self, item: "MpvItem") -> None:
-        super().__init__()
-        self.item = item
-        self.gl: libmpv.GlRenderer | None = None
-        self._size = (0, 0)
-        item._renderer = self
-
-    def release(self) -> None:
-        if self.gl is not None:
-            if self.item.mpv is not None and self.item.mpv.handle:
-                self.item._vid = self.item.mpv.get("vid")     # mpv turns the picture off without a renderer
-            self.gl.close()
-            self.gl = None
-
-    def render(self) -> None:
-        item = self.item
-        if item.mpv is None or not item.mpv.handle:
-            return
-        if self.gl is None:
-            self.gl = libmpv.GlRenderer(item.mpv, libmpv.gl_proc_address())
-            self.gl.on_update(item.frameReady.emit)
-            item.renderReady.emit()
-        fbo = self.framebufferObject()
-        size = (fbo.width(), fbo.height())
-        # Draw only when mpv has a new picture or the size changed: the framebuffer keeps the
-        # last one, so redrawing the controls costs no video work (spike RESULTS.md).
-        if self.gl.update_flags() & libmpv.RENDER_UPDATE_FRAME or size != self._size:
-            self._size = size
-            self.gl.render(fbo.handle(), fbo.width(), fbo.height(), flip_y=False, update=False)
-            QQuickOpenGLUtils.resetOpenGLState()
-            item.frames += 1
-            if item.first_frame_at is None and item.loaded_at is not None:
-                item.first_frame_at = time.monotonic()
-                item.firstFrame.emit(item.first_frame_at - item.loaded_at)
-
-
 @QmlElement
-class MpvItem(QQuickFramebufferObject):
+class MpvItem(QQuickItem):
+    """mpv draws straight into Qt Quick's render target, just before Qt Quick draws the controls
+    over it: one draw per video frame. (Drawing into a framebuffer item instead made Qt Quick
+    draw twice per frame, 48/s for 24 fps video, as spikes/v3_player's RESULTS.md also saw.)
+    In a QQuickWidget all of this runs on the UI thread, OpenGL context current."""
+
     frameReady = Signal()        # from an mpv thread: a new picture
     renderReady = Signal()       # a renderer exists: the file can load
     wakeup = Signal()            # from an mpv thread: events waiting
@@ -88,27 +56,59 @@ class MpvItem(QQuickFramebufferObject):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.mpv: libmpv.Mpv | None = None
+        self.gl: libmpv.GlRenderer | None = None
         self.url = ""
         self.tracks: list = []
         self._vid: str | None = None
-        self._renderer: _Renderer | None = None
+        self._window = None
+        self._gl_context: QOpenGLContext | None = None     # Qt Quick's, where mpv's renderer lives
         self.frames = 0
         self.loaded_at: float | None = None
         self.first_frame_at: float | None = None
-        self.frameReady.connect(self.update, Qt.ConnectionType.QueuedConnection)
         self.wakeup.connect(self._drain, Qt.ConnectionType.QueuedConnection)
         self.renderReady.connect(self._load, Qt.ConnectionType.QueuedConnection)
-
-    def createRenderer(self):
-        return _Renderer(self)
 
     def open(self, options: dict, url: str, tracks: list) -> None:
         """Start mpv now (its control socket opens at once); the file loads once there's a
         place to draw, the way VideoView did."""
         self.mpv = libmpv.Mpv(options)
+        try:
+            self.mpv.set("background-color", "#08090B")     # Theme.playerBg around the picture, not black
+        except libmpv.LibMpvError:
+            pass
         self.mpv.on_wakeup(self.wakeup.emit)
         self.url, self.tracks = url, list(tracks)
-        self.update()
+        win = self.window()
+        if win is not None and win is not self._window:
+            self._window = win
+            win.beforeRenderPassRecording.connect(self._draw, Qt.ConnectionType.DirectConnection)
+            win.sceneGraphInvalidated.connect(self.release_gl, Qt.ConnectionType.DirectConnection)
+            self.frameReady.connect(win.update, Qt.ConnectionType.QueuedConnection)
+        if win is not None:
+            win.update()
+
+    def _draw(self) -> None:
+        if self.mpv is None or not self.mpv.handle or self._window is None:
+            return
+        win = self._window
+        if self.gl is None:
+            self._gl_context = QOpenGLContext.currentContext()
+            self.gl = libmpv.GlRenderer(self.mpv, libmpv.gl_proc_address())
+            self.gl.on_update(self.frameReady.emit)
+            self.renderReady.emit()
+        new_frame = bool(self.gl.update_flags() & libmpv.RENDER_UPDATE_FRAME)
+        win.beginExternalCommands()
+        fbo = libmpv.current_framebuffer()
+        dpr = win.effectiveDevicePixelRatio()
+        w, h = int(self.width() * dpr), int(self.height() * dpr)
+        libmpv.plain_gl_state(w, h)
+        self.gl.render(fbo, w, h, flip_y=True, update=False)   # (the view's target is OpenGL-style, bottom-up)
+        win.endExternalCommands()
+        if new_frame:
+            self.frames += 1
+            if self.first_frame_at is None and self.loaded_at is not None:
+                self.first_frame_at = time.monotonic()
+                self.firstFrame.emit(self.first_frame_at - self.loaded_at)
 
     def _load(self) -> None:
         if self.mpv is None or not self.mpv.handle:
@@ -142,10 +142,25 @@ class MpvItem(QQuickFramebufferObject):
                   f"size={self.mpv.get('video-params/w')}x{self.mpv.get('video-params/h')}", flush=True)
 
     def release_gl(self) -> None:
-        if self._renderer is not None:
-            self._renderer.release()
+        """The OpenGL context is going (the view moved to another window): mpv's renderer goes
+        with it; the next draw makes a new one and turns the picture back on."""
+        if self.gl is not None:
+            if self.mpv is not None and self.mpv.handle:
+                self._vid = self.mpv.get("vid")             # mpv turns the picture off without a renderer
+            self.gl.close()
+            self.gl = None
 
     def close(self) -> None:
+        """mpv's renderer goes first, in its own OpenGL context: libmpv stops the app if mpv is
+        destroyed while a renderer is still attached."""
+        if self.gl is not None:
+            ctx = self._gl_context
+            if ctx is not None and ctx.surface() is not None and ctx.makeCurrent(ctx.surface()):
+                self.gl.close()
+                ctx.doneCurrent()
+            else:                                          # no context left: free it as is
+                self.gl.close()
+            self.gl = None
         if self.mpv is not None:
             mpv, self.mpv = self.mpv, None
             mpv.close()
@@ -276,8 +291,9 @@ class QuickPlayer(QQuickWidget):
         self._msg_timer = QTimer(self, singleShot=True)
         self._msg_timer.timeout.connect(lambda: s.set("message", ""))
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)      # keys go to PlayerHost, as before
+        self.setMouseTracking(True)                      # a still pointer moving: show the controls
         self.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
-        self.setClearColor(Qt.GlobalColor.black)
+        self.setClearColor(QColor("#08090B"))                 # Theme.playerBg: what shows with no picture
         self.engine().addImportPath(str(QML_DIR))
         self.rootContext().setContextProperty("player", s)
         self.setSource(QUrl.fromLocalFile(str(QML_DIR / "Player.qml")))
@@ -287,7 +303,6 @@ class QuickPlayer(QQuickWidget):
         self.item: MpvItem | None = root.findChild(MpvItem, "video") if root is not None else None
         if self.item is not None:
             self.item.shutdown.connect(self.shutdown)
-            self.quickWindow().sceneGraphInvalidated.connect(self.item.release_gl, Qt.ConnectionType.DirectConnection)
             if options is not None:
                 self.item.open(options, url, tracks)
 

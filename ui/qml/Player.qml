@@ -35,8 +35,6 @@ Item {
     }
     Component.onCompleted: { Theme.accent = player.accent; hideTimer.start() }
 
-    Rectangle { anchors.fill: parent; color: Theme.playerBg }
-
     MpvItem {
         id: video
         objectName: "video"
@@ -92,6 +90,7 @@ Item {
     // -- everything over the picture -------------------------------------------------------------------
     Item {
         id: chrome
+        objectName: "chrome"
         anchors.fill: parent
         opacity: root.shown || root.keep ? 1 : 0
         visible: opacity > 0

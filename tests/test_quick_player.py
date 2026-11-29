@@ -143,3 +143,13 @@ def test_the_setting_is_in_playback_and_off(win):
     box.setChecked(True)
     assert win.ctx.pref("new_player") is True
     dlg.close()
+
+
+def test_closing_frees_the_renderer_before_mpv():
+    """libmpv stops the whole app if mpv goes while its renderer is still attached."""
+    order = []
+    item = quick_player.MpvItem()
+    item.gl = SimpleNamespace(close=lambda: order.append("renderer"))
+    item.mpv = SimpleNamespace(close=lambda: order.append("mpv"), handle=1)
+    item.close()
+    assert order == ["renderer", "mpv"] and item.gl is None and item.mpv is None

@@ -10,7 +10,6 @@ Shape {
     property int size: Theme.icon
     width: size
     height: size
-    preferredRendererType: Shape.CurveRenderer
     transform: Scale { xScale: icon.size / 24; yScale: icon.size / 24 }
 
     ShapePath {
