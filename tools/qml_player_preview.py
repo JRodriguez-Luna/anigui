@@ -134,7 +134,7 @@ def compare(ours: QImage, out: Path, side_name: str = "player-vs-design.png") ->
     p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Difference)
     p.drawImage(0, 0, ours)
     p.end()
-    diff.save(str(out / "player-diff.png"))
+    diff.save(str(out / side_name.replace("vs-design", "diff")))
     differ = 0
     for y in range(0, diff.height(), 2):
         for x in range(0, diff.width(), 2):

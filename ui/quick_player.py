@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QPointF, QRectF, QTimer, QUrl, Qt, Signal, Slot
-from PySide6.QtGui import QColor, QOpenGLContext
+from PySide6.QtGui import QColor, QFontDatabase, QOpenGLContext
 from PySide6.QtQml import QmlElement
 from PySide6.QtQuick import QQuickItem, QQuickWindow, QSGRendererInterface
 from PySide6.QtQuickWidgets import QQuickWidget
@@ -31,6 +31,18 @@ from . import theme
 QML_DIR = Path(__file__).resolve().parent / "qml"
 QML_IMPORT_NAME = "AniGUI.Video"
 QML_IMPORT_MAJOR_VERSION = 1
+
+
+_inter: list[str] = []
+
+
+def load_inter() -> list[str]:
+    """The design's font (Inter 4.1, SIL Open Font License, in ui/qml/AniGUI/fonts), for the
+    3.0 player only: Qt uses it where a style asks for "Inter", and only Theme.qml does."""
+    if not _inter:
+        font_id = QFontDatabase.addApplicationFont(str(QML_DIR / "AniGUI" / "fonts" / "InterVariable.ttf"))
+        _inter.extend(QFontDatabase.applicationFontFamilies(font_id) if font_id >= 0 else ["(none)"])
+    return _inter
 
 
 def use_opengl() -> None:
@@ -273,6 +285,7 @@ class QuickPlayer(QQuickWidget):
     def __init__(self, options: dict | None, url: str, tracks: list, parent=None) -> None:
         if options is not None:
             use_opengl()
+        load_inter()
         super().__init__(parent)
         self.state = PlayerState(self)
         self.state.set("accent", theme.ACCENT)

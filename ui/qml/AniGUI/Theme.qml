@@ -28,8 +28,11 @@ QtObject {
     readonly property color hover: Qt.rgba(1, 1, 1, 0.12)
 
     // -- type ------------------------------------------------------------------------------------
-    readonly property string font: Qt.fontFamilies().indexOf("Inter") >= 0 ? "Inter"   // else the system font
-                                                                            : Qt.application.font.family
+    // Inter: the copy AniGUI brings (ui/qml/AniGUI/fonts, "Inter Variable"), else an installed
+    // one, else the system font
+    readonly property string font: Qt.fontFamilies().indexOf("Inter Variable") >= 0 ? "Inter Variable"
+                                 : Qt.fontFamilies().indexOf("Inter") >= 0 ? "Inter"
+                                 : Qt.application.font.family
     readonly property int size12: 12
     readonly property int size13: 13
     readonly property int size14: 14                      // player pills (Player.html)

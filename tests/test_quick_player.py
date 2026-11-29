@@ -30,6 +30,15 @@ def test_the_qml_loads_cleanly(view):
     assert view.item is not None and view.mpv is None                    # no engine without options
 
 
+def test_the_player_uses_the_inter_it_brings(view):
+    """The design's font ships with AniGUI (ui/qml/AniGUI/fonts, with its licence)."""
+    assert "Inter Variable" in quick_player.load_inter()
+    fonts = quick_player.QML_DIR / "AniGUI" / "fonts"
+    assert (fonts / "Inter-LICENSE.txt").read_text().count("SIL Open Font License") >= 1
+    theme = view.engine().singletonInstance("AniGUI", "Theme")
+    assert theme.property("font") == "Inter Variable"
+
+
 def test_what_playerhost_sets_reaches_the_screen(view):
     s = view.state
     view.title = "Frieren · Episode 6"
