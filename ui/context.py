@@ -38,6 +38,7 @@ DEFAULTS: dict[str, Any] = {
     "welcomed": False,           # Welcome (2.0) shown (or not needed: you had history)
     "downloads_folder": "",      # Downloads (2.0); empty: ~/Movies/AniGUI
     "media_keys": True,          # Now Playing in Control Center, ⏯ ⏭ keys (built-in player)
+    "new_player": False,         # the 3.0 player in Qt Quick, as a preview (built-in player)
     "sharper": False,            # Sharper picture (Anime4K shaders, built-in player)
     "weekly_goal": 0,            # Goals (2.0): episodes a week (0 = off)
     "lock_app": False,           # Touch ID to open AniGUI (2.0)

@@ -193,6 +193,8 @@ class SettingsDialog(QDialog):
             SettingRow("Media keys and Now Playing", "Your keyboard's ⏯ and ⏭ keys, AirPods and Control Center "
                        "control the built-in player, and show what's playing. It stays on your Mac.",
                        self._check("media_keys")),
+            SettingRow("New player (preview)", "Tries the AniGUI 3.0 player: frosted-glass controls over a picture "
+                       "that's never dimmed. Starts with the next episode you play.", self._check("new_player")),
             SettingRow("Sharper picture", "Cleans up and sharpens the picture with Anime4K, on your Mac's graphics "
                        "chip. Best for 1080p and lower; uses more battery. Built-in player only. You can also switch "
                        "it in the player's ⚙ menu.", self._check("sharper")),

@@ -82,3 +82,64 @@ def test_clicking_the_back_pill_goes_back(view):
     QTest.mouseClick(view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(60, 43))
     assert pump(lambda: got, 1)
     assert got == ["back"]
+
+
+# -- in the app, behind "New player (preview)" -------------------------------------------------------
+
+from test_step4 import win  # noqa: E402,F401
+from test_v1110 import play_inside  # noqa: E402
+
+
+def test_the_2x_player_stays_the_default(win):
+    from ui.player_view import PlayerControls
+    assert win.ctx.pref("new_player") is False
+    play_inside(win)
+    assert isinstance(win.player_host.controls, PlayerControls)
+
+
+def test_the_preview_plays_with_the_same_session_and_keys(win):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    win.ctx.set_pref("new_player", True)
+    mpv = play_inside(win)
+    host = win.player_host
+    view = host.video
+    assert isinstance(view, quick_player.QuickPlayer) and host.controls is view and host.widget_controls.isHidden()
+    s = view.state
+    assert s.get("showTitle") == "Starfall Academy" and s.get("episodeTitle") == "Episode 5"
+    mpv.set_prop("duration", 1440.0)
+    mpv.set_prop("time-pos", 600.0)
+    mpv.set_prop("demuxer-cache-time", 900.0)
+    mpv.set_prop("pause", True)
+    assert pump(lambda: s.get("position") == 600.0 and s.get("paused") and s.get("buffered") == 900.0)
+    s.act("play")                                                         # the glass pill's pause button
+    assert pump(lambda: ["cycle", "pause"] in mpv.commands)
+    s.seek(300.0)
+    assert pump(lambda: any(c[:1] == ["seek"] and c[-1] == "absolute" for c in mpv.commands))
+    host.setFocus()
+    host.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier))
+    assert pump(lambda: ["seek", "10", "relative"] in mpv.commands)        # keys still go to PlayerHost
+    s.act("full")
+    assert host.mode == "full" and s.get("mode") == "full"
+    s.act("full")
+    assert host.mode != "full"
+
+
+def test_stopping_the_preview_goes_back_to_the_2x_controls(win):
+    from ui.player_view import PlayerControls
+    win.ctx.set_pref("new_player", True)
+    play_inside(win)
+    host = win.player_host
+    host.close_player()
+    assert pump(lambda: not host.active)
+    assert isinstance(host.controls, PlayerControls) and host.controls.countdown is None
+
+
+def test_the_setting_is_in_playback_and_off(win):
+    from ui.settings_dialog import SettingsDialog
+    dlg = SettingsDialog(win.ctx, win)
+    box = dlg.controls["new_player"]
+    assert not box.isChecked()
+    box.setChecked(True)
+    assert win.ctx.pref("new_player") is True
+    dlg.close()

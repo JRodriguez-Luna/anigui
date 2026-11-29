@@ -60,6 +60,9 @@ def self_test() -> int:
         # The built-in player: a release build carries its own libmpv
         from core import libmpv
         from ui import player_view, theater  # noqa: F401
+        from ui import quick_player  # noqa: F401 - the 3.0 player (preview)
+        if not (ROOT / "ui" / "qml" / "Player.qml").is_file():
+            problems.append("3.0 player: Player.qml isn't in the app")
         bundled = [c for c in libmpv.candidates() if str(ROOT) in c]
         if FROZEN and os.environ.get("ANIGUI_REQUIRE_LIBMPV") and not bundled:
             problems.append("built-in player: libmpv isn't in the app")
