@@ -162,3 +162,22 @@ def test_closing_frees_the_renderer_before_mpv():
     item.mpv = SimpleNamespace(close=lambda: order.append("mpv"), handle=1)
     item.close()
     assert order == ["renderer", "mpv"] and item.gl is None and item.mpv is None
+
+
+def test_no_episode_list_or_floating_window_in_the_preview(win):
+    """The owner removed both from the 3.0 player (Nov 2026): no buttons, and E / P do nothing."""
+    from pathlib import Path
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    qml = (Path(quick_player.__file__).parent / "qml" / "Player.qml").read_text()
+    assert '"Episodes"' not in qml and "Picture in picture" not in qml and 'act("popout")' not in qml
+    win.ctx.set_pref("new_player", True)
+    play_inside(win)
+    host = win.player_host
+    assert host.three_player()
+    host.setFocus()
+    for key in (Qt.Key.Key_E, Qt.Key.Key_P):
+        host.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier))
+    host.video.state.act("list")
+    host.video.state.act("popout")
+    assert not host.drawer_open and host.mode != "pop" and host.popout is None

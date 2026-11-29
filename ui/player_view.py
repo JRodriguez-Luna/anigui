@@ -1505,6 +1505,8 @@ class PlayerHost(QWidget):
         widget.show()
 
     def toggle_drawer(self, on: bool | None = None) -> None:
+        if self.three_player() and on is not False:
+            return
         was = self.drawer_open
         self.drawer_open = (not self.drawer_open) if on is None else bool(on)
         self.place()
@@ -1535,9 +1537,13 @@ class PlayerHost(QWidget):
 
     # -- the pop-out window ------------------------------------------------------------------
 
+    def three_player(self) -> bool:
+        """The 3.0 player (preview) is playing: it has no episode list and no floating window."""
+        return self.controls is not self.widget_controls
+
     def pop_out(self) -> None:
         """Move the video into its own floating window."""
-        if self.video is None or self.mode == "pop":
+        if self.video is None or self.mode == "pop" or self.three_player():
             return
         if self.mode == "full":
             self._leave_full()

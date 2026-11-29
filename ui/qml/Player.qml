@@ -275,13 +275,6 @@ Item {
                         }
                         onHoveredChanged: root.overControls = hovered
                     }
-                    IconButton { label: "Episodes"; path: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"; onClicked: root.act("list"); onHoveredChanged: root.overControls = hovered }
-                    IconButton {
-                        label: "Picture in picture"
-                        path: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM13 11h5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z"
-                        onClicked: root.act("popout")
-                        onHoveredChanged: root.overControls = hovered
-                    }
                     IconButton {
                         label: root.mode === "full" ? "Leave full screen" : "Full screen"
                         path: root.mode === "full" ? "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
@@ -311,13 +304,6 @@ Item {
                 text: player.title
                 color: Theme.timeText
                 font { family: Theme.font; pixelSize: Theme.size12; weight: Font.DemiBold }
-            }
-            IconButton {
-                visible: root.mode === "mini"
-                anchors { right: parent.right; rightMargin: 46; top: parent.top; topMargin: 6 }
-                label: "Picture in picture"
-                path: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM13 11h5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z"
-                onClicked: root.act("popout")
             }
             IconButton {
                 anchors { right: parent.right; rightMargin: 6; top: parent.top; topMargin: 6 }

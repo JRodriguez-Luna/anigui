@@ -5,7 +5,7 @@ sample state (no video) and writes, next to design/3.0/screens/Player.png:
     out/player-vs-design.png    ours | design, side by side
     out/player-diff.png         where they differ (black = the same)
     out/states.png              the states the design doesn't draw: paused, Up next, a message,
-                                the mini-player and the floating window
+                                and the mini-player
 
     out/player-video.png        the same with a video file playing under it (--clip), beside the
                                 design in player-video-vs-design.png
@@ -66,7 +66,6 @@ STATES = [
     ("up next", (1280, 800), {"mode": "theater", "countdown": ("Episode 7", 8), "next_title": "Episode 7 · A new journey"}),
     ("message", (1280, 800), {"mode": "theater", "message": "That's the last episode"}),
     ("mini-player", (336, 189), {"mode": "mini"}),
-    ("floating window", (480, 270), {"mode": "pop"}),
 ]
 
 

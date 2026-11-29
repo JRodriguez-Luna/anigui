@@ -44,6 +44,12 @@ changes there, this copy is refreshed.
 `DESIGN.md` → "UI system" has the type scale, spacing, radii and motion rules; the 3.0
 `Theme.qml` should hold all of these in one place, and holiday colours swap the accent tokens.
 
+## Changed since the wireframes
+
+- Player (Nov 28, 2026): the owner removed the episode-list button and picture in picture (the
+  floating window). The bottom-right group is subtitles and full screen only; the mini-player
+  has expand and close. `Player.png` still shows the old buttons.
+
 ## Still open (ask the owner)
 
 - Keep the sidebar (as drawn), or a top bar with floating search?
