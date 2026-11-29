@@ -30,6 +30,11 @@ class Release:
 
 
 RELEASES: tuple[Release, ...] = (
+    Release("2.2.0", "November 28, 2026", (
+        Change("Home opens instantly", "Your shows and their posters are on Home the moment AniGUI opens, "
+               "then update quietly in the background."),
+        Change("Minor fixes", "Small fixes and improvements."),
+    )),
     Release("2.1.0", "November 28, 2026", (
         Change("Episodes start faster", "AniGUI now asks the video source that answered fastest in our tests "
                                         "first, and remembers which of its servers worked, so most episodes "
