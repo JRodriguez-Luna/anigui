@@ -294,6 +294,7 @@ class FakeMpv(QObject):
         self.server.newConnection.connect(self._accept)
         self.client = None
         self.commands: list[list] = []
+        self.props: dict = {}
         self._buf = b""
 
     def _accept(self) -> None:
@@ -307,7 +308,8 @@ class FakeMpv(QObject):
             if line.strip():
                 msg = json.loads(line)
                 self.commands.append(msg["command"])
-                self._send({"request_id": msg.get("request_id"), "error": "success", "data": None})
+                data = self.props.get(msg["command"][1]) if msg["command"][0] == "get_property" else None
+                self._send({"request_id": msg.get("request_id"), "error": "success", "data": data})
                 if msg["command"][0] == "loadfile":  # behave like mpv replacing the file
                     self.send_event("end-file", reason="stop")
                     self.send_event("file-loaded")
@@ -321,6 +323,7 @@ class FakeMpv(QObject):
         self._send({"event": name, **fields})
 
     def set_prop(self, name: str, value) -> None:
+        self.props[name] = value
         self._send({"event": "property-change", "id": 1, "name": name, "data": value})
 
     def named(self, name: str) -> list[list]:

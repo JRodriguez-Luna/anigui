@@ -105,7 +105,7 @@ class MpvItem(QQuickItem):
         win = self._window
         if self.gl is None:
             self._gl_context = QOpenGLContext.currentContext()
-            self.gl = libmpv.GlRenderer(self.mpv, libmpv.gl_proc_address())
+            self.gl = libmpv.GlRenderer(self.mpv, libmpv.gl_proc_address(gpu_timers=False))
             self.gl.on_update(self.frameReady.emit)
             self.renderReady.emit()
         new_frame = bool(self.gl.update_flags() & libmpv.RENDER_UPDATE_FRAME)

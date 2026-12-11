@@ -83,6 +83,19 @@ def test_what_you_do_comes_back_as_the_2x_actions(view):
     assert view._hits["btn:menu"].topLeft().toPoint() == QPoint(10, 20)
 
 
+def test_hidden_controls_dont_follow_the_position(view):
+    """Nothing on screen changes, so nothing may be redrawn (a redraw draws the video again)."""
+    root, chrome = view.rootObject(), view.rootObject().findChild(quick_player.QObject, "chrome")
+    view.position = 10.0
+    assert root.property("position") == 10.0
+    root.setProperty("shown", False)
+    assert pump(lambda: not chrome.property("visible"), 2)
+    view.position = 60.0
+    assert root.property("position") == 10.0
+    view.poke()
+    assert pump(lambda: root.property("position") == 60.0, 2)      # shown again: the right time
+
+
 def test_clicking_the_back_pill_goes_back(view):
     got = []
     view.action.connect(got.append)
@@ -104,6 +117,7 @@ def test_the_2x_player_stays_the_default(win):
     assert win.ctx.pref("new_player") is False
     play_inside(win)
     assert isinstance(win.player_host.controls, PlayerControls)
+    assert any(c[2] == "time-pos" for c in win.ctx.player.mpv.named("observe_property"))   # told, as always
 
 
 def test_the_preview_plays_with_the_same_session_and_keys(win):
@@ -132,6 +146,30 @@ def test_the_preview_plays_with_the_same_session_and_keys(win):
     assert host.mode == "full" and s.get("mode") == "full"
     s.act("full")
     assert host.mode != "full"
+
+
+def test_the_preview_asks_for_the_position_instead_of_hearing_every_frame(win):
+    win.ctx.set_pref("new_player", True)
+    mpv = play_inside(win)
+    state = win.player_host.video.state
+
+    def asked() -> int:
+        return len([c for c in mpv.named("get_property") if c[1] == "time-pos"])
+    assert not any(c[2] in ("time-pos", "demuxer-cache-time") for c in mpv.named("observe_property"))
+    mpv.props.update({"time-pos": 61.5, "demuxer-cache-time": 90.0})
+    assert pump(lambda: state.get("position") == 61.5 and state.get("buffered") == 90.0)
+    mpv.set_prop("pause", True)
+    assert pump(lambda: state.get("paused"))
+    pump(lambda: False, 0.3)                          # (an answer already on its way)
+    before = asked()
+    pump(lambda: False, 0.7)
+    assert asked() == before                          # paused: nothing to ask
+    mpv.props["time-pos"] = 300.0
+    mpv.send_event("playback-restart")                # a seek while paused
+    assert pump(lambda: state.get("position") == 300.0)
+    mpv.set_prop("pause", False)
+    mpv.props["time-pos"] = 301.0
+    assert pump(lambda: state.get("position") == 301.0)
 
 
 def test_stopping_the_preview_goes_back_to_the_2x_controls(win):
