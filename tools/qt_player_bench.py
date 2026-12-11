@@ -16,7 +16,9 @@ settings: your real ones are only read), window 1280×800 and in front. It recor
 `--modes DIR` (3.0 player) instead goes through the player's places once it plays: the floating
 window and back, full screen and back, the mini-player (Home); for each it checks new video
 frames keep arriving and saves a screenshot in DIR.
-Run it with the window visible: macOS slows windows it can't see.
+Run it with the window visible: macOS doesn't draw windows it can't see, so a covered one reads
+about 3 points low (a run like that ends with an error). "Sharper picture" is off unless you add
+--sharper, whatever your own setting: its shaders cost several points, and IINA doesn't run them.
 """
 
 from __future__ import annotations
@@ -74,7 +76,7 @@ def iina(clip: Path, seconds: float, out: Path) -> int:
     return 0
 
 
-def run(player: str, clip: Path, seconds: float, out: Path, modes: Path | None = None) -> int:
+def run(player: str, clip: Path, seconds: float, out: Path, modes: Path | None = None, sharper: bool = False) -> int:
     """Prepare a copy of your data and settings, then run AniGUI in a child process (this file, --child)."""
     py = ROOT / ".venv" / "bin" / "python"
     if not py.exists():
@@ -86,8 +88,9 @@ def run(player: str, clip: Path, seconds: float, out: Path, modes: Path | None =
     ini = work / "settings.ini"
     homes.export_settings(py, ini, plain=False)
     code = ("import sys;from PySide6.QtCore import QSettings;s=QSettings(sys.argv[1],QSettings.Format.IniFormat);"
-            "s.setValue('player','anigui');s.setValue('new_player',sys.argv[2]=='new');s.setValue('autoplay',False);s.sync()")
-    subprocess.run([py, "-c", code, str(ini), player], check=True)
+            "s.setValue('player','anigui');s.setValue('new_player',sys.argv[2]=='new');s.setValue('autoplay',False);"
+            "s.setValue('media_keys',False);s.setValue('sharper',sys.argv[3]=='1');s.sync()")     # (your ⏯ key stays yours)
+    subprocess.run([py, "-c", code, str(ini), player, "1" if sharper else "0"], check=True)
     env = {**os.environ, "ANIGUI_HOME": str(work / "home"), "QB_SETTINGS": str(ini), "QB_PLAYER": player,
            "QB_MODES": str(modes.resolve()) if modes else "",
            "QB_CLIP": str(clip.resolve()), "QB_SECONDS": str(seconds), "QB_OUT": str(out.resolve())}
@@ -230,6 +233,10 @@ def child() -> int:
         asks = [0]
         if item is not None:                      # how often mpv asks to be redrawn
             item.frameReady.connect(lambda: asks.__setitem__(0, asks[0] + 1))
+        seen: list[bool] = []
+        look = QTimer(win, interval=250)
+        look.timeout.connect(lambda: seen.append(bool(win.windowHandle() and win.windowHandle().isExposed())))
+        look.start()
         ru0, t0 = resource.getrusage(resource.RUSAGE_SELF), now()
         m = mpv_of(win.player_host)
         drops0 = int((m.get_double("frame-drop-count") or 0) + (m.get_double("decoder-frame-drop-count") or 0)) if m else 0
@@ -243,6 +250,8 @@ def child() -> int:
                 result["video_frames_per_s"] = round((item.frames - frames0) / (t1 - t0), 1)
                 result["mpv_redraw_asks_per_s"] = round(asks[0] / (t1 - t0), 1)
             result["seconds"] = round(t1 - t0, 1)
+            result["sharper"] = bool(win.ctx.pref("sharper"))
+            result["window_visible_percent"] = round(100 * sum(seen) / max(1, len(seen)))
             m2 = mpv_of(win.player_host)
             if m2 is None or not m2.handle or m2.get("pause") == "yes":
                 return finish("the player wasn't playing when the measurement ended")
@@ -251,7 +260,7 @@ def child() -> int:
                 result["dropped"] = int((m2.get_double("frame-drop-count") or 0)
                                         + (m2.get_double("decoder-frame-drop-count") or 0)) - drops0
                 result["video"] = f"{m2.get('video-params/w')}x{m2.get('video-params/h')}"
-            finish()
+            finish("" if result["window_visible_percent"] >= 95 else "the window was covered: run it again")
         QTimer.singleShot(int(seconds * 1000), done)
 
     def go_through_modes(win) -> None:
@@ -311,11 +320,12 @@ def main() -> int:
     ap.add_argument("--clip", type=Path, required=True)
     ap.add_argument("--seconds", type=float, default=40)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--sharper", action="store_true", help="with Sharper picture on")
     ap.add_argument("--modes", type=Path, help="3.0 player: go through its places, screenshots here")
     a = ap.parse_args()
     if a.what == "iina":
         return iina(a.clip.resolve(), a.seconds, a.out)
-    return run(a.player, a.clip, a.seconds, a.out, a.modes)
+    return run(a.player, a.clip, a.seconds, a.out, a.modes, a.sharper)
 
 
 if __name__ == "__main__":
