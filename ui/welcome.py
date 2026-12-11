@@ -24,9 +24,7 @@ KEYS = (
     ("Space", "Play / pause"),
     ("← →", "Back / forward 10 seconds"),
     ("N", "Next episode"),
-    ("E", "Episode list"),
     ("F", "Full screen"),
-    ("P", "Pop out (stays on top)"),
     ("B", "Save this moment"),
     ("⌘F", "Search"),
 )

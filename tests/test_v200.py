@@ -1,4 +1,4 @@
-"""v2.0 stage 1: Cinema look, the Full bleed watch page, the pop-out player, staying awake."""
+"""v2.0 stage 1: Cinema look, the Full bleed watch page, staying awake."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
+
+from PySide6.QtCore import Qt  # noqa: E402
 
 from core.power import KeepAwake  # noqa: E402
 from test_step4 import STARFALL, fast, pump, win  # noqa: E402,F401
@@ -73,18 +75,6 @@ def test_back_lives_in_the_player(win):
     assert pump(lambda: win.player_host.mode == "mini")
 
 
-def test_all_episodes_opens_the_drawer(win):
-    play_inside(win)
-    host = win.player_host
-    assert pump(lambda: host.mode == "theater")
-    assert not host.drawer.isVisible()
-    win.detail.theater.all_btn.click()
-    assert pump(lambda: host.drawer.isVisible())
-    assert win.detail.theater.rail.parentWidget() is host.drawer
-    host._action("list")
-    assert pump(lambda: not host.drawer.isVisible())
-
-
 def test_episode_strip_replaces_the_grid(win):
     play_inside(win)
     d = win.detail
@@ -143,119 +133,6 @@ def test_scrolling_moves_the_artwork(win):
     assert pump(lambda: amb.band_rect().top() < top or bar.maximum() == 0)
 
 
-# -- the pop-out player -------------------------------------------------------------------------
-
-from PySide6.QtCore import QPoint, QPointF, QRect, Qt  # noqa: E402
-from PySide6.QtGui import QGuiApplication  # noqa: E402
-
-
-def pop(win):
-    play_inside(win)
-    host = win.player_host
-    assert pump(lambda: host.mode == "theater")
-    host._action("popout")
-    assert pump(lambda: host.mode == "pop" and host.popout.isVisible())
-    return host
-
-
-def test_pop_out_floats_above_everything(win):
-    host = pop(win)
-    w = host.popout
-    assert host.parentWidget() is w and host.video.parentWidget() is host
-    assert w.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
-    assert abs(w.height() - w.width() * 9 / 16) <= 1                 # 16:9
-    area = QGuiApplication.primaryScreen().availableGeometry()
-    assert area.contains(w.geometry())
-    assert win.detail.theater.slot.popped                             # the page says where it went
-    assert win.playback.session.alive                                 # still the same episode
-
-
-def test_drag_it_anywhere_but_not_off_screen(win):
-    host = pop(win)
-    w = host.popout
-    start = w.geometry()
-    host.controls.dragBy.emit(QPointF(-150, -90))
-    assert w.geometry().topLeft() == start.topLeft() + QPoint(-150, -90)
-    host.controls.dragBy.emit(QPointF(-100000, 100000))
-    area = QGuiApplication.primaryScreen().availableGeometry()
-    assert area.contains(w.geometry())
-    host._action("moved")
-    g = w.geometry()
-    assert win.ctx.pref("popout_rect") == [g.x(), g.y(), g.width()]
-
-
-def test_resize_from_a_corner_stays_16_9(win):
-    host = pop(win)
-    w = host.popout
-    w.setGeometry(QRect(100, 100, 480, 270))
-    grip = [g for g in host.grips if g.corner == (1, 1)][0]
-    assert grip.isVisible()
-    grip._start = (QPointF(580, 370), w.geometry())
-
-    class Move:
-        def __init__(self, x, y):
-            self.p = QPointF(x, y)
-
-        def globalPosition(self):
-            return self.p
-    grip.mouseMoveEvent(Move(700, 370))
-    assert pump(lambda: w.width() == 600)
-    assert w.width() == 600 and w.height() == 338 and w.pos() == QPoint(100, 100)
-    grip.mouseMoveEvent(Move(0, 0))
-    assert pump(lambda: w.width() == 288)                                           # not smaller than this
-    grip.mouseReleaseEvent(None)
-    assert win.ctx.pref("popout_rect")[2] == 288
-
-
-def test_bring_it_back(win):
-    host = pop(win)
-    win.detail.theater.slot.bringBack.emit()
-    assert pump(lambda: host.mode == "theater" and not host.popout.isVisible())
-    assert host.parentWidget() is win.detail.theater.slot            # back in the page
-    assert not win.detail.theater.slot.popped
-    assert win.playback.session.alive
-
-
-def test_back_to_anigui_button_opens_the_show(win):
-    host = pop(win)
-    win.go(win.home)
-    host._action("popin")
-    assert pump(lambda: win.stack.currentWidget() is win.detail and host.mode == "theater")
-
-
-def test_closing_the_pop_out_stops_the_player(win):
-    host = pop(win)
-    host.popout.close()                                # ⌘W on the floating window
-    assert pump(lambda: not host.active and not host.popout.isVisible(), 8)
-    assert host.parentWidget() is not host.popout
-
-
-def test_remembers_where_you_put_it(win):
-    host = pop(win)
-    host.popout.setGeometry(QRect(140, 120, 400, 225))
-    host._action("popin")
-    assert pump(lambda: host.mode == "theater")
-    host._action("popout")
-    assert pump(lambda: host.mode == "pop")
-    assert host.popout.geometry() == QRect(140, 120, 400, 225)
-
-
-def test_switching_to_dub_stays_popped_out(win):
-    host = pop(win)
-    t = win.detail.theater
-    t.audio.setCurrentIndex(t.audio.findData(True))
-    assert pump(lambda: host.active and host.mode == "pop" and host.popout.isVisible(), 8)
-
-
-def test_dropped_off_screen_slides_back(win):
-    host = pop(win)
-    w = host.popout
-    w.move(-5000, -5000)
-    assert pump(lambda: QGuiApplication.primaryScreen().availableGeometry().contains(w.geometry()), 3)
-    g = w.geometry()
-    assert win.ctx.pref("popout_rect") == [g.x(), g.y(), g.width()]
-
-
 def test_backdrop_is_drawn_once_and_reused(win):
     amb = win.ambient
     win.go(win.search)
@@ -263,9 +140,11 @@ def test_backdrop_is_drawn_once_and_reused(win):
     assert amb._layer_for(amb.width(), amb.height()) is first
 
 
-def test_snow_repaints_only_where_flakes_move(win):
+def test_snow_repaints_only_where_flakes_move(win, monkeypatch):
+    from ui import motion
     from ui.holiday import SnowLayer
     from PySide6.QtWidgets import QWidget
+    monkeypatch.setattr(motion, "_last_scroll", 0.0)   # (an earlier test's scrolling would hold the snow still)
     host = QWidget()
     host.resize(1200, 800)
     host.show()
@@ -289,14 +168,6 @@ def test_video_is_part_of_the_page_while_watching(win):
     assert pump(lambda: host.mode == "mini" and host.parentWidget() is win.centralWidget())
     sb.setValue(0)
     assert pump(lambda: host.mode == "theater" and host.parentWidget() is slot)
-
-
-def test_popping_out_doesnt_scroll_the_page(win):
-    host = pop(win)
-    assert win.detail.verticalScrollBar().value() == 0
-    host._action("popin")
-    assert pump(lambda: host.mode == "theater")
-    assert win.detail.verticalScrollBar().value() == 0
 
 
 def test_sticky_bar_has_its_own_strip(win):
@@ -376,23 +247,3 @@ def test_mpv_never_holds_the_main_thread():
     assert libmpv.RENDER_BLOCK_FOR_TARGET_TIME == 12
     src = inspect.getsource(libmpv.GlRenderer.render)
     assert "RENDER_BLOCK_FOR_TARGET_TIME" in src and "c_int(0)" in src
-
-
-def test_episode_list_closes(win):
-    play_inside(win)
-    host = win.player_host
-    t = win.detail.theater
-    assert pump(lambda: host.mode == "theater")
-    t.all_btn.click()
-    assert pump(lambda: host.drawer.isVisible()) and t.all_btn.text() == "✕  Hide episodes"
-    t.all_btn.click()                                              # the same button closes it
-    assert pump(lambda: not host.drawer.isVisible()) and t.all_btn.text() == "☰  All episodes"
-    t.all_btn.click()
-    host.drawer_close.click()                                      # its ✕
-    assert pump(lambda: not host.drawer.isVisible())
-    t.all_btn.click()
-    win._escape()                                                  # Esc closes it (and stays on the page)
-    assert pump(lambda: not host.drawer.isVisible()) and win.stack.currentWidget() is win.detail
-    t.all_btn.click()
-    host._action("play")                                           # a click on the video beside it
-    assert pump(lambda: not host.drawer.isVisible())

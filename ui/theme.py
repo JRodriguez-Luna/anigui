@@ -106,9 +106,6 @@ QPushButton#WrapArrow {{ background: rgba(255,255,255,0.16); border: none; borde
     min-height: 44px; font-size: 26px; font-weight: 700; color: #FFFFFF; }}
 QPushButton#WrapArrow:hover {{ background: rgba(255,255,255,0.28); }}
 QPushButton#WrapArrow:disabled {{ background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.3); }}
-QPushButton#DrawerClose {{ background: rgba(255,255,255,0.08); border: none; border-radius: 15px; color: {MUTED};
-    font-size: 13px; font-weight: 700; padding: 0; }}
-QPushButton#DrawerClose:hover {{ background: rgba(255,255,255,0.18); color: {TEXT}; }}
 #PlayerCard {{ background: {SURFACE_2}; border: 1.5px solid {BORDER}; border-radius: 12px; }}
 #PlayerCard:hover {{ border-color: {SURFACE_3}; }}
 #PlayerCard[selected="true"] {{ border: 1.5px solid {ACCENT}; }}
@@ -354,14 +351,6 @@ QRadioButton::indicator:checked {{ border: 1px solid {ACCENT}; background: qradi
 QMessageBox QLabel {{ color: {TEXT}; }}
 
 /* -- the built-in player's page ------------------------------------------------------ */
-#RailPanel {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 12px; }}
-#EpisodeRail {{ background: transparent; border: none; }}
-#RailFind {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 8px; padding: 6px 9px; color: {TEXT}; }}
-#RailFind:focus {{ border-color: {FAINT}; }}
-#RailTool {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 7px; padding: 4px 9px;
-             font-size: 11px; font-weight: 700; color: {MUTED}; }}
-#RailTool:hover {{ color: {TEXT}; }}
-#RailTool:checked {{ color: {TEXT}; border-color: {ACCENT}; }}
 #ShowCard {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 12px; }}
 #ShowCardTitle {{ font-size: 15px; font-weight: 700; color: {TEXT}; }}
 #TheaterTitle {{ font-size: 21px; font-weight: 800; color: {TEXT}; }}

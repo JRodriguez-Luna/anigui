@@ -83,8 +83,8 @@ def test_plays_inside_the_show_page(win):
     mpv.set_prop("time-pos", 600.0)
     assert pump(lambda: host.controls.position == 600.0 and host.controls.duration == 1440.0)
     assert host.controls.title == "Starfall Academy · Episode 5"
-    # the rail beside it marks what's playing
-    items = win.detail.theater.rail.model.items
+    # the strip under it marks what's playing
+    items = win.detail.theater.strip.model_.items
     assert [i["number"] for i in items if i["playing"]] == ["5"]
 
 
@@ -279,29 +279,8 @@ def test_episode_and_show_under_the_video(win):
     assert t.show_title.text() == "Starfall Academy" and "+  Save" in t.list_btn.text()
     t.listToggled.emit()
     assert pump(lambda: "Saved" in t.list_btn.text())
-    dated = [i for i in t.rail.visible_items() if i["date"]]
+    dated = [i for i in t.strip.model_.items if i["date"]]
     assert dated and dated[0]["date"] == "Oct 3, 2026"
-
-
-def test_list_beside_the_video_finds_sorts_and_hides(win):
-    play_inside(win)
-    rail = win.detail.theater.rail
-    n = len(rail.visible_items())
-    assert n == 24 and rail.count.text() == "5 / 24"
-    rail.find.setText("12")
-    assert [i["number"] for i in rail.visible_items()] == ["12"]
-    rail.find.setText("")
-    rail.sort_btn.setChecked(True)
-    assert rail.visible_items()[0]["number"] == "24"
-    rail.sort_btn.setChecked(False)
-    win.ctx.store.mark_watched(STARFALL, "1", True)
-    win.detail.refresh_theater()
-    rail.watched_btn.setChecked(True)
-    assert "1" not in [i["number"] for i in rail.visible_items()]
-    kinds = {i["number"]: i["kind"] for i in rail.all_items}
-    assert kinds["6"] == "filler" and rail.filler_btn.isVisibleTo(rail)
-    rail.markRequested.emit("2", "watched")
-    assert pump(lambda: win.ctx.store.get_progress(STARFALL, "2") and win.ctx.store.get_progress(STARFALL, "2").completed)
 
 
 def test_switching_to_dub_replays_where_you_were(win):

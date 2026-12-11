@@ -1,5 +1,5 @@
-"""The show page while the built-in player is playing it: a slot for the video with the
-episode list beside it (the video itself floats above, in ui/player_view.PlayerHost), and
+"""The show page while the built-in player is playing it: a slot for the video (the video
+itself floats above, in ui/player_view.PlayerHost), the season's episodes under it, and
 in the holiday season lights above it, a garland under it and a little snow around it."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import math
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QLineEdit, QListView, QMenu, QPushButton, QStyle, QStyledItemDelegate, QVBoxLayout,
+    QFrame, QHBoxLayout, QLabel, QListView, QMenu, QPushButton, QStyle, QStyledItemDelegate, QVBoxLayout,
     QWidget,
 )
 
@@ -20,7 +20,6 @@ from .paintcache import CARDS
 from .motion import holding_still, park, reduce_motion
 from .widgets import Combo, PosterWidget, WrapLabel
 
-RAIL_W = 300
 ROLE = Qt.ItemDataRole.UserRole + 1
 
 
@@ -40,7 +39,6 @@ class VideoSlot(QWidget):
     height wins, mpv letterboxes the picture in the middle."""
 
     moved = Signal()
-    bringBack = Signal()   # clicked while the video is popped out
     RESERVE = 170          # the title row and the top of the episode strip stay in view
 
     def __init__(self, parent=None) -> None:
@@ -71,38 +69,9 @@ class VideoSlot(QWidget):
         super().moveEvent(e)
         self.moved.emit()
 
-    def set_popped(self, on: bool) -> None:
-        """The video is in its own floating window: say so here, and a click brings it back."""
-        self.popped = on
-        self.setCursor(Qt.CursorShape.PointingHandCursor if on else Qt.CursorShape.ArrowCursor)
-        self.update()
-
-    def mousePressEvent(self, e) -> None:
-        if getattr(self, "popped", False) and e.button() == Qt.MouseButton.LeftButton:
-            self.bringBack.emit()
-        super().mousePressEvent(e)
-
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
         p.fillRect(self.rect(), QColor("#000000"))
-        if getattr(self, "popped", False):
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            c = QPointF(self.rect().center())
-            # a small window with an arrow out of it
-            p.setPen(QPen(QColor(255, 255, 255, 150), 2))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(QRectF(c.x() - 26, c.y() - 52, 52, 34), 5, 5)
-            p.setBrush(QColor(theme.ACCENT))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.drawRoundedRect(QRectF(c.x() + 2, c.y() - 36, 22, 15), 3, 3)
-            p.setPen(QColor(theme.TEXT))
-            p.setFont(theme.font(17, QFont.Weight.Bold))
-            p.drawText(QRectF(0, c.y() - 6, self.width(), 26), Qt.AlignmentFlag.AlignCenter,
-                       "Playing in the pop-out window")
-            p.setPen(QColor(theme.MUTED))
-            p.setFont(theme.font(13, QFont.Weight.DemiBold))
-            p.drawText(QRectF(0, c.y() + 22, self.width(), 22), Qt.AlignmentFlag.AlignCenter,
-                       "Click to bring it back here")
 
 
 class Lights(QWidget):
@@ -192,9 +161,9 @@ class Garland(QWidget):
                 p.drawEllipse(QPointF(x, y), 4.2, 4.2)
 
 
-# -- the episode list beside the video ---------------------------------------------------------------
+# -- the season's episodes under the video ---------------------------------------------------------------
 
-class RailModel(QAbstractListModel):
+class EpisodeModel(QAbstractListModel):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.items: list[dict] = []
@@ -216,209 +185,6 @@ class RailModel(QAbstractListModel):
         self.beginResetModel()
         self.items = items
         self.endResetModel()
-
-
-class RailDelegate(QStyledItemDelegate):
-    H = 64
-
-    def __init__(self, images, parent=None) -> None:
-        super().__init__(parent)
-        self.images = images
-
-    def sizeHint(self, _option, _index) -> QSize:
-        return QSize(RAIL_W - 12, self.H)
-
-    def paint(self, p: QPainter, option, index) -> None:
-        item = index.data(ROLE)
-        if not item:
-            return
-        r = QRectF(option.rect).adjusted(2, 3, -2, -3)
-        p.save()
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
-        now = item.get("playing")
-        if now or hover:
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(theme.SURFACE_2 if now else theme.SURFACE))
-            p.drawRoundedRect(r, 8, 8)
-        if now:
-            mark = QRectF(r.left(), r.top() + 6, 3, r.height() - 12)
-            if theme.HOLIDAY:
-                festive.progress_bar(p, QRectF(mark.left(), mark.top(), mark.width(), mark.height()), 1.0,
-                                     theme.ACCENT)
-            else:
-                p.fillRect(mark, QColor(theme.ACCENT))
-        thumb = QRectF(r.left() + 8, r.top() + 5, 86, r.height() - 10)
-        clip = QPainterPath()
-        clip.addRoundedRect(thumb, 6, 6)
-        p.save()
-        p.setClipPath(clip)
-        p.fillRect(thumb, QColor(theme.SURFACE_3))
-        pm = (self.images.blurred if item.get("shield") else self.images.pixmap)(
-            item.get("still"), int(thumb.width()), int(thumb.height())) if (self.images and item.get("still")) else None
-        if pm is not None:
-            if item.get("watched") and not now:
-                p.setOpacity(0.5)
-            p.drawPixmap(thumb.toRect(), pm)
-            p.setOpacity(1.0)
-        else:
-            p.setPen(QColor(theme.MUTED))
-            p.setFont(theme.font(13, QFont.Weight.Bold))
-            p.drawText(thumb, Qt.AlignmentFlag.AlignCenter, str(item["number"]))
-        if theme.HOLIDAY:
-            cap = QRectF(thumb.left(), thumb.top() - 1, thumb.width(), 4)
-            p.fillRect(cap, QColor(festive.SNOW))
-        p.restore()
-        x = thumb.right() + 10
-        if now:
-            label, color = f"▶ NOW PLAYING · EP {item['number']}", theme.ACCENT
-        elif item.get("watched"):
-            label, color = f"✓ EP {item['number']}", theme.GOOD
-        else:
-            label, color = f"EP {item['number']}", theme.MUTED
-        if item.get("kind"):
-            label += f"  ·  {item['kind'].upper()}"
-        if item.get("christmas") and theme.HOLIDAY:
-            label += "  🎄"
-        p.setFont(theme.font(10, QFont.Weight.Bold))
-        p.setPen(QColor(color))
-        p.drawText(QRectF(x, r.top() + 10, r.right() - x - 6, 15), Qt.AlignmentFlag.AlignLeft, label)
-        title = item.get("title") or ""
-        p.setFont(theme.font(12, QFont.Weight.DemiBold))
-        p.setPen(QColor(theme.TEXT if not item.get("watched") or now else theme.MUTED))
-        p.drawText(QRectF(x, r.top() + 25, r.right() - x - 6, 18), Qt.AlignmentFlag.AlignLeft,
-                   p.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, int(r.right() - x - 6)))
-        if item.get("date"):
-            p.setFont(theme.font(10))
-            p.setPen(QColor(theme.FAINT))
-            p.drawText(QRectF(x, r.top() + 42, r.right() - x - 6, 14), Qt.AlignmentFlag.AlignLeft, item["date"])
-        p.restore()
-
-
-class EpisodeRail(QFrame):
-    """The show's episodes beside the video: what's playing, what's watched, filler tags.
-    Find one, sort, hide watched; right-click to mark watched."""
-
-    episodeClicked = Signal(str)
-    markRequested = Signal(str, str)     # episode, "watched" | "unwatched" | "upto"
-    fillersToggled = Signal(str, bool)   # "hide_fillers" | "skip_fillers", on
-
-    def __init__(self, images, parent=None) -> None:
-        super().__init__(parent, objectName="RailPanel")
-        self.setFixedWidth(RAIL_W)
-        self.all_items: list[dict] = []
-        self.newest_first = False
-        self.hide_watched = False
-        self.heading = QLabel("Episodes", objectName="PanelTitle")
-        self.count = QLabel("", objectName="Muted")
-        self.find = QLineEdit(objectName="RailFind", placeholderText="Find an episode", clearButtonEnabled=True)
-        self.find.textChanged.connect(lambda _t: self._apply())
-        self.sort_btn = QPushButton("↑↓", objectName="RailTool", checkable=True, cursor=Qt.CursorShape.PointingHandCursor)
-        self.sort_btn.setToolTip("Newest first")
-        self.sort_btn.toggled.connect(self._set_sort)
-        self.watched_btn = QPushButton("Hide watched", objectName="RailTool", checkable=True,
-                                       cursor=Qt.CursorShape.PointingHandCursor)
-        self.watched_btn.toggled.connect(self._set_hide_watched)
-        self.filler_btn = QPushButton("Fillers ▾", objectName="RailTool", cursor=Qt.CursorShape.PointingHandCursor)
-        self.filler_btn.clicked.connect(self._filler_menu)
-        self.filler_btn.setVisible(False)
-        self.filler_prefs = {"hide_fillers": False, "skip_fillers": False}
-        self.view = QListView(objectName="EpisodeRail")
-        self.view.setMouseTracking(True)
-        self.view.setUniformItemSizes(True)
-        self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.view.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
-        self.model = RailModel(self)
-        self.view.setModel(self.model)
-        self.view.setItemDelegate(RailDelegate(images, self.view))
-        self.view.clicked.connect(lambda idx: self.episodeClicked.emit(str(idx.data(ROLE)["number"])))
-        self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.view.customContextMenuRequested.connect(self._menu)
-        if images is not None:
-            images.loaded.connect(lambda *_: self.view.viewport().update())
-        head = QHBoxLayout()
-        head.setSpacing(8)
-        head.addWidget(self.heading)
-        head.addWidget(self.count)
-        head.addStretch(1)
-        tools = QHBoxLayout()
-        tools.setSpacing(6)
-        tools.addWidget(self.watched_btn)
-        tools.addWidget(self.filler_btn)
-        tools.addStretch(1)
-        tools.addWidget(self.sort_btn)
-        col = QVBoxLayout(self)
-        col.setContentsMargins(10, 10, 6, 8)
-        col.setSpacing(8)
-        col.addLayout(head)
-        col.addWidget(self.find)
-        col.addLayout(tools)
-        col.addWidget(self.view, 1)
-
-    def set_items(self, items: list[dict], heading: str, has_fillers: bool = False) -> None:
-        self.heading.setText(heading)
-        self.all_items = items
-        self.filler_btn.setVisible(has_fillers)
-        current = next((i for i in items if i.get("playing")), None)
-        done = sum(1 for i in items if i.get("watched"))
-        where = f"{current['number']} / {len(items)}" if current else f"{done} / {len(items)} watched"
-        self.count.setText(where if items else "")
-        self._apply(scroll=True)
-
-    def visible_items(self) -> list[dict]:
-        return list(self.model.items)
-
-    def _apply(self, scroll: bool = False) -> None:
-        text = self.find.text().strip().lower()
-        items = list(self.all_items)
-        if self.hide_watched:
-            items = [i for i in items if not i.get("watched") or i.get("playing")]
-        if self.filler_prefs.get("hide_fillers"):
-            items = [i for i in items if not i.get("kind") or i.get("playing")]
-        if text:
-            items = [i for i in items if text == str(i["number"]).lower() or text in str(i.get("title", "")).lower()
-                     or str(i["number"]).startswith(text)]
-        if self.newest_first:
-            items.reverse()
-        self.model.set_items(items)
-        if scroll or not text:
-            for row, item in enumerate(items):
-                if item.get("playing"):
-                    self.view.scrollTo(self.model.index(row), QListView.ScrollHint.PositionAtCenter)
-                    break
-
-    def _set_sort(self, on: bool) -> None:
-        self.newest_first = on
-        self._apply()
-
-    def _set_hide_watched(self, on: bool) -> None:
-        self.hide_watched = on
-        self._apply()
-
-    def _filler_menu(self) -> None:
-        menu = QMenu(self)
-        for key, label in (("hide_fillers", "Hide fillers"), ("skip_fillers", "Skip fillers when auto-playing")):
-            act = menu.addAction(label)
-            act.setCheckable(True)
-            act.setChecked(bool(self.filler_prefs.get(key)))
-            act.toggled.connect(lambda on, k=key: self.fillersToggled.emit(k, on))
-        menu.exec(self.filler_btn.mapToGlobal(self.filler_btn.rect().bottomLeft()))
-
-    def _menu(self, pos) -> None:
-        idx = self.view.indexAt(pos)
-        if not idx.isValid():
-            return
-        item = idx.data(ROLE)
-        number = str(item["number"])
-        menu = QMenu(self)
-        if item.get("watched"):
-            menu.addAction("Mark as unwatched", lambda: self.markRequested.emit(number, "unwatched"))
-        else:
-            menu.addAction("Mark as watched", lambda: self.markRequested.emit(number, "watched"))
-        menu.addAction(f"Mark episodes up to {number} as watched", lambda: self.markRequested.emit(number, "upto"))
-        state = getattr(self, "saved_state", None)
-        add_download_actions(menu, number, state(number) if state else None, self.markRequested.emit)
-        menu.exec(self.view.viewport().mapToGlobal(pos))
 
 
 class StripDelegate(QStyledItemDelegate):
@@ -493,9 +259,11 @@ class StripDelegate(QStyledItemDelegate):
 
 
 class EpisodeStrip(QListView):
-    """The season's episodes as a sideways strip of thumbnails under the video."""
+    """The season's episodes as a sideways strip of thumbnails under the video. Right-click
+    one to mark it watched or download it."""
 
     episodeClicked = Signal(str)
+    markRequested = Signal(str, str)     # episode, "watched" | "unwatched" | "upto" | download actions
 
     def __init__(self, images, parent=None) -> None:
         super().__init__(parent)
@@ -507,13 +275,33 @@ class EpisodeStrip(QListView):
         self.setHorizontalScrollMode(QListView.ScrollMode.ScrollPerPixel)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setFixedHeight(StripDelegate.H + 26 + 14)
-        self.model_ = RailModel(self)
+        self.model_ = EpisodeModel(self)
         self.setModel(self.model_)
         self.setItemDelegate(StripDelegate(images, self))
         self.clicked.connect(lambda idx: self.episodeClicked.emit(str(idx.data(ROLE)["number"])))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._menu)
+        self.saved_state = lambda _n: None       # an episode's download state (the show page sets it)
         if images is not None:
             images.loaded.connect(lambda *_: self.viewport().update())
+
+    def _menu(self, pos) -> None:
+        index = self.indexAt(pos)
+        if not index.isValid():
+            return
+        item = index.data(ROLE)
+        number = str(item["number"])
+        menu = QMenu(self)
+        if item.get("watched"):
+            menu.addAction("Mark as unwatched", lambda: self.markRequested.emit(number, "unwatched"))
+        else:
+            menu.addAction("Mark as watched", lambda: self.markRequested.emit(number, "watched"))
+        menu.addAction(f"Mark episodes up to {number} as watched", lambda: self.markRequested.emit(number, "upto"))
+        add_download_actions(menu, number, self.saved_state(number), self.markRequested.emit)
+        self.last_menu = menu
+        if not getattr(self, "menu_test", False):
+            menu.exec(self.viewport().mapToGlobal(pos))
 
     def set_items(self, items: list[dict]) -> None:
         self.model_.set_items(items)
@@ -537,8 +325,7 @@ class EpisodeStrip(QListView):
 class Theater(QWidget):
     """Top of the show page while the built-in player plays it (Full bleed): the video edge to
     edge, sized to the window; under it the episode (title, date, Sub/Dub, quality), a strip of
-    the season's episodes, and the show (poster, My Library, the episode's summary). The full
-    list with search and filters slides in over the video (☰ / E). The page's Seasons row,
+    the season's episodes, and the show (poster, My Library, the episode's summary). The page's Seasons row,
     Related and You might also like follow; its episode grid steps aside."""
 
     episodeClicked = Signal(str)
@@ -552,12 +339,8 @@ class Theater(QWidget):
         self.lights = Lights()
         self.slot = VideoSlot()
         self.garland = Garland()
-        self.rail = EpisodeRail(images)            # (shown in the player's drawer: ☰ or E)
-        self.rail.episodeClicked.connect(self.episodeClicked)
         self.strip_title = QLabel("Episodes", objectName="SectionTitle")
         self.strip_count = QLabel("", objectName="Muted")
-        self.all_btn = QPushButton("☰  All episodes", objectName="Glass", cursor=Qt.CursorShape.PointingHandCursor)
-        self.all_btn.setToolTip("The full list, with search and filters (E)")
         self.strip = EpisodeStrip(images)
         self.strip.episodeClicked.connect(self.episodeClicked)
 
@@ -633,7 +416,6 @@ class Theater(QWidget):
         strip_head.addWidget(self.strip_title)
         strip_head.addWidget(self.strip_count, 0, Qt.AlignmentFlag.AlignBottom)
         strip_head.addStretch(1)
-        strip_head.addWidget(self.all_btn)
 
         under = QVBoxLayout()
         under.setContentsMargins(44, 14, 44, 10)
@@ -687,11 +469,13 @@ class Theater(QWidget):
         menu.addAction("Open in mpv", lambda: self.openOutside.emit("mpv"))
         menu.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
 
-    def set_episodes(self, items: list[dict], heading: str, has_fillers: bool = False) -> None:
-        self.rail.set_items(items, heading, has_fillers=has_fillers)
+    def set_episodes(self, items: list[dict], heading: str) -> None:
         self.strip.set_items(items)
         self.strip_title.setText(heading)
-        self.strip_count.setText(self.rail.count.text())
+        current = next((i for i in items if i.get("playing")), None)
+        done = sum(1 for i in items if i.get("watched"))
+        where = f"{current['number']} / {len(items)}" if current else f"{done} / {len(items)} watched"
+        self.strip_count.setText(where if items else "")
 
     def set_decor(self, lights: bool, snow: bool) -> None:
         self.lights.setVisible(lights)

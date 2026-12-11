@@ -1,7 +1,7 @@
 """The built-in player: video inside AniGUI's window.
 
 PlayerHost floats above the pages. On the playing show's page it sits exactly over the
-page's video slot (the theater, with the episode list beside it); anywhere else it shrinks
+page's video slot (the theater); anywhere else it shrinks
 to a mini-player in the corner; F makes it fill the screen. The video comes from libmpv
 (VideoView). Everything else talks to mpv through the same control socket the external
 players use, so progress, skips and auto-play work exactly as before (ui/playback.Session).
@@ -13,11 +13,11 @@ import math
 import random
 import time
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QApplication, QFrame, QMenu, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
-from core import libmpv, macwin, sharper
+from core import libmpv, sharper
 from core.power import KeepAwake
 
 from . import festive, theme
@@ -86,8 +86,8 @@ class VideoView(QOpenGLWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
     def initializeGL(self) -> None:
-        # Moving the video to another window (the pop-out and back) gives it a new OpenGL
-        # context: the old renderer goes with the old context, and a new one is made here.
+        # A new OpenGL context (the old one was destroyed under the video) gets a new
+        # renderer: the old renderer went with the old context.
         ctx = self.context()
         if ctx is not None and ctx is not self._gl_context:
             self._gl_context = ctx
@@ -244,30 +244,6 @@ def _icon(p: QPainter, kind: str, c: QPointF, s: float, color: QColor) -> None:
             arm = -0.4 * h if out else 0.4 * h
             p.drawLine(corner, corner + QPointF(sx * arm, 0))
             p.drawLine(corner, corner + QPointF(0, sy * arm))
-    elif kind in ("popout", "popin"):
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(pen)
-        frame = QPainterPath()
-        frame.moveTo(h * 0.1, -h * 0.75)
-        frame.lineTo(-h * 0.8, -h * 0.75)
-        frame.lineTo(-h * 0.8, h * 0.75)
-        frame.lineTo(h * 0.8, h * 0.75)
-        frame.lineTo(h * 0.8, -h * 0.1)
-        p.drawPath(frame)
-        a, b = QPointF(-h * 0.15, h * 0.15), QPointF(h * 0.85, -h * 0.85)
-        if kind == "popin":
-            a, b = b, a
-        p.drawLine(a, b)
-        d = QPointF(b.x() - a.x(), b.y() - a.y())
-        n = math.hypot(d.x(), d.y()) or 1
-        ux, uy = d.x() / n, d.y() / n
-        for side in (1, -1):
-            p.drawLine(b, b - QPointF(ux * h * 0.45 - side * uy * h * 0.3, uy * h * 0.45 + side * ux * h * 0.3))
-    elif kind == "list":
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(pen)
-        for y in (-0.55, 0.0, 0.55):
-            p.drawLine(QPointF(-h * 0.75, y * h), QPointF(h * 0.75, y * h))
     elif kind == "close":
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(pen)
@@ -287,7 +263,7 @@ class PlayerControls(QWidget):
     """Everything drawn over the video: title, progress bar, buttons, Skip intro, Up next,
     short messages. Fades in on mouse move, out after a couple of seconds of playing."""
 
-    action = Signal(str)          # play / back10 / fwd10 / next / mute / menu / mini / full / down / close / expand
+    action = Signal(str)          # play / back10 / fwd10 / next / mute / menu / mini / full / back / close / expand
     dragBy = Signal(QPointF)      # the mini-player being moved
     seekTo = Signal(float)        # seconds
     skip = Signal()
@@ -329,7 +305,7 @@ class PlayerControls(QWidget):
 
     def set_paused(self, paused: bool) -> None:
         self.paused = paused
-        wanted = paused and theme.HOLIDAY and festive_on("player_snow") and self.mode not in ("mini", "pop")
+        wanted = paused and theme.HOLIDAY and festive_on("player_snow") and self.mode != "mini"
         if wanted and not reduce_motion():
             self._snow.start()
         else:
@@ -362,7 +338,7 @@ class PlayerControls(QWidget):
         self._hide.start()
 
     def _auto_hide(self) -> None:
-        if self.keep_visible() or (self.underMouse() and self.mode in ("mini", "pop")):
+        if self.keep_visible() or (self.underMouse() and self.mode == "mini"):
             self._hide.start()
             return
         self._set_shown(False)
@@ -411,7 +387,7 @@ class PlayerControls(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._hits = {}
         r = QRectF(self.rect())
-        mini = self.mode in ("mini", "pop")
+        mini = self.mode == "mini"
         if theme.HOLIDAY and self.mode != "full":
             self._snow_cap(p, r)
         if self.flakes:
@@ -484,24 +460,9 @@ class PlayerControls(QWidget):
         cap = 10 if theme.HOLIDAY and self.mode != "full" else 0
         if mini:
             top = r.top() + 20 + cap / 2
-            if self.mode == "pop":
-                self._button(p, "popin", QPointF(r.left() + 20, top), 16, white)
-                if r.width() >= 380:
-                    p.setFont(theme.font(12, QFont.Weight.DemiBold))
-                    p.setPen(muted)
-                    title = QRectF(r.left() + 44, top - 10, r.width() - 88, 20)
-                    p.drawText(title, Qt.AlignmentFlag.AlignCenter, p.fontMetrics().elidedText(
-                        self.title, Qt.TextElideMode.ElideRight, int(title.width())))
-            else:
-                self._button(p, "expand", QPointF(r.left() + 18, top), 16, white)
-                self._button(p, "popout", QPointF(r.right() - 52, top), 16, white)
+            self._button(p, "expand", QPointF(r.left() + 18, top), 16, white)
             self._button(p, "close", QPointF(r.right() - 18, top), 14, white)
-            big = 34 if r.width() < 420 else 42
-            self._button(p, "play", r.center(), big, white, "pause" if not self.paused else "play", circle=True)
-            if self.mode == "pop" and r.width() >= 300:
-                gap = big * 1.9
-                self._button(p, "back10", r.center() - QPointF(gap, 0), 24, white)
-                self._button(p, "fwd10", r.center() + QPointF(gap, 0), 24, white)
+            self._button(p, "play", r.center(), 34, white, "pause" if not self.paused else "play", circle=True)
         else:
             back_w = self._back_chip(p, r, cap, 1.0)
             p.setFont(theme.font(13, QFont.Weight.DemiBold))
@@ -564,8 +525,7 @@ class PlayerControls(QWidget):
             p.drawText(QRectF(x + 120, y - 10, 160, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                        ("❄ " if theme.HOLIDAY else "☾ ") + self.sleep_text)
         x = r.right() - pad - 10
-        for name, icon in (("full", "unfull" if self.mode == "full" else "full"), ("popout", "popout"),
-                           ("mini", "pip"), ("menu", "gear"), ("list", "list")):
+        for name, icon in (("full", "unfull" if self.mode == "full" else "full"), ("mini", "pip"), ("menu", "gear")):
             self._button(p, name, QPointF(x, y), 20, white, icon)
             x -= 40
 
@@ -737,13 +697,6 @@ class PlayerControls(QWidget):
         press = getattr(self, "_press", None)
         if press is not None and e.buttons() & Qt.MouseButton.LeftButton:
             delta = e.globalPosition() - press
-            if not self._moved and self.mode == "pop" and abs(delta.x()) + abs(delta.y()) > 3:
-                # Let macOS move the floating window: as smooth as dragging any window
-                handle = self.window().windowHandle()
-                if handle is not None and handle.startSystemMove():
-                    self._moved = True
-                    self._press = None
-                    return
             if self._moved or abs(delta.x()) + abs(delta.y()) > 5:
                 self._moved = True
                 self._press = e.globalPosition()
@@ -758,8 +711,6 @@ class PlayerControls(QWidget):
 
     def leaveEvent(self, _e) -> None:
         self.hover = ""
-        if self.mode == "pop" and not self.keep_visible():
-            self._set_shown(False)             # the floating window shows only the picture until you point at it
         self.update()
 
     def mousePressEvent(self, e) -> None:
@@ -779,8 +730,8 @@ class PlayerControls(QWidget):
             self.skip.emit()
         elif hit.startswith("upnext:"):
             self.upNext.emit(hit == "upnext:play")
-        elif self.mode in ("mini", "pop"):
-            self._press = e.globalPosition()           # a drag moves it; a click opens the show (or pauses)
+        elif self.mode == "mini":
+            self._press = e.globalPosition()           # a drag moves it; a click opens the show
             self._moved = False
         elif not was_hidden:
             self.action.emit("play")         # click the picture: pause / play
@@ -789,17 +740,13 @@ class PlayerControls(QWidget):
         self.dragging = False
         if getattr(self, "_press", None) is not None:
             if not self._moved:
-                self.action.emit("play" if self.mode == "pop" else "expand")
-            elif self.mode == "pop":
-                self.action.emit("moved")
+                self.action.emit("expand")
             self._press = None
 
     def mouseDoubleClickEvent(self, e) -> None:
         if self._hit(e.position()):
             return
-        if self.mode == "pop":
-            self.action.emit("popin")          # double-click the floating video: back into AniGUI
-        elif self.mode != "mini":
+        if self.mode != "mini":
             self.action.emit("full")
 
 
@@ -813,109 +760,6 @@ _prefs: dict[str, bool] = {}
 
 # -- the host -----------------------------------------------------------------------------------------
 
-# -- the pop-out window ---------------------------------------------------------------------
-
-POP_MIN_W = 288
-POP_DEFAULT_W = 480
-
-
-def clamp_to_screen(rect: QRect) -> QRect:
-    """Keep the floating video whole on a screen (the one its middle is on)."""
-    screen = QGuiApplication.screenAt(rect.center()) or QGuiApplication.primaryScreen()
-    if screen is None:
-        return rect
-    area = screen.availableGeometry()
-    w = max(POP_MIN_W, min(rect.width(), area.width()))
-    h = round(w * 9 / 16)
-    if h > area.height():
-        h = area.height()
-        w = round(h * 16 / 9)
-    x = max(area.left(), min(area.right() - w + 1, rect.x()))
-    y = max(area.top(), min(area.bottom() - h + 1, rect.y()))
-    return QRect(x, y, w, h)
-
-
-class PopOutWindow(QWidget):
-    """The video in its own small window, above every app (and every Space on a Mac), so you
-    can watch while you do something else. Drag it anywhere; pull a corner to resize."""
-
-    closing = Signal()
-
-    def __init__(self) -> None:
-        super().__init__(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
-                         | Qt.WindowType.WindowStaysOnTopHint)
-        self.setWindowTitle("AniGUI")
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
-        self.setStyleSheet("background: #000000;")
-        self.setMinimumSize(POP_MIN_W, round(POP_MIN_W * 9 / 16))
-        self.floating = False
-        self._settle = QTimer(self, singleShot=True, interval=250)
-        self._settle.timeout.connect(self.settled)
-
-    settled = Signal()     # stopped moving: keep it on screen, remember the spot
-
-    def moveEvent(self, e) -> None:
-        super().moveEvent(e)
-        self._settle.start()
-
-    def showEvent(self, e) -> None:
-        super().showEvent(e)
-        if not self.floating and QGuiApplication.platformName() == "cocoa":   # (a real Mac window)
-            self.floating = macwin.float_everywhere(int(self.winId()))
-
-    def closeEvent(self, e) -> None:
-        e.ignore()                 # ⌘W: close the player, not just its window
-        self.closing.emit()
-
-
-class _Grip(QWidget):
-    """A corner of the pop-out: pull it to resize (the picture stays 16:9)."""
-
-    resized = Signal()
-
-    def __init__(self, corner: tuple[int, int], parent: QWidget) -> None:
-        super().__init__(parent)
-        self.corner = corner
-        self.setFixedSize(16, 16)
-        diag = corner in ((1, 1), (-1, -1))
-        self.setCursor(Qt.CursorShape.SizeFDiagCursor if diag else Qt.CursorShape.SizeBDiagCursor)
-        self._start: tuple[QPointF, QRect] | None = None
-        self.pending: QRect | None = None
-        self._tick = QTimer(self, singleShot=True, interval=16)   # one resize per frame, at most
-        self._tick.timeout.connect(self._apply)
-
-    def _apply(self) -> None:
-        if self.pending is not None:
-            self.window().setGeometry(self.pending)
-            self.pending = None
-
-    def mousePressEvent(self, e) -> None:
-        if e.button() == Qt.MouseButton.LeftButton:
-            self._start = (e.globalPosition(), self.window().geometry())
-
-    def mouseMoveEvent(self, e) -> None:
-        if self._start is None:
-            return
-        origin, geo = self._start
-        sx, sy = self.corner
-        d = e.globalPosition() - origin
-        grow = max(d.x() * sx, d.y() * sy * 16 / 9)
-        w = max(POP_MIN_W, round(geo.width() + grow))
-        h = round(w * 9 / 16)
-        x = geo.right() - w + 1 if sx < 0 else geo.left()      # the opposite corner stays put
-        y = geo.bottom() - h + 1 if sy < 0 else geo.top()
-        self.pending = clamp_to_screen(QRect(x, y, w, h))
-        if not self._tick.isActive():
-            self._tick.start()
-
-    def mouseReleaseEvent(self, _e) -> None:
-        if self._start is not None:
-            self._start = None
-            self._tick.stop()
-            self._apply()
-            self.resized.emit()
-
-
 class PlayerHost(QWidget):
     """Floats above the pages and places the video where it belongs."""
 
@@ -923,7 +767,6 @@ class PlayerHost(QWidget):
     expandRequested = Signal()       # mini-player clicked: go back to the show
     backRequested = Signal()         # the player's Back
     modeChanged = Signal(str)
-    drawerChanged = Signal(bool)     # the episode list opened or closed
     momentSaved = Signal()           # Moments (2.0)
 
     def __init__(self, ctx, parent: QWidget) -> None:
@@ -946,17 +789,6 @@ class PlayerHost(QWidget):
         self.battery_hint = BatteryHint(ctx, self)
         self._battery_check = QTimer(self, singleShot=True, interval=20_000)
         self._battery_check.timeout.connect(self._maybe_battery_hint)
-        # The episode list, sliding in over the right of the video (☰ or E)
-        self.drawer = QFrame(self, objectName="PlayerDrawer")
-        self.drawer.setLayout(QVBoxLayout())
-        self.drawer.layout().setContentsMargins(0, 0, 0, 0)
-        self.drawer.hide()
-        self.drawer_open = False
-        self.drawer_close = QPushButton("✕", self.drawer, objectName="DrawerClose",
-                                        cursor=Qt.CursorShape.PointingHandCursor)
-        self.drawer_close.setToolTip("Close the episode list (E or Esc)")
-        self.drawer_close.setFixedSize(30, 30)
-        self.drawer_close.clicked.connect(lambda: self.toggle_drawer(False))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.awake = KeepAwake()              # the Mac stays awake while an episode plays
         self._volume = 100.0
@@ -970,13 +802,7 @@ class PlayerHost(QWidget):
         self._tracks: list[dict] = []
         self._speed = 1.0
         self._was_maximized = False
-        self.home = parent                    # where I live when not popped out
-        self.popout: PopOutWindow | None = None
-        self.grips: list[_Grip] = []
-        # A new player starting soon after a popped-out one stopped (dub, another episode)
-        # goes straight back out
-        self._repop = QTimer(self, singleShot=True, interval=5000)
-        self._user_closing = False
+        self.home = parent                    # the window's pages (the corner and full screen)
         self.hide()
         self._refresh_prefs()
         ctx.events.changed.connect(lambda key, _v: key.startswith("player_") and self._refresh_prefs())
@@ -1005,9 +831,6 @@ class PlayerHost(QWidget):
         if self.mode in ("hidden",):
             self.mode = "pending"
         self.place()
-        if self._repop.isActive():
-            self._repop.stop()
-            self.pop_out()
 
     def attach(self, session) -> None:
         """The playback session for this video: its control socket drives the controls."""
@@ -1065,11 +888,6 @@ class PlayerHost(QWidget):
         self.controls.sleep_text = ""
         if self.mode == "full":
             self._leave_full()
-        if self.mode == "pop":
-            self.pop_in()
-            if not self._user_closing:
-                self._repop.start()
-        self._user_closing = False
         self.stop_engine()
         self.session = None
         self.mode = "hidden"
@@ -1077,8 +895,6 @@ class PlayerHost(QWidget):
         self.closed.emit()
 
     def close_player(self) -> None:
-        self._user_closing = True
-        self._repop.stop()
         if self.session is not None and not self.session.closed:
             self.session.close()            # saves; ended → stop()
         else:
@@ -1104,7 +920,7 @@ class PlayerHost(QWidget):
             if (c.skip_label, len(c.segments)) != before[1:] or c.countdown is not None:
                 c.update()
             elif c.alpha > 0.01 and int(c.position) != before[0]:
-                band = 100 if c.mode not in ("mini", "pop") else 40
+                band = 100 if c.mode != "mini" else 40
                 c.update(0, max(0, c.height() - band), c.width(), band)
             return
         elif name == "duration" and isinstance(value, (int, float)):
@@ -1164,9 +980,6 @@ class PlayerHost(QWidget):
     def _action(self, name: str) -> None:
         c = self.controls
         if name == "play":
-            if self.drawer_open and self.drawer.isVisible():
-                self.toggle_drawer(False)          # a click beside the open list closes it
-                return
             self._cmd("cycle", "pause")
         elif name == "back10":
             self._cmd("seek", "-10", "relative")
@@ -1187,16 +1000,8 @@ class PlayerHost(QWidget):
             if self.mode == "full":
                 self.set_mode("theater", forced=True)
             self.backRequested.emit()
-        elif name == "list":
-            self.toggle_drawer()
         elif name == "expand":
             self.expandRequested.emit()
-        elif name == "popout":
-            self.pop_out()
-        elif name == "popin":
-            self.pop_in(show_app=True)
-        elif name == "moved":
-            self._save_popout()
         elif name == "close":
             self.close_player()
         elif name == "full":
@@ -1227,22 +1032,16 @@ class PlayerHost(QWidget):
             self._cmd("set_property", "volume", max(0.0, self._volume - 5))
         elif key == Qt.Key.Key_M:
             self._action("mute")
-        elif key == Qt.Key.Key_F and self.mode != "pop":
+        elif key == Qt.Key.Key_F:
             self._action("full")
-        elif key == Qt.Key.Key_P:
-            self.pop_in(show_app=True) if self.mode == "pop" else self.pop_out()
         elif key == Qt.Key.Key_B or (key == Qt.Key.Key_S and e.modifiers() & Qt.KeyboardModifier.ControlModifier):
             self.save_moment()
         elif key == Qt.Key.Key_N:
             self._action("next")
-        elif key == Qt.Key.Key_E:
-            self.toggle_drawer()
         elif key == Qt.Key.Key_S and c.skip_label:
             self._skip()
         elif key == Qt.Key.Key_Escape:
-            if self.drawer_open and self.drawer.isVisible():
-                self.toggle_drawer(False)
-            elif self.mode == "full":
+            if self.mode == "full":
                 self.set_mode("theater", forced=True)
             elif c.countdown:
                 self._up_next(False)
@@ -1336,8 +1135,6 @@ class PlayerHost(QWidget):
         """theater | mini | full. A forced mini sticks until you go back to the show."""
         if mode == self.mode:
             return
-        if self.mode == "pop":
-            self.pop_in()
         if self.mode == "full" and mode != "full":
             self._leave_full()
         if mode == "full":
@@ -1387,23 +1184,6 @@ class PlayerHost(QWidget):
         if self.video is None:
             self.hide()
             return
-        if self.mode == "pop" and self.popout is not None:
-            inner = self.popout.rect()
-            self.setGeometry(inner)
-            self.video.setGeometry(inner)
-            self.controls.setGeometry(inner)
-            self.controls.mode = "pop"
-            self.drawer.hide()
-            for g in self.grips:
-                sx, sy = g.corner
-                g.move(inner.right() - g.width() + 1 if sx > 0 else 0, inner.bottom() - g.height() + 1 if sy > 0 else 0)
-                g.show()
-                g.raise_()
-            self.show()
-            self.video.show()
-            return
-        for g in self.grips:
-            g.hide()
         parent = self.home
         target = None
         slot = self.slot() if self.slot else None
@@ -1439,7 +1219,6 @@ class PlayerHost(QWidget):
         self.video.setGeometry(inner)
         self.controls.setGeometry(inner)
         self.controls.mode = self.mode
-        self._place_drawer(inner)
         if self.battery_hint.isVisible():
             self.battery_hint.place()
         if moved or self.isHidden():
@@ -1454,7 +1233,7 @@ class PlayerHost(QWidget):
         return True
 
     def _reparent(self, parent: QWidget) -> None:
-        """Move the player (page, window corner, pop-out). Let go of the keyboard first: Qt
+        """Move the player (into the page, or out to the window). Let go of the keyboard first: Qt
         would hand it to the next thing on the page and scroll the page to show it."""
         fw = QApplication.focusWidget()
         had = fw is not None and (fw is self or self.isAncestorOf(fw))
@@ -1470,121 +1249,11 @@ class PlayerHost(QWidget):
             self.controls.mode = mode
             self.modeChanged.emit(mode)
 
-    # -- the episode drawer --------------------------------------------------------------
-
-    def set_drawer_content(self, widget: QWidget) -> None:
-        """The show page's episode list lives here while the video plays."""
-        if widget.parentWidget() is not self.drawer:
-            self.drawer.layout().addWidget(widget)
-        widget.show()
-
-    def toggle_drawer(self, on: bool | None = None) -> None:
-        was = self.drawer_open
-        self.drawer_open = (not self.drawer_open) if on is None else bool(on)
-        self.place()
-        if self.drawer_open != was:
-            self.drawerChanged.emit(self.drawer_open)
-            if not self.drawer_open:
-                self.setFocus()
-
-    def _place_drawer(self, inner: QRect) -> None:
-        show = self.drawer_open and self.mode in ("theater", "full") and self.drawer.layout().count() > 0
-        if show:
-            w = min(320, max(240, int(inner.width() * 0.34)))
-            self.drawer.setGeometry(inner.right() - w + 1, inner.top(), w, inner.height())
-            self.drawer.raise_()
-            self.drawer_close.move(w - self.drawer_close.width() - 34, 12)    # (clear of the holiday bow)
-            self.drawer_close.raise_()
-        self.drawer.setVisible(show)
-
     def _drag_mini(self, delta: QPointF) -> None:
-        if self.mode == "pop" and self.popout is not None:
-            geo = self.popout.geometry()
-            self.popout.setGeometry(clamp_to_screen(geo.translated(int(delta.x()), int(delta.y()))))
-            return
         if self.mode != "mini":
             return
         self.mini_pos = QPointF(self.pos()) + delta
         self.place()
-
-    # -- the pop-out window ------------------------------------------------------------------
-
-    def pop_out(self) -> None:
-        """Move the video into its own floating window."""
-        if self.video is None or self.mode == "pop":
-            return
-        if self.mode == "full":
-            self._leave_full()
-        if self.popout is None:
-            self.popout = PopOutWindow()
-            self.destroyed.connect(self.popout.deleteLater)     # (it has no parent to go with)
-            self.popout.closing.connect(self.close_player)
-            self.popout.settled.connect(self._settled)
-            self.grips = [_Grip(c, self) for c in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-            for g in self.grips:
-                g.resized.connect(self._save_popout)
-            self.popout.installEventFilter(self)
-        self.popout.setGeometry(self._popout_rect())
-        self._reparent(self.popout)
-        self.drawer_open = False
-        self._set_mode_quiet("pop")
-        self.popout.show()
-        self.place()
-        self.setFocus()
-        self.controls.poke()
-
-    def pop_in(self, show_app: bool = False) -> None:
-        """Back into AniGUI's window (where it was: the show page, or the corner)."""
-        if self.mode != "pop":
-            return
-        self._repop.stop()
-        self._save_popout()
-        self._reparent(self.home)
-        for g in self.grips:
-            g.hide()
-        self.mode = "pending"
-        self.forced_mini = False
-        if self.popout is not None:
-            self.popout.hide()
-        self.place()
-        if self.mode == "pending":
-            self._set_mode_quiet("mini")
-        if show_app:
-            win = self.home.window()
-            win.showNormal() if win.isMinimized() else None
-            win.raise_()
-            win.activateWindow()
-            self.expandRequested.emit()
-
-    def _popout_rect(self) -> QRect:
-        saved = self.ctx.pref("popout_rect")
-        if isinstance(saved, (list, tuple)) and len(saved) == 3:
-            x, y, w = (int(v) for v in saved)
-            return clamp_to_screen(QRect(x, y, w, round(w * 9 / 16)))
-        screen = QGuiApplication.screenAt(self.home.window().geometry().center()) or QGuiApplication.primaryScreen()
-        area = screen.availableGeometry() if screen else QRect(0, 0, 1440, 900)
-        w = POP_DEFAULT_W
-        h = round(w * 9 / 16)
-        return clamp_to_screen(QRect(area.right() - w - 24, area.bottom() - h - 24, w, h))
-
-    def _settled(self) -> None:
-        if self.mode != "pop" or self.popout is None:
-            return
-        geo = self.popout.geometry()
-        fixed = clamp_to_screen(geo)
-        if fixed != geo:
-            self.popout.setGeometry(fixed)      # dropped partly off screen: slide back on
-        self._save_popout()
-
-    def _save_popout(self) -> None:
-        if self.popout is not None and self.popout.isVisible():
-            g = self.popout.geometry()
-            self.ctx.set_pref("popout_rect", [g.x(), g.y(), g.width()])
-
-    def eventFilter(self, obj, event) -> bool:
-        if obj is self.popout and event.type() == QEvent.Type.Resize and self.mode == "pop":
-            self.place()
-        return False
 
     # -- sleep timer (2.0) -----------------------------------------------------------------
 
