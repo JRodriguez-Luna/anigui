@@ -1,7 +1,8 @@
 # AniGUI
 
 A macOS desktop app for watching anime (Python 3.13 + PySide6, libmpv built-in player).
-Owner: Jesus "Chuy" Rodriguez-Luna (JRodriguez-Luna). Public repo; users install signed releases.
+Owner: the developer (the repo owner on GitHub). Public repo; users install signed releases.
+In repos, docs, PRs and prompts, refer to him as "the developer", never by name.
 
 ## Rules that always apply
 
