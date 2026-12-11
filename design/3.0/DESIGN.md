@@ -18,7 +18,7 @@ Every number below is measured on an M-series MacBook in CI-style timing tests a
 | Scroll and page transitions | 120 fps on ProMotion, never < 60 | Qt Quick scene graph, virtualised lists |
 | Cover appears after scroll stops | ≤ 150 ms (placeholder at 0 ms) | Colour placeholder → sized thumbnail → full |
 | CPU while idle on Home | \~0% | No timers or animations without a visible change |
-| CPU while playing 1080p in-app | ≤ 8% | Zero-copy VideoToolbox, controls on GPU, still when hidden |
+| CPU while playing 1080p in-app | No more than IINA on the same Mac (Sharper picture off) | Zero-copy VideoToolbox, controls on GPU, still when hidden; mpv's GPU timers off |
 | Memory after an hour of browsing | ≤ 450 MB | Byte-budgeted image caches, textures freed off-screen |
 
 ## Why 2.x feels slow
@@ -124,7 +124,7 @@ One token file and twelve components build every screen, so the app looks and mo
 1. **Foundations** — service thread + asyncio, HTTP/2 client, repository with stale-while-revalidate, Diagnostics panel with the timings. Gate: Home data served from disk in ≤ 50 ms in tests.
 2. **Resolver** — in-process resolver, link cache, pre-resolve, ani-cli fallback, nightly canary in CI. Gate: cold resolve ≤ 2.5 s median over 20 shows; fallback works when the resolver is forced to fail.
 3. **Shell and Home** — QML window, tokens, components, Home and Show screens with the image pipeline. Gate: cold launch ≤ 800 ms; 120 fps scroll trace.
-4. **Player** — mpv in Qt Quick, glass controls, Skip intro, auto-next, media keys. (TV mode is paused; it waits on its own branch and returns after 3.0.) Gate: Play → first frame ≤ 1.5 s warm; ≤ 8% CPU during playback.
+4. **Player** — mpv in Qt Quick, glass controls, Skip intro, auto-next, media keys. (TV mode is paused; it waits on its own branch and returns after 3.0.) Gate: Play → first frame ≤ 1.5 s warm; CPU during playback no more than IINA's (Dec 2026: 12.4 % vs IINA 13 %; 8 % was out of reach, since bare video alone takes 9.6 %).
 5. **Everything else** — Search, Library, Calendar, Stats, Wrapped, Settings, Privacy, downloads, tour. Gate: the 2.x test behaviours pass against 3.0.
 6. **Beta** — a test build for you to live with for a week, then the "go". Gate: no regressions you notice; signed release as usual.
 
