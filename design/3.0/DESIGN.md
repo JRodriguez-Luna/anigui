@@ -1,6 +1,6 @@
 # AniGUI 3.0 — Software Design
 
-Nov 27, 2026 · @Jesus Rodriguez-Luna
+Nov 27, 2026 · the developer
 
 3.0 rebuilds the interface on Qt Quick (GPU scene graph) and makes everything local-first: Home paints from disk in under a second, and an episode starts in about 1.5 s when its link is warm, by resolving streams in-process instead of spawning ani-cli each time.
 
