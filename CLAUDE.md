@@ -1,7 +1,8 @@
 # AniGUI
 
 A macOS desktop app for watching anime (Python 3.13 + PySide6, libmpv built-in player).
-Owner: Jesus "Chuy" Rodriguez-Luna (JRodriguez-Luna). Public repo; users install signed releases.
+Owner: the developer (the repo owner on GitHub). Public repo; users install signed releases.
+In repos, docs, PRs and prompts, refer to him as "the developer", never by name.
 
 ## Rules that always apply
 
@@ -89,6 +90,8 @@ GitHub's servers with a Cloudflare challenge (even with curl-impersonate), so th
 
 ## Testing
 
+- Before saying a change works, check it in the running app: the `verify-anigui` skill
+  (`.claude/skills/verify-anigui/`). It uses disposable data, never the owner's.
 - Tests need a display: `xvfb-run -a python -m pytest -q tests/<file>.py -p no:cacheprovider`.
 - The full suite (~520 tests) takes 6+ minutes: run it in two halves
   (`ls tests/test_*.py | head -17` and `| tail -n +18`) to stay under command timeouts.
