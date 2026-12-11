@@ -133,8 +133,8 @@ class MainWindow(QMainWindow):
             # toggled covers VoiceOver and other accessibility presses, which check the
             # button without clicking it; clicked covers clicking the already-checked one
             # (e.g. Home while a show page is open). go() ignores the second call.
-            btn.toggled.connect(lambda on, p=page: on and self.go(p))
-            btn.clicked.connect(lambda _c=False, p=page: self.go(p))
+            btn.toggled.connect(lambda on, p=page: on and self.open_page(p))
+            btn.clicked.connect(lambda _c=False, p=page: self.open_page(p))
             btn.setToolTip(QKeySequence(keys).toString(QKeySequence.SequenceFormat.NativeText))
             self.nav_keys.append((label, page, keys))
             self.nav.addButton(btn)
@@ -247,7 +247,7 @@ class MainWindow(QMainWindow):
         self.playback.episodeChanged.connect(lambda *_: self._local_changed())
         self.playback.notice.connect(lambda text, err: self.toast.show_message(text, error=err))
 
-        QShortcut(QKeySequence.StandardKey.Find, self, activated=lambda: (self.go(self.search), self.search.focus_search()))
+        QShortcut(QKeySequence.StandardKey.Find, self, activated=lambda: self.open_page(self.search))
         QShortcut(QKeySequence("Esc"), self, activated=self._escape)
         # Your data (2.0)
         self.data = DataTools(ctx, self)
@@ -285,6 +285,13 @@ class MainWindow(QMainWindow):
         self._ani_cli_version: str | None = None
 
     # -- navigation ---------------------------------------------------------------------
+
+    def open_page(self, page: QWidget) -> None:
+        """You asked for this page (the sidebar, the Go menu or its key). Search puts the cursor
+        in its box; Back to Search doesn't, so Space still pauses the mini-player there."""
+        self.go(page)
+        if page is self.search:
+            self.search.focus_search()
 
     def go(self, page: QWidget, remember: bool = True) -> None:
         current = self.stack.currentWidget()
@@ -586,7 +593,7 @@ class MainWindow(QMainWindow):
         self.go_actions: dict[str, QAction] = {}
         for label, page, keys in self.nav_keys:
             action = QAction(label, self, shortcut=QKeySequence(keys))
-            action.triggered.connect(lambda _c=False, p=page: self.go(p))
+            action.triggered.connect(lambda _c=False, p=page: self.open_page(p))
             go.addAction(action)
             self.go_actions[label] = action
         go.addSeparator()

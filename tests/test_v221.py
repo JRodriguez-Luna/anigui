@@ -1,5 +1,5 @@
 """2.2.1: a simpler player. Picture in picture (the floating window) and the episode list inside
-the player are gone, as in the 3.0 player."""
+the player are gone, as in the 3.0 player; ⌘2 puts the cursor in the search box."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from PySide6.QtCore import QEvent, Qt  # noqa: E402
-from PySide6.QtGui import QKeyEvent  # noqa: E402
+from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut  # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
 from test_step4 import STARFALL, pump, win  # noqa: E402,F401
@@ -108,3 +108,33 @@ def test_esc_still_leaves_full_screen(win):
     assert host.mode == "full"
     press(host, Qt.Key.Key_Escape)
     assert pump(lambda: host.mode == "theater")
+
+
+def test_cmd_2_puts_the_cursor_in_the_search_box(win):
+    win.activateWindow()
+    assert pump(lambda: QApplication.activeWindow() is win)
+    win.search.box.setText("frieren")
+    find = next(s for s in win.findChildren(QShortcut) if s.key() == QKeySequence(QKeySequence.StandardKey.Find))
+    for go_there in (win.go_actions["Search"].trigger,                    # ⌘2
+                     win.nav_buttons[win.search].click,                   # clicking Search
+                     find.activated.emit):                                # ⌘F
+        for start in (win.home, win.search):
+            win.go(start)
+            if QApplication.focusWidget() is not None:
+                QApplication.focusWidget().clearFocus()                   # (nothing has the keyboard)
+            go_there()
+            assert pump(lambda: QApplication.focusWidget() is win.search.box)
+            assert win.search.box.selectedText() == "frieren"             # ready to type over
+
+
+def test_back_to_search_leaves_the_search_alone(win):
+    win.activateWindow()
+    assert pump(lambda: QApplication.activeWindow() is win)
+    win.go(win.search)
+    win.search.box.setText("starfall")
+    win.open_item(win.ctx.store.get_show(STARFALL))
+    if QApplication.focusWidget() is not None:
+        QApplication.focusWidget().clearFocus()
+    win.back()                                                            # Esc, ⌘[ or the player's Back
+    assert win.stack.currentWidget() is win.search
+    assert win.search.box.selectedText() == ""                            # Space can't type over the search
