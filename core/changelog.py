@@ -30,6 +30,11 @@ class Release:
 
 
 RELEASES: tuple[Release, ...] = (
+    Release("2.2.1", "December 11, 2026", (
+        Change("Simpler player", "Picture in picture and the episode list inside the player are gone; "
+                                 "the show page still lists every episode."),
+        Change("Minor fixes", "Small fixes and improvements."),
+    )),
     Release("2.2.0", "November 28, 2026", (
         Change("Home opens instantly", "Your shows and their posters are on Home the moment AniGUI opens, "
                "then update quietly in the background."),
