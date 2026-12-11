@@ -1046,8 +1046,10 @@ class PlayerHost(QWidget):
         self._new_episode()
 
     def _observe(self) -> None:
-        for name in ("volume", "mute", "track-list", "speed", "demuxer-cache-time"):
-            self.session.ipc.observe(name)
+        ipc = self.session.ipc
+        for name in ("volume", "mute", "track-list", "speed"):
+            ipc.observe(name)
+        (ipc.poll if self.three_player() else ipc.observe)("demuxer-cache-time")
 
     def _new_episode(self) -> None:
         s = self.session
