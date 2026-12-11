@@ -25,6 +25,13 @@ Item {
         var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60
         return (h > 0 ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (sec < 10 ? "0" : "") + sec
     }
+    // Where the controls say you are. It holds still while they're hidden: a bar and a clock
+    // nobody sees would still make Qt Quick draw, and mpv draw its picture again.
+    property real position: -1
+    property real buffered: 0
+    Binding on position { when: chrome.visible; value: player.position; restoreMode: Binding.RestoreNone }
+    Binding on buffered { when: chrome.visible; value: player.buffered; restoreMode: Binding.RestoreNone }
+
     function poke() { shown = true; hideTimer.restart() }
     function act(name) { poke(); player.act(name) }
 
@@ -157,8 +164,8 @@ Item {
             visible: !root.small
             anchors { left: parent.left; right: parent.right; leftMargin: 32; rightMargin: 32; bottom: parent.bottom; bottomMargin: 92 }
             height: 16
-            readonly property real frac: player.duration > 0 ? Math.max(0, Math.min(1, player.position / player.duration)) : 0
-            readonly property real bufFrac: player.duration > 0 ? Math.max(0, Math.min(1, player.buffered / player.duration)) : 0
+            readonly property real frac: player.duration > 0 ? Math.max(0, Math.min(1, root.position / player.duration)) : 0
+            readonly property real bufFrac: player.duration > 0 ? Math.max(0, Math.min(1, root.buffered / player.duration)) : 0
             readonly property bool hot: seekArea.containsMouse || seekArea.pressed
             Rectangle {
                 id: track
@@ -246,7 +253,7 @@ Item {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         leftPadding: 6; rightPadding: 12
-                        text: root.clock(player.position) + " / " + root.clock(player.duration)
+                        text: root.clock(root.position) + " / " + root.clock(player.duration)
                               + (player.sleepText ? "   ☾ " + player.sleepText : "")
                         color: Theme.timeText
                         font { family: Theme.font; pixelSize: Theme.size13; features: { "tnum": 1 } }
