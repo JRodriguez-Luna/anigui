@@ -13,23 +13,25 @@ a{color:#EDEEF1}a:hover{color:#FFFFFF}
 .nav{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;border-radius:10px;color:#A3A6B0;text-decoration:none;font-size:14px;font-weight:500}
 .nav:hover{background:#1A1C22;color:#EDEEF1}
 .ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8px;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.top{display:flex;align-items:center;height:56px;padding:0 14px;box-sizing:border-box;color:#A3A6B0;text-decoration:none;font-size:14px;font-weight:500;border-bottom:2px solid transparent}
+.top:hover{color:#EDEEF1}
+.top[aria-current]{color:#EDEEF1;font-weight:600;border-bottom-color:#FF7A3D}
+.iconbtn{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#A3A6B0;text-decoration:none}
+.iconbtn:hover{background:#1A1C22;color:#EDEEF1}
 </style>
 </head>
 <body>
 <template id="dc">
-<div style="width: 1280px; height: 800px; display: flex; background: #0E0F13; color: #EDEEF1; font-family: Inter, system-ui, sans-serif; overflow: hidden">
-<nav aria-label="Main" style="width: 220px; flex-shrink: 0; box-sizing: border-box; padding: 24px 14px; display: flex; flex-direction: column; gap: 4px; background: #121318; border-right: 1px solid #24262E">
-<div style="font-size: 20px; font-weight: 800; padding: 0 12px 18px">Ani<span style="color: #FF7A3D">GUI</span></div>
-<a href="Search.dc.html" style="display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; margin-bottom: 10px; border-radius: 10px; background: #1A1C22; border: 1px solid #2A2C34; color: #A3A6B0; text-decoration: none; font-size: 13px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span style="flex-grow: 1">Search</span><span style="font-size: 12px; color: #8A8E9A">⌘K</span></a>
-<a class="nav" href="Main.dc.html" aria-current="page" style="background: #1F2128; color: #EDEEF1"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
-<a class="nav" href="Library.dc.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="4" height="16" rx="1"></rect><rect x="10" y="4" width="4" height="16" rx="1"></rect><path d="m16 5 3.9.9-3.4 14.6-3.9-.9z"></path></svg>Library</a>
-<a class="nav" href="Main.dc.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
-<a class="nav" href="Main.dc.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M11 20V4M17 20v-7M3 20h18"></path></svg>Stats</a>
+<div style="width: 1280px; height: 800px; display: flex; flex-direction: column; background: #0E0F13; color: #EDEEF1; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 20px; padding: 0 20px 0 28px; background: #121318; border-bottom: 1px solid #24262E; position: relative; z-index: 2">
+<div style="font-size: 20px; font-weight: 800; margin-right: 8px">Ani<span style="color: #FF7A3D">GUI</span></div>
+<nav aria-label="Main" style="display: flex; align-self: stretch"><a class="top" href="Main.dc.html" aria-current="page">Home</a><a class="top" href="Library.dc.html">Library</a><a class="top" href="Main.dc.html">Calendar</a><a class="top" href="Main.dc.html">Stats</a></nav>
 <div style="flex-grow: 1"></div>
-<a class="nav" href="Main.dc.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg>Settings</a>
-</nav>
-<main style="flex-grow: 1; min-width: 0; box-sizing: border-box; padding: 28px 32px; display: flex; flex-direction: column; gap: 28px; overflow: hidden">
-<section aria-label="Featured" style="height: 236px; flex-shrink: 0; position: relative; border-radius: 16px; background: #1B1D24; border: 1px dashed #3A3D47; box-sizing: border-box; overflow: hidden">
+<a href="Search.dc.html" style="display: flex; align-items: center; gap: 10px; width: 260px; height: 38px; padding: 0 14px; box-sizing: border-box; border-radius: 19px; background: #1A1C22; border: 1px solid #2A2C34; color: #8A8E9A; text-decoration: none; font-size: 13px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span style="flex-grow: 1">Search shows</span><span style="font-size: 12px">⌘K</span></a>
+<a class="iconbtn" href="Main.dc.html" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></a>
+</header>
+<main style="flex-grow: 1; min-width: 0; min-height: 0; box-sizing: border-box; padding: 28px 32px; display: flex; flex-direction: column; gap: 28px; overflow: hidden">
+<section aria-label="Featured" style="height: 220px; flex-shrink: 0; position: relative; border-radius: 16px; background: #1B1D24; border: 1px dashed #3A3D47; box-sizing: border-box; overflow: hidden">
 <div style="position: absolute; top: 16px; right: 18px; color: #8A8E9A; font-size: 11px; letter-spacing: .06em; text-transform: uppercase">Key art · hero size</div>
 <div style="position: absolute; left: 32px; bottom: 28px; display: flex; flex-direction: column; gap: 10px; max-width: 520px">
 <div style="font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #FF7A3D">Featured this season</div>
@@ -47,8 +49,8 @@ a{color:#EDEEF1}a:hover{color:#FFFFFF}
 <h2 style="margin: 0; font-size: 18px; font-weight: 700">Continue watching</h2>
 <a href="Library.dc.html" style="font-size: 13px; color: #A3A6B0; text-decoration: none">See all</a>
 </div>
-<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
-<sc-for list="{{ resume }}" as="item" hint-placeholder-count="4">
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{ resume }}" as="item" hint-placeholder-count="5">
 <a href="Player.dc.html" style="display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: #EDEEF1">
 <div class="ph" style="aspect-ratio: 16 / 9; position: relative; overflow: hidden">Still
 <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.15)"></div>
@@ -64,8 +66,8 @@ a{color:#EDEEF1}a:hover{color:#FFFFFF}
 <h2 style="margin: 0; font-size: 18px; font-weight: 700">Trending</h2>
 <a href="Search.dc.html" style="font-size: 13px; color: #A3A6B0; text-decoration: none">See all</a>
 </div>
-<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 16px">
-<sc-for list="{{ posters }}" as="p" hint-placeholder-count="7">
+<div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{ posters }}" as="p" hint-placeholder-count="8">
 <a href="Show.dc.html" style="display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: #EDEEF1">
 <div class="ph" style="aspect-ratio: 2 / 3">Cover</div>
 <div style="font-size: 13px; font-weight: 600">Show title</div>
@@ -84,9 +86,10 @@ resume: [
 { pct: '62%', left: 'Ep 6 · 9 min left' },
 { pct: '30%', left: 'Ep 2 · 16 min left' },
 { pct: '85%', left: 'Ep 11 · 3 min left' },
-{ pct: '10%', left: 'Ep 1 · 21 min left' }
+{ pct: '10%', left: 'Ep 1 · 21 min left' },
+{ pct: '48%', left: 'Ep 9 · 12 min left' }
 ],
-posters: [1, 2, 3, 4, 5, 6, 7]
+posters: [1, 2, 3, 4, 5, 6, 7, 8]
 };
 }
 }

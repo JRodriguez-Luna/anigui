@@ -14,23 +14,25 @@ a{color:#EDEEF1}a:hover{color:#FFFFFF}
 .nav:hover{background:#1A1C22;color:#EDEEF1}
 .ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8px;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .pill{display:flex;align-items:center;height:28px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,0.08);font-size:12px;color:#C9CBD2}
+.top{display:flex;align-items:center;height:56px;padding:0 14px;box-sizing:border-box;color:#A3A6B0;text-decoration:none;font-size:14px;font-weight:500;border-bottom:2px solid transparent}
+.top:hover{color:#EDEEF1}
+.top[aria-current]{color:#EDEEF1;font-weight:600;border-bottom-color:#FF7A3D}
+.iconbtn{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#A3A6B0;text-decoration:none}
+.iconbtn:hover{background:#1A1C22;color:#EDEEF1}
 </style>
 </head>
 <body>
 <template id="dc">
-<div style="width: 1280px; height: 800px; display: flex; background: #0E0F13; color: #EDEEF1; font-family: Inter, system-ui, sans-serif; overflow: hidden">
-<nav aria-label="Main" style="width: 220px; flex-shrink: 0; box-sizing: border-box; padding: 24px 14px; display: flex; flex-direction: column; gap: 4px; background: #121318; border-right: 1px solid #24262E">
-<div style="font-size: 20px; font-weight: 800; padding: 0 12px 18px">Ani<span style="color: #FF7A3D">GUI</span></div>
-<a href="Search.dc.html" style="display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; margin-bottom: 10px; border-radius: 10px; background: #1A1C22; border: 1px solid #2A2C34; color: #A3A6B0; text-decoration: none; font-size: 13px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span style="flex-grow: 1">Search</span><span style="font-size: 12px; color: #8A8E9A">⌘K</span></a>
-<a class="nav" href="Main.dc.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
-<a class="nav" href="Library.dc.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="4" height="16" rx="1"></rect><rect x="10" y="4" width="4" height="16" rx="1"></rect><path d="m16 5 3.9.9-3.4 14.6-3.9-.9z"></path></svg>Library</a>
-<a class="nav" href="Main.dc.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
-<a class="nav" href="Main.dc.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M11 20V4M17 20v-7M3 20h18"></path></svg>Stats</a>
+<div style="width: 1280px; height: 800px; display: flex; flex-direction: column; background: #0E0F13; color: #EDEEF1; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 20px; padding: 0 20px 0 28px; background: #121318; border-bottom: 1px solid #24262E; position: relative; z-index: 2">
+<div style="font-size: 20px; font-weight: 800; margin-right: 8px">Ani<span style="color: #FF7A3D">GUI</span></div>
+<nav aria-label="Main" style="display: flex; align-self: stretch"><a class="top" href="Main.dc.html">Home</a><a class="top" href="Library.dc.html">Library</a><a class="top" href="Main.dc.html">Calendar</a><a class="top" href="Main.dc.html">Stats</a></nav>
 <div style="flex-grow: 1"></div>
-<a class="nav" href="Main.dc.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg>Settings</a>
-</nav>
-<main style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden">
-<header style="height: 300px; flex-shrink: 0; box-sizing: border-box; padding: 24px 32px; background: #231B17; position: relative; display: flex; gap: 28px; align-items: flex-end">
+<a href="Search.dc.html" style="display: flex; align-items: center; gap: 10px; width: 260px; height: 38px; padding: 0 14px; box-sizing: border-box; border-radius: 19px; background: #1A1C22; border: 1px solid #2A2C34; color: #8A8E9A; text-decoration: none; font-size: 13px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span style="flex-grow: 1">Search shows</span><span style="font-size: 12px">⌘K</span></a>
+<a class="iconbtn" href="Main.dc.html" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></a>
+</header>
+<main style="flex-grow: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 280px; flex-shrink: 0; box-sizing: border-box; padding: 24px 32px; background: #231B17; position: relative; display: flex; gap: 28px; align-items: flex-end">
 <div style="position: absolute; top: 18px; right: 24px; color: #B8A99F; font-size: 11px; letter-spacing: .06em; text-transform: uppercase">Tinted with the cover's colour</div>
 <a href="Main.dc.html" style="position: absolute; top: 20px; left: 32px; display: flex; align-items: center; gap: 4px; font-size: 13px; color: #C9BDB5; text-decoration: none"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>Home</a>
 <div class="ph" style="width: 160px; height: 240px; flex-shrink: 0; background: #2E2420; border-color: #5A4A42; color: #B8A99F">Cover</div>
@@ -55,8 +57,8 @@ a{color:#EDEEF1}a:hover{color:#FFFFFF}
 <div style="flex-grow: 1"></div>
 <div style="display: flex; align-items: center; font-size: 13px; color: #A3A6B0">5 of [Episodes] watched</div>
 </div>
-<div style="padding: 20px 32px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
-<sc-for list="{{ eps }}" as="e" hint-placeholder-count="8">
+<div style="padding: 20px 32px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{ eps }}" as="e" hint-placeholder-count="10">
 <a href="Player.dc.html" style="display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: #EDEEF1">
 <div class="ph" style="aspect-ratio: 16 / 9; position: relative; overflow: hidden; border: {{ e.ring }}">Still
 <sc-if value="{{ e.isNew }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: 8px; left: 8px; height: 22px; padding: 0 8px; border-radius: 6px; background: #FF7A3D; color: #1A0E07; font-size: 11px; font-weight: 700; display: flex; align-items: center; letter-spacing: 0; text-transform: none">New</span></sc-if>
@@ -86,7 +88,9 @@ Object.assign({}, watched, { label: 'Episode 4 · Watched' }),
 Object.assign({}, watched, { label: 'Episode 5 · Watched' }),
 Object.assign({}, fresh, { label: 'Episode 6 · 9 min left', pct: '62%', ring: '2px solid #FF7A3D', labelColor: '#FF7A3D' }),
 Object.assign({}, fresh, { label: 'Episode 7' }),
-Object.assign({}, fresh, { label: 'Episode 8', isNew: true })
+Object.assign({}, fresh, { label: 'Episode 8' }),
+Object.assign({}, fresh, { label: 'Episode 9' }),
+Object.assign({}, fresh, { label: 'Episode 10', isNew: true })
 ]
 };
 }
