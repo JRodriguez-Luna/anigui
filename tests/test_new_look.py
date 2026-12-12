@@ -17,9 +17,11 @@ from PySide6.QtQml import QQmlEngine, QQmlProperty  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QCheckBox, QLabel  # noqa: E402
 
+import ui_fakes  # noqa: E402
 from core import __version__  # noqa: E402
+from core.anilist import Media  # noqa: E402
 from core.store import SAVED  # noqa: E402
-from test_step4 import STARFALL, pump, win  # noqa: E402,F401
+from test_step4 import LANTERN, STARFALL, pump, win  # noqa: E402,F401
 from ui.context import DEFAULTS  # noqa: E402
 from ui.settings_dialog import SettingRow  # noqa: E402
 
@@ -44,6 +46,9 @@ def on_bar(win, name: str) -> bool:
 
 
 def click(win, name: str) -> None:
+    for _ in range(3):                   # (Qt Quick lays rows out when it draws: place them now,
+        for i in reversed(bar_items(win)):   # the inner ones first, as their sizes settle)
+            i.ensurePolished()
     item = next(i for i in bar_items(win) if accessible(i, "name") == name)
     center = item.mapRectToScene(QRectF(0, 0, item.width(), item.height())).center().toPoint()
     QTest.mouseClick(win.topbar, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, center)
@@ -125,7 +130,7 @@ def test_the_underline_follows_every_way_of_getting_around(win):
     win.go(win.calendar)
     assert pump(lambda: open_tab(win) == ["Calendar"])
     win.open_item(win.ctx.store.get_show(STARFALL))                     # a show page: no tab (Show.png)
-    assert pump(lambda: win.stack.currentWidget() is win.detail and open_tab(win) == [])
+    assert pump(lambda: win.stack.currentWidget() is win.quick and open_tab(win) == [])
     win.back()
     assert pump(lambda: open_tab(win) == ["Calendar"])
     win.back()
@@ -253,3 +258,127 @@ def test_version_line_is_first_in_settings_updates(win):
     first = page.findChildren(SettingRow)[0]
     assert first.title.text() == "Version"
     assert f"AniGUI {__version__}" in " ".join(lbl.text() for lbl in first.findChildren(QLabel))
+
+
+# -- the 3.0 show page in the window --------------------------------------------------------------
+
+def lantern(win):
+    win.ctx.store.upsert_show(LANTERN, "The Lantern Keeper")
+    return win.ctx.store.get_show(LANTERN)
+
+
+def showing(win, anime_id: str):
+    """The show page on screen, once it shows this show and its episodes."""
+    def ready():
+        page = win.stack.currentWidget()
+        if page is win.quick:
+            return page.anime_id == anime_id and page.episodes_model.items
+        return page is win.detail and page.anime_id == anime_id and page.grid.model_.items
+    assert pump(ready), f"{anime_id} never showed"
+    return win.stack.currentWidget()
+
+
+def test_every_show_opens_in_the_new_page_with_it_on(win):
+    new_look(win)
+    win.home.openItem.emit(win.ctx.store.get_show(STARFALL))                   # Continue Watching
+    assert showing(win, STARFALL) is win.quick
+    win.go(win.search)
+    win.search.openItem.emit(Media.from_json(ui_fakes.media_json(1)))          # an AniList result
+    assert showing(win, LANTERN) is win.quick
+    win.go(win.library)
+    win.library.openItem.emit(win.ctx.store.get_show(STARFALL))
+    assert showing(win, STARFALL) is win.quick and win.quick.isVisible()
+    assert not win.detail.isVisible()
+
+
+def test_with_it_off_shows_open_in_the_2x_page(win):
+    win.home.openItem.emit(win.ctx.store.get_show(STARFALL))
+    assert showing(win, STARFALL) is win.detail and win.quick is None
+    new_look(win)
+    new_look(win, False)
+    win.go(win.library)
+    win.library.openItem.emit(win.ctx.store.get_show(STARFALL))
+    assert showing(win, STARFALL) is win.detail
+
+
+def test_back_goes_through_the_shows_you_opened(win):
+    new_look(win)
+    win.go(win.library)
+    win.library.openItem.emit(win.ctx.store.get_show(STARFALL))
+    showing(win, STARFALL)
+    win.quick.openItem.emit(lantern(win))                   # a related show
+    assert showing(win, LANTERN) is win.quick
+    win.quick.show_model.back()                                                # the page's Back
+    assert showing(win, STARFALL) is win.quick
+    front(win)
+    QTest.keyClick(win, Qt.Key.Key_Escape)                                     # Esc is Back too
+    assert pump(lambda: win.stack.currentWidget() is win.library)
+    assert open_tab(win) == ["Library"]
+
+
+def play_on_the_new_page(win, episode="5"):
+    new_look(win)
+    win.home.openItem.emit(win.ctx.store.get_show(STARFALL))
+    showing(win, STARFALL)
+    win.quick.show_model.playEpisode(episode)
+
+
+def test_play_with_the_built_in_player_moves_to_todays_theater(win):
+    win.ctx.set_pref("player", "anigui")
+    play_on_the_new_page(win)
+    host = win.player_host
+    assert pump(lambda: win.playback.session is not None and win.playback.session.alive, 8)
+    assert pump(lambda: win.stack.currentWidget() is win.detail and win.detail.anime_id == STARFALL)
+    assert pump(lambda: host.mode == "theater" and host.parentWidget() is win.detail.theater.slot)
+    assert host.isVisible() and win.detail.theater_on
+    win.back()                                                                 # Back: Home, not the new page
+    assert pump(lambda: win.stack.currentWidget() is win.home and host.mode == "mini")
+    host.expandRequested.emit()                                                # the mini-player's expand
+    assert pump(lambda: win.stack.currentWidget() is win.detail and host.mode == "theater")
+    win.go(win.home)
+    win.home.openItem.emit(win.ctx.store.get_show(STARFALL))                   # the show that's playing
+    assert showing(win, STARFALL) is win.detail
+    win.home.openItem.emit(lantern(win))                    # any other show
+    assert showing(win, LANTERN) is win.quick
+
+
+def test_an_outside_player_stays_on_the_new_page(win):
+    toasts = []
+    win.toast.show_message = lambda text, error=False, ms=4500: toasts.append(text)
+    launch = win.ctx.player.launch
+    win.ctx.player.launch = lambda *a, **k: (launch(*a, **k), "iina")[1]
+    play_on_the_new_page(win)
+    assert pump(lambda: "Playing episode 5 in IINA" in toasts, 8)
+    pump(timeout=0.3)
+    assert win.stack.currentWidget() is win.quick and not win.player_host.isVisible()
+
+
+def test_turning_it_off_and_on_keeps_the_show(win):
+    new_look(win)
+    win.go(win.stats)
+    win.home.openItem.emit(win.ctx.store.get_show(STARFALL))
+    showing(win, STARFALL)
+    new_look(win, False)
+    assert showing(win, STARFALL) is win.detail
+    new_look(win)
+    assert showing(win, STARFALL) is win.quick
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.stats)
+
+
+def test_settings_and_your_data_reach_the_new_page(win):
+    new_look(win)
+    win.home.openItem.emit(win.ctx.store.get_show(STARFALL))
+    showing(win, STARFALL)
+    model, items = win.quick.show_model, win.quick.episodes_model
+    assert not items.item("9").shield
+    win.ctx.set_pref("spoiler_shield", True)                                   # Settings › Spoiler shield
+    assert pump(lambda: items.item("9").shield)
+    assert pump(lambda: model.get("recs"))
+    rec = model.get("recs")[0]
+    win.ctx.store.set_not_interested(rec["id"], rec["title"], True)            # from Settings, another way
+    win.ctx.set_pref("not_interested_changed", 1)
+    assert pump(lambda: rec["id"] not in [c["id"] for c in model.get("recs")])
+    win.ctx.store.set_note(STARFALL, "Restored from a backup")                 # a restore changed your data
+    win.data.changed.emit()
+    assert pump(lambda: model.get("note") == "Restored from a backup")

@@ -91,6 +91,7 @@ class MainWindow(QMainWindow):
         self.bar_pages: dict[str, QWidget] = {"home": self.home, "library": self.library, "calendar": self.calendar,
                                               "stats": self.stats, "search": self.search}
         self.topbar = None              # made the first time New look is on
+        self.quick = None               # the 3.0 show page (QuickShowPage): made then too
 
         # Sidebar
         sidebar = self.sidebar = QWidget(objectName="Sidebar")
@@ -202,7 +203,6 @@ class MainWindow(QMainWindow):
         ctx.player.embed = self.player_host.start
         if isinstance(ctx.player, Player):
             ctx.player.embed_available = player_available     # (tests bring their own player)
-        self.detail.bound.connect(lambda _aid: self._sync_theater())
         self.detail.theater.slot.moved.connect(self.player_host.place)
         self.detail.verticalScrollBar().valueChanged.connect(lambda _v: self.player_host.place())
         self.stack.currentChanged.connect(lambda _i: self._sync_theater())
@@ -241,13 +241,8 @@ class MainWindow(QMainWindow):
         self._lists_changed()
         self.calendar.toast.connect(lambda text, err: self.toast.show_message(text, error=err))
         self.home.playItem.connect(lambda media: self.open_item(media, autoplay=True))
-        self.home.historyChanged.connect(self.detail.refresh_if_showing)
         self.search.setupRequested.connect(self.open_setup)
-        self.detail.backRequested.connect(self.back)
-        self.detail.openItem.connect(self.open_item)
-        self.detail.openNext.connect(lambda media: self.open_item(media, autoplay=True))
-        self.detail.libraryChanged.connect(self._local_changed)
-        self.detail.toast.connect(lambda text, err: self.toast.show_message(text, error=err))
+        self._wire_show_page(self.detail)
         self.playback.started.connect(lambda *_: self._local_changed())
         self.playback.started.connect(self._on_play_started)
         self.playback.episodeChanged.connect(lambda *_: self._sync_theater())
@@ -311,9 +306,10 @@ class MainWindow(QMainWindow):
         current = self.stack.currentWidget()
         if page is current:
             return
-        if page is not self.detail:
+        show_to_show = self._is_show_page(page) and self._is_show_page(current)
+        if not self._is_show_page(page):
             self.show_history.clear()
-        if remember:
+        if remember and not show_to_show:          # (one show to another: show_history keeps those)
             self.history.append(current)
             del self.history[:-30]
         crossfade(self.stack, slide_in=page)       # the old page fades out as the new one rises in
@@ -333,9 +329,9 @@ class MainWindow(QMainWindow):
             self.calendar.refresh()
 
     def back(self) -> None:
-        if self.stack.currentWidget() is self.detail and self.show_history:
-            self.detail.pending_mature_checked = True    # it was already allowed when opened
-            self._reopen(self.show_history.pop())  # back to the show we came from
+        if self._is_show_page(self.stack.currentWidget()) and self.show_history:
+            # back to the show we came from (it was already allowed when opened)
+            self._reopen(self.show_history.pop(), checked=True)
             return
         while self.history:
             page = self.history.pop()
@@ -353,22 +349,54 @@ class MainWindow(QMainWindow):
     def _open_item_now(self, item, autoplay: bool | str = False) -> None:
         if not confirm_open(self.ctx, item, self, ask=self.mature_ask):
             return
-        self.detail.pending_mature_checked = status_known(self.ctx, item)
-        if self.stack.currentWidget() is self.detail and self.detail.current_item is not None:
-            self.show_history.append(self.detail.current_item)
+        current = self.stack.currentWidget()
+        if self._is_show_page(current) and current.current_item is not None:
+            self.show_history.append(current.current_item)
             del self.show_history[:-30]
-        self._reopen(item, autoplay)
+        self._reopen(item, autoplay, checked=status_known(self.ctx, item))
 
-    def _reopen(self, item, autoplay: bool | str = False) -> None:
-        if self.stack.currentWidget() is self.detail:
-            crossfade(self.stack, slide_in=self.detail)   # one show page to another
+    def _reopen(self, item, autoplay: bool | str = False, checked: bool = False) -> None:
+        page = self._show_page_for(item)
+        page.pending_mature_checked = checked       # did opening already check 18+?
+        if self.stack.currentWidget() is page:
+            crossfade(self.stack, slide_in=page)   # one show to another on the same page
         if isinstance(item, tuple):  # (anime_id, title, poster) saved by the show page
-            self.detail.open_show(*item, autoplay=autoplay)
+            page.open_show(*item, autoplay=autoplay)
         elif isinstance(item, Media):
-            self.detail.open_media(item, autoplay=autoplay)
+            page.open_media(item, autoplay=autoplay)
         else:  # Show or SearchResult: both carry anime_id, title, poster
-            self.detail.open_show(item.anime_id, item.title, item.poster, autoplay=autoplay)
-        self.go(self.detail)
+            page.open_show(item.anime_id, item.title, item.poster, autoplay=autoplay)
+        self.go(page)
+
+    def _show_page_for(self, item) -> QWidget:
+        """Which page a show opens in: New look's 3.0 page, except for the show the built-in
+        player is playing, whose theater is on the 2.x page."""
+        if self.quick is None or not self.ctx.pref("new_look"):
+            return self.detail
+        if isinstance(item, tuple):
+            anime_id = item[0]
+        elif isinstance(item, Media):
+            known = self.ctx.store.find_by_anilist(item.anilist_id)
+            anime_id = known.anime_id if known else None
+        else:
+            anime_id = item.anime_id
+        playing = self._playing_show()
+        return self.detail if playing is not None and playing == anime_id else self.quick
+
+    def _is_show_page(self, page) -> bool:
+        return page is self.detail or page is self.quick
+
+    def _show_pages(self) -> list:
+        return [self.detail] + ([self.quick] if self.quick is not None else [])
+
+    def _wire_show_page(self, page) -> None:
+        page.backRequested.connect(self.back)
+        page.openItem.connect(self.open_item)
+        page.openNext.connect(lambda media: self.open_item(media, autoplay=True))
+        page.libraryChanged.connect(self._local_changed)
+        page.toast.connect(lambda text, err: self.toast.show_message(text, error=err))
+        page.bound.connect(lambda _aid: self._sync_theater())
+        self.home.historyChanged.connect(page.refresh_if_showing)
 
     def _local_changed(self) -> None:
         self.home.refresh_local()
@@ -495,7 +523,8 @@ class MainWindow(QMainWindow):
         self.toast.show_message(f"Downloaded {name}. It plays with no internet.", error=False)
 
     def _downloads_changed(self) -> None:
-        self.detail.refresh_downloads()
+        for page in self._show_pages():
+            page.refresh_downloads()
         if self.stack.currentWidget() is self.library and self.library.list_id is None \
                 and self.library.tab == "downloads":
             self.library.refresh_downloads()
@@ -519,9 +548,12 @@ class MainWindow(QMainWindow):
         """A restore or an import changed your data: show it everywhere."""
         self.home.refresh_local()
         self._lists_changed()
-        self.detail.refresh_if_showing()
+        for page in self._show_pages():
+            page.refresh_if_showing()
         if self.detail.anime_id:
             self.detail.yours.load(self.detail.anime_id, save=False)
+        if self.quick is not None:
+            self.quick.reload_yours()
         if self.stack.currentWidget() is self.stats:
             self.stats.refresh()
 
@@ -715,9 +747,11 @@ class MainWindow(QMainWindow):
             self.apply_yours()
         elif key == "not_interested_changed":
             self.home.apply_content_filter()
-            self.detail.apply_content_filter()
+            for page in self._show_pages():
+                page.apply_content_filter()
         elif key == "spoiler_shield":
-            self.detail.refresh_if_showing()
+            for page in self._show_pages():
+                page.refresh_if_showing()
         elif key == "weekly_goal":
             self.home.update_greeting()
         elif key == "your_name":
@@ -743,7 +777,8 @@ class MainWindow(QMainWindow):
             self.library.refresh()
             if self.stack.currentWidget() is self.calendar:
                 self.calendar.refresh()
-            self.detail.apply_content_filter()
+            for page in self._show_pages():
+                page.apply_content_filter()
 
     # -- the built-in player -------------------------------------------------------------
 
@@ -753,13 +788,17 @@ class MainWindow(QMainWindow):
             host.set_mode("theater", forced=True)
         elif host.active and host.controls.countdown:
             host._up_next(False)
-        elif self.stack.currentWidget() is self.detail:
+        elif self._is_show_page(self.stack.currentWidget()):
             self.back()
 
     def _on_play_started(self, anime_id: str, episode: str, kind: str) -> None:
         if kind == "anigui" and self.playback.session is not None:
             self.player_host.attach(self.playback.session)
             self.player_host.forced_mini = False
+            quick = self.quick
+            if quick is not None and self.stack.currentWidget() is quick and quick.anime_id == anime_id:
+                # Play on the 3.0 page: the player plays in the 2.x page's theater, as before
+                self._reopen(self.ctx.store.get_show(anime_id), checked=True)
             self.player_host.setFocus()
         self._sync_theater()
 
@@ -811,7 +850,7 @@ class MainWindow(QMainWindow):
         if aid is None:
             return
         self.player_host.forced_mini = False
-        if self.detail.anime_id == aid:
+        if self.detail.anime_id == aid and self.stack.currentWidget() is not self.quick:
             self.go(self.detail)
         else:
             show = self.ctx.store.get_show(aid)
@@ -837,6 +876,8 @@ class MainWindow(QMainWindow):
         self.brand.refresh()
         self._set_footer()
         self.home.set_holiday(on, today)
+        if self.quick is not None:
+            self.quick.refresh_if_showing()          # (the 3.0 page reads the colours here)
         self._sidebar_lights()
         self.countdown.setVisible(on)
         self.countdown.refresh(today)
@@ -918,6 +959,10 @@ class MainWindow(QMainWindow):
             bar.holidayOpened.connect(self._bar_holiday)
             bar.privateOff.connect(lambda: self.set_private(False))
             self.content_col.insertWidget(0, self.topbar)
+            from .show_view import QuickShowPage
+            self.quick = QuickShowPage(self.ctx, self.playback)
+            self.stack.addWidget(self.quick)
+            self._wire_show_page(self.quick)
         if self.topbar is not None:
             self.topbar.setVisible(on)
         self.sidebar.setVisible(not on)
@@ -927,6 +972,10 @@ class MainWindow(QMainWindow):
         self.search_key.setEnabled(on)
         self.ambient.sidebar_width = 0 if on else self.sidebar.width()
         self.ambient.update()
+        shown = self.stack.currentWidget()
+        if self._is_show_page(shown) and shown.current_item is not None \
+                and self._show_page_for(shown.current_item) is not shown:
+            self._reopen(shown.current_item, checked=True)      # the same show, on the other page
         self._sync_bar()
 
     def _sync_bar(self) -> None:

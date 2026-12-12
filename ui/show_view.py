@@ -1321,6 +1321,12 @@ class ShowModel(ViewState):
         self._refresh()
         self._refresh_library_button()
 
+    def reload_yours(self) -> None:
+        """Your data was restored: your rating, tags and note as saved (a note being typed is dropped)."""
+        self._note_timer.stop()
+        self._note_text = None
+        self._load_yours()
+
     def apply_content_filter(self) -> None:
         """Hide 18+ shows (or Not interested) changed: the related rows follow it."""
         if self._related is not None:
@@ -1393,6 +1399,9 @@ class QuickShowPage(QQuickWidget):
 
     def refresh_downloads(self) -> None:
         self.show_model.refresh_downloads()
+
+    def reload_yours(self) -> None:
+        self.show_model.reload_yours()
 
     @property
     def anime_id(self) -> str | None:
