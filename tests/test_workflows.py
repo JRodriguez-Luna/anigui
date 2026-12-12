@@ -69,8 +69,7 @@ def test_release_notes_for_the_current_version():
 
     text = notes(__version__)
     assert text.startswith("## What's new\n\n- **")
-    current = next(r for r in changelog.RELEASES if r.version == __version__)
-    for change in current.changes:
+    for change in changelog.RELEASES[0].changes:
         assert f"- **{change.title}:** {change.text}" in text
     assert f"AniGUI-{__version__}-macOS-AppleSilicon.dmg" in text and "{{VERSION}}" not in text
 

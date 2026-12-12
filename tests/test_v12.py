@@ -366,16 +366,11 @@ def test_settings_check_now_reports_status(win, monkeypatch):
 
 def test_changelog_covers_current_version():
     from core import __version__, changelog
-    from core.setup import parse_version
-    versions = [r.version for r in changelog.RELEASES]
-    assert __version__ in versions
-    at = versions.index(__version__)
-    assert at <= 1                                        # (at most the next release, written before the bump)
-    assert all(parse_version(v) > parse_version(__version__) for v in versions[:at])
-    previous = versions[at + 1]
-    assert [r.version for r in changelog.since(previous)] == versions[:at + 1]
+    assert changelog.RELEASES[0].version == __version__
+    previous = changelog.RELEASES[1].version
+    assert [r.version for r in changelog.since(previous)] == [__version__]
     assert [r.version for r in changelog.since("1.1.0")][-1] == "1.2.0"
-    assert [r.version for r in changelog.since(__version__)] == versions[:at]
+    assert changelog.since(__version__) == []
     assert len(changelog.since(None)) == len(changelog.RELEASES)
 
 
