@@ -48,6 +48,15 @@ def _crop(path, url: str, w: int, h: int, dpr: float) -> QImage:
     return scaled.copy(QRect(x, max(0, y), tw, th))
 
 
+def soften(img: QImage) -> QImage:
+    """The same picture, heavily blurred (18+ posters, Spoiler shield). Shrinking to a few pixels
+    and scaling back up with smoothing is a cheap, strong blur. Safe off the UI thread."""
+    tiny = img.scaled(max(1, img.width() // 18), max(1, img.height() // 18),
+                      Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    return tiny.scaled(img.width(), img.height(), Qt.AspectRatioMode.IgnoreAspectRatio,
+                       Qt.TransformationMode.SmoothTransformation)
+
+
 class ImageLoader(QObject):
     loaded = Signal(str)  # url
 
@@ -99,12 +108,7 @@ class ImageLoader(QObject):
         hit = self._cache.get(key)
         if hit is not None:
             return hit
-        img = pm.toImage()
-        tiny = img.scaled(max(1, img.width() // 18), max(1, img.height() // 18),
-                          Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        soft = tiny.scaled(img.width(), img.height(), Qt.AspectRatioMode.IgnoreAspectRatio,
-                           Qt.TransformationMode.SmoothTransformation)
-        out = QPixmap.fromImage(soft)
+        out = QPixmap.fromImage(soften(pm.toImage()))
         out.setDevicePixelRatio(pm.devicePixelRatio())
         self._put(key, out)
         return out

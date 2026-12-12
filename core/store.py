@@ -141,6 +141,11 @@ CREATE TABLE IF NOT EXISTS cache (
     value      TEXT NOT NULL,
     expires_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS episodes (             -- 3.0: the show page paints its episodes from here
+    anime_id   TEXT PRIMARY KEY REFERENCES shows(anime_id) ON DELETE CASCADE,
+    episodes   TEXT NOT NULL,             -- JSON: [[number, episode id, title], …] as last fetched
+    fetched_at REAL NOT NULL
+);
 """
 
 
@@ -970,6 +975,32 @@ class Store:
             for r in fresh:
                 c.execute("UPDATE episode_watch SET notified = latest WHERE anime_id = ?", (r["anime_id"],))
         return [NewEpisodes(_show(r), r["w_latest"], r["w_seen"]) for r in fresh]
+
+    # -- episode lists (3.0) ------------------------------------------------------------
+    # The table is new in 3.0 but needs no schema bump: CREATE IF NOT EXISTS adds it, and 2.x
+    # opens the database as before (it never reads the table).
+
+    def save_episodes(self, anime_id: str, episodes: list[tuple[str, str, str | None]]) -> None:
+        """(number, episode id, title) for every episode, as just fetched. Only for a show
+        that's saved in shows (like set_latest)."""
+        with self._tx() as c:
+            c.execute("""INSERT INTO episodes (anime_id, episodes, fetched_at)
+                         SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM shows WHERE anime_id = ?)
+                         ON CONFLICT(anime_id) DO UPDATE SET episodes = excluded.episodes,
+                                                             fetched_at = excluded.fetched_at""",
+                      (anime_id, json.dumps([list(e) for e in episodes], separators=(",", ":")),
+                       time.time(), anime_id))
+
+    def saved_episodes(self, anime_id: str) -> tuple[list[tuple[str, str, str | None]], float] | None:
+        """The episodes save_episodes() kept, and when they were fetched; None if none (or damaged)."""
+        row = self._conn().execute("SELECT episodes, fetched_at FROM episodes WHERE anime_id = ?",
+                                   (anime_id,)).fetchone()
+        if row is None:
+            return None
+        try:
+            return [(str(n), str(i), t) for n, i, t in json.loads(row["episodes"])], row["fetched_at"]
+        except (ValueError, TypeError):
+            return None
 
     # -- ani-cli history -----------------------------------------------------------
 
