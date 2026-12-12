@@ -24,7 +24,6 @@ PAGES = (
         ("🔒", "Private", "Private mode, Touch ID locks, and a page that shows everything AniGUI connects to."),
     )),
     ("Watching", "The built-in player picked up a few tricks.", (
-        ("🪟", "Pop out", "P floats the video over other apps and full-screen windows."),
         ("⬇", "Downloads", "Right-click an episode → Download, and watch it with no internet."),
         ("✨", "Moments and Sharper picture", "B saves the frame you're on. Sharper picture (⚙ menu) cleans up "
                                             "older or lower-quality video."),

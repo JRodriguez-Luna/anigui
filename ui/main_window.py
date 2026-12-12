@@ -133,8 +133,8 @@ class MainWindow(QMainWindow):
             # toggled covers VoiceOver and other accessibility presses, which check the
             # button without clicking it; clicked covers clicking the already-checked one
             # (e.g. Home while a show page is open). go() ignores the second call.
-            btn.toggled.connect(lambda on, p=page: on and self.go(p))
-            btn.clicked.connect(lambda _c=False, p=page: self.go(p))
+            btn.toggled.connect(lambda on, p=page: on and self.open_page(p))
+            btn.clicked.connect(lambda _c=False, p=page: self.open_page(p))
             btn.setToolTip(QKeySequence(keys).toString(QKeySequence.SequenceFormat.NativeText))
             self.nav_keys.append((label, page, keys))
             self.nav.addButton(btn)
@@ -192,16 +192,9 @@ class MainWindow(QMainWindow):
         self.player_host.closed.connect(self._sync_theater)
         self.player_host.expandRequested.connect(self._expand_player)
         self.player_host.backRequested.connect(self._player_back)
-        self.player_host.modeChanged.connect(lambda m: self.detail.theater.slot.set_popped(m == "pop"))
-        self.player_host.closed.connect(lambda: self.detail.theater.slot.set_popped(False))
-        self.detail.theater.slot.bringBack.connect(lambda: self.player_host.pop_in())
-        self.player_host.set_drawer_content(self.detail.theater.rail)
-        self.detail.theater.all_btn.clicked.connect(lambda: self.player_host.toggle_drawer())
         # Rewatch mode: auto-play moving on moves your rewatch place too
         self.playback.episodeChanged.connect(
             lambda aid, ep: self.ctx.store.rewatch(aid) and self.ctx.store.advance_rewatch(aid, ep))
-        self.player_host.drawerChanged.connect(
-            lambda on: self.detail.theater.all_btn.setText("✕  Hide episodes" if on else "☰  All episodes"))
         ctx.player.embed = self.player_host.start
         if isinstance(ctx.player, Player):
             ctx.player.embed_available = player_available     # (tests bring their own player)
@@ -254,7 +247,7 @@ class MainWindow(QMainWindow):
         self.playback.episodeChanged.connect(lambda *_: self._local_changed())
         self.playback.notice.connect(lambda text, err: self.toast.show_message(text, error=err))
 
-        QShortcut(QKeySequence.StandardKey.Find, self, activated=lambda: (self.go(self.search), self.search.focus_search()))
+        QShortcut(QKeySequence.StandardKey.Find, self, activated=lambda: self.open_page(self.search))
         QShortcut(QKeySequence("Esc"), self, activated=self._escape)
         # Your data (2.0)
         self.data = DataTools(ctx, self)
@@ -292,6 +285,13 @@ class MainWindow(QMainWindow):
         self._ani_cli_version: str | None = None
 
     # -- navigation ---------------------------------------------------------------------
+
+    def open_page(self, page: QWidget) -> None:
+        """You asked for this page (the sidebar, the Go menu or its key). Search puts the cursor
+        in its box; Back to Search doesn't, so Space still pauses the mini-player there."""
+        self.go(page)
+        if page is self.search:
+            self.search.focus_search()
 
     def go(self, page: QWidget, remember: bool = True) -> None:
         current = self.stack.currentWidget()
@@ -593,7 +593,7 @@ class MainWindow(QMainWindow):
         self.go_actions: dict[str, QAction] = {}
         for label, page, keys in self.nav_keys:
             action = QAction(label, self, shortcut=QKeySequence(keys))
-            action.triggered.connect(lambda _c=False, p=page: self.go(p))
+            action.triggered.connect(lambda _c=False, p=page: self.open_page(p))
             go.addAction(action)
             self.go_actions[label] = action
         go.addSeparator()
@@ -731,9 +731,7 @@ class MainWindow(QMainWindow):
 
     def _escape(self) -> None:
         host = self.player_host
-        if host.active and host.drawer_open and host.drawer.isVisible():
-            host.toggle_drawer(False)
-        elif host.active and host.mode == "full":
+        if host.active and host.mode == "full":
             host.set_mode("theater", forced=True)
         elif host.active and host.controls.countdown:
             host._up_next(False)
