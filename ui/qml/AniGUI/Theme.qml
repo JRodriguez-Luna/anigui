@@ -68,4 +68,35 @@ QtObject {
     readonly property color timeText: Qt.rgba(1, 1, 1, 0.86)
     readonly property color subtitleText: Qt.rgba(1, 1, 1, 0.72)
     readonly property color placeholderText: "#6E7280"
+
+    // -- the show page (Show.html) -------------------------------------------------------------------
+    readonly property int size11: 11                      // badges on a still ("New", "Filler")
+    readonly property int size34: 34                      // the show's title
+    readonly property int pagePad: 32                     // left and right of everything on the page
+    readonly property int headerTop: 60                   // room for Back above the cover
+    readonly property int headerBottom: 24
+    readonly property int coverWidth: 160
+    readonly property int coverHeight: 240
+    readonly property int buttonHeight: 44
+    readonly property int buttonRadius: 12
+    readonly property int pillHeight: 28
+    readonly property color pillFill: Qt.rgba(1, 1, 1, 0.08)
+    readonly property color pillText: "#C9CBD2"
+    readonly property color segmentOn: Qt.rgba(1, 1, 1, 0.16)
+    readonly property int tabsHeight: 52
+    readonly property int stickyHeight: 56
+    readonly property int tileGap: 16
+    readonly property int tileMinWidth: 200
+    readonly property int tileRowGap: 20
+    readonly property int tileText: 42                    // the label and title under a still
+    readonly property color watchedBar: "#5C606B"
+    readonly property color scrim: Qt.rgba(0, 0, 0, 0.35) // over a still you point at
+    readonly property color filler: "#E9B44C"
+    readonly property color fillerText: "#2B1D04"
+    readonly property color recap: "#4A4A58"
+    readonly property color recapText: "#E4E4EC"
+    readonly property color mature: "#C0392B"
+    readonly property color good: "#3DD68C"
+    readonly property color star: "#F5C04A"
+    readonly property int busyDelayMs: 400                // "Starting…" only after this (Loading.html)
 }

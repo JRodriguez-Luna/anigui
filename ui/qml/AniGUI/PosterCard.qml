@@ -1,0 +1,90 @@
+// A show's poster with its title under it (Related, You might also like): the cover colour at
+// once, the cover fading in; a badge ("SEQUEL", "★ 88") and 18+ in the corners.
+import QtQuick
+
+Item {
+    id: card
+    property string title: ""
+    property string subtitle: ""
+    property string cover: ""
+    property string color: ""
+    property string badge: ""
+    property bool mature: false
+    signal activated()
+    signal menuRequested()
+
+    width: 150
+    height: poster.height + 50
+    Accessible.role: Accessible.Button
+    Accessible.name: title
+    Accessible.onPressAction: card.activated()
+
+    Picture {
+        id: poster
+        width: card.width
+        height: Math.round(width * 1.5)
+        request: Qt.size(150, 225)
+        source: card.cover
+        color: card.color !== "" ? card.color : Theme.surface2
+        scale: area.containsMouse ? 1.03 : 1
+        Behavior on scale { NumberAnimation { duration: Theme.hoverMs; easing.type: Theme.easing } }
+
+        Pill {
+            visible: card.badge !== ""
+            x: 8
+            y: 8
+            text: card.badge
+            height: 22
+            radius: Theme.radiusS
+            padding: 8
+            color: Qt.rgba(10 / 255, 10 / 255, 15 / 255, 0.78)
+            textColor: Theme.text
+            size: Theme.size11
+            weight: Font.Bold
+        }
+        Pill {
+            visible: card.mature
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            y: 8
+            text: "18+"
+            height: 22
+            radius: Theme.radiusS
+            padding: 7
+            color: Theme.mature
+            textColor: Theme.white
+            size: Theme.size11
+            weight: Font.Bold
+        }
+    }
+    Text {
+        id: name
+        y: poster.height + 8
+        width: card.width
+        text: card.title
+        color: Theme.text
+        font.family: Theme.font
+        font.pixelSize: Theme.size13
+        font.weight: Font.DemiBold
+        elide: Text.ElideRight
+        textFormat: Text.PlainText
+    }
+    Text {
+        y: name.y + name.height + 2
+        width: card.width
+        text: card.subtitle
+        color: Theme.textMuted
+        font.family: Theme.font
+        font.pixelSize: Theme.size12
+        elide: Text.ElideRight
+        textFormat: Text.PlainText
+    }
+    MouseArea {
+        id: area
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
+        onClicked: (mouse) => mouse.button === Qt.RightButton ? card.menuRequested() : card.activated()
+    }
+}
