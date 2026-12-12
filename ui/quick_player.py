@@ -181,7 +181,7 @@ class MpvItem(QQuickItem):
 # -- the player ------------------------------------------------------------------------------------
 
 def _prop(name: str, kind, default):
-    """A property QML binds to (read-only there; PlayerState.set changes it)."""
+    """A property QML binds to (read-only there; ViewState.set changes it)."""
     signal = Signal()
 
     def get(self):
@@ -189,7 +189,24 @@ def _prop(name: str, kind, default):
     return Property(kind, get, notify=signal), signal
 
 
-class PlayerState(QObject):
+class ViewState(QObject):
+    """State a QML view shows: properties made with _prop, changed with set() (which tells QML
+    only when a value really changed)."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._values: dict = {}
+
+    def get(self, name: str, default=None):
+        return self._values.get(name, default)
+
+    def set(self, name: str, value) -> None:
+        if self._values.get(name, _MISSING) != value:
+            self._values[name] = value
+            getattr(self, name + "Changed").emit()
+
+
+class PlayerState(ViewState):
     """What Player.qml sees as `player`: the state to show, and slots for what you did."""
 
     poked = Signal()                 # show the controls, start the 2.5 s again
@@ -221,16 +238,7 @@ class PlayerState(QObject):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self._values: dict = {}
         self.menu_rect: QRectF | None = None
-
-    def get(self, name: str, default=None):
-        return self._values.get(name, default)
-
-    def set(self, name: str, value) -> None:
-        if self._values.get(name, _MISSING) != value:
-            self._values[name] = value
-            getattr(self, name + "Changed").emit()
 
     @Slot(str)
     def act(self, name: str) -> None:
