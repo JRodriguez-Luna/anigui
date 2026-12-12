@@ -12,21 +12,25 @@ Three layers, top to bottom:
 
 Opening a show paints from disk first (its row, its kept AniList details, its saved episodes,
 your progress), then refreshes in the background through ctx.runner and updates in place.
-Pictures come through ShowImages (AniGUI's image cache); QML never fetches a URL itself.
+Pictures come through ShowPictures as finished files (AniGUI's image cache); QML never fetches a
+URL itself.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import math
-import threading
+import os
+import tempfile
+import time
 from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
+from pathlib import Path
 from typing import Callable, Mapping
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QSize, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath
-from PySide6.QtQuick import QQuickAsyncImageProvider, QQuickImageResponse, QQuickTextureFactory
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QMenu
 
@@ -239,77 +243,93 @@ def saved_badge(saved: str | None) -> str:
 
 # -- pictures ----------------------------------------------------------------------------------------
 
-class _Response(QQuickImageResponse):
-    def __init__(self) -> None:
-        super().__init__()
-        self.image = QImage()
-        self.error = ""
-
-    def textureFactory(self):
-        return QQuickTextureFactory.textureFactoryForImage(self.image)
-
-    def errorString(self) -> str:
-        return self.error
+KEEP_PICTURES_S = 30 * 24 * 3600    # prepared pictures are deleted after 30 days (DESIGN.md: covers)
 
 
-class ShowImages(QQuickAsyncImageProvider):
-    """Pictures for Show.qml ("image://show/<key>[/blur][/r<radius>]") through AniGUI's image
-    cache: downloaded once into its folder, cropped to the size QML asks for on the image threads.
-    Only URLs the page registered with source() are served (the key is the URL's hash), so
-    nothing in QML can make AniGUI fetch an address of its own. `/r` rounds the corners
-    (radius in thousandths of the width) so no layer or mask is needed to clip them."""
+class ShowPictures(QObject):
+    """Pictures for Show.qml as finished files that Qt Quick reads itself. source() registers a URL
+    the page shows and returns its key; only those are served, so nothing in QML can make AniGUI
+    fetch an address of its own. QML asks file(key, w, h, radius) for that picture at w × h pixels
+    with its corners rounded (radius in thousandths of the width, so nothing masks or clips while
+    drawing): a file:// URL once it's on disk, "" until then. The first ask starts one job on the
+    picture threads (download through the cover cache, crop, soften if the key says blur, round,
+    write); ready(key) says when to ask again. A URL that fails keeps its placeholder colour.
 
-    def __init__(self, images: ImageLoader) -> None:
-        super().__init__()
+    No Python may run on Qt Quick's image thread: an image provider written in Python froze the
+    page for good (that thread waited for Python while holding the lock the UI thread, running
+    Python, needed to load the next picture)."""
+
+    ready = Signal(str)                      # key: a picture of it is on disk now
+
+    def __init__(self, images: ImageLoader, parent=None) -> None:
+        super().__init__(parent)
         self.covers = images.covers
-        self.pool = images.runner.pool          # the picture threads (AppContext.shutdown stops them)
-        self._urls: dict[str, str] = {}
-        self._failed: set[str] = set()
-        self._live: set[_Response] = set()
-        self._lock = threading.Lock()
+        self.runner = images.runner          # the picture threads (AppContext.shutdown stops them)
+        self.dir = images.covers.dir / "show"
+        self._sources: dict[str, tuple[str, bool]] = {}    # key -> (url, blur)
+        self._pending: set[Path] = set()
+        self._failed: set[str] = set()                       # URLs
+        self.runner.submit(_sweep, self.dir, time.time() - KEEP_PICTURES_S)
 
     def source(self, url: str | None, blur: bool = False) -> str:
         if not url:
             return ""
-        key = hashlib.sha1(url.encode("utf-8")).hexdigest()[:20]
-        with self._lock:
-            self._urls[key] = url
-        return f"image://show/{key}" + ("/blur" if blur else "")
+        key = hashlib.sha1(url.encode("utf-8")).hexdigest()[:20] + ("-blur" if blur else "")
+        self._sources[key] = (url, blur)
+        return key
 
-    def requestImageResponse(self, image_id: str, requested: QSize):       # an image thread
-        key, *flags = image_id.split("/")
-        with self._lock:
-            url = self._urls.get(key)
-        response = _Response()
-        self._live.add(response)                 # (until QML deletes it)
-        response.destroyed.connect(lambda *_a, r=response: self._live.discard(r))
-        self.pool.start(lambda: self._load(response, url, QSize(requested), flags))
-        return response
+    @Slot(str, int, int, int, result=str)
+    def file(self, key: str, w: int, h: int, radius: int) -> str:
+        url, blur = self._sources.get(key, (None, False))
+        if url is None or url in self._failed or w <= 0 or h <= 0:
+            return ""
+        path = self.dir / f"{key}-{w}x{h}-r{radius}.png"
+        if path.is_file():
+            return path.as_uri()
+        if path not in self._pending:
+            self._pending.add(path)
+            self.runner.submit(_prepare, self.covers, url, path, w, h, blur, radius,
+                               on_done=lambda _none: self._finished(key, path),
+                               on_error=lambda _msg: self._finished(key, path, failed=url))
+        return ""
 
-    def _load(self, response: _Response, url: str | None, size: QSize, flags: list[str]) -> None:
-        try:
-            if url is None or url in self._failed:
-                raise ValueError("not a picture this page showed")
-            if size.width() > 0 and size.height() > 0:
-                img = load_cropped(self.covers, url, size.width(), size.height(), 1.0)   # (size is in pixels)
-            else:
-                img = QImage(str(self.covers.get(url)))
-            if img.isNull():
-                raise ValueError(f"Unreadable image: {url}")
-            if "blur" in flags:
-                img = soften(img)
-            radius = next((int(f[1:]) for f in flags if f.startswith("r") and f[1:].isdigit()), 0)
-            if radius:
-                img = _rounded(img, img.width() * radius / 1000)
-            response.image = img
-        except Exception as exc:  # noqa: BLE001 - any failure leaves the colour placeholder
-            if url:
-                self._failed.add(url)
-            response.error = str(exc) or "no picture"
-        try:
-            response.finished.emit()
-        except RuntimeError:            # QML let go of it meanwhile (scrolled away, page closed)
-            pass
+    def _finished(self, key: str, path: Path, failed: str | None = None) -> None:
+        self._pending.discard(path)
+        if failed:
+            self._failed.add(failed)
+        else:
+            self.ready.emit(key)
+
+
+def _prepare(covers, url: str, path: Path, w: int, h: int, blur: bool, radius: int) -> None:
+    """The file ShowPictures.file serves (a picture thread). Written under another name and
+    renamed into place, so Qt never reads half a file."""
+    img = load_cropped(covers, url, w, h, 1.0)
+    if blur:
+        img = soften(img)
+    if radius:
+        img = _rounded(img, w * radius / 1000)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".part")
+    os.close(fd)
+    try:
+        if not img.save(tmp, "PNG"):
+            raise OSError(f"Couldn't write {path.name}")
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _sweep(folder: Path, before: float) -> None:
+    """Delete prepared pictures, and leftovers of interrupted writes, last written before `before`
+    (a picture thread)."""
+    with contextlib.suppress(FileNotFoundError):
+        for path in folder.iterdir():
+            with contextlib.suppress(OSError):
+                if path.stat().st_mtime < before:
+                    path.unlink()
 
 
 def _rounded(img: QImage, radius: float) -> QImage:
@@ -498,9 +518,9 @@ class ShowModel(ViewState):
 
     KEEP = ("accent", "holiday", "dub", "quality", "qualities", "hideFillers", "skipFillers")   # survive opening
 
-    def __init__(self, ctx, playback, model: EpisodeListModel, images: ShowImages, host) -> None:
+    def __init__(self, ctx, playback, model: EpisodeListModel, pictures: ShowPictures, host) -> None:
         super().__init__(host)
-        self.ctx, self.playback, self.model, self.images, self.host = ctx, playback, model, images, host
+        self.ctx, self.playback, self.model, self.pictures, self.host = ctx, playback, model, pictures, host
         self.gen = 0
         self.anime_id: str | None = None
         self.show_title = ""                 # hianime's title; what ani-cli searches for
@@ -638,7 +658,7 @@ class ShowModel(ViewState):
         self.set("washRaised", colors["raised"])
         self.set("tintText", colors["text"])
         self.set("tintMuted", colors["muted"])
-        self.set("tileArt", self.images.source(media.banner or media.cover))
+        self.set("tileArt", self.pictures.source(media.banner or media.cover))
         self.set("tileColor", media.cover_color or "")
         m = media.maturity
         self.set("mature", m.mature)
@@ -657,7 +677,7 @@ class ShowModel(ViewState):
         self._load_fillers()
 
     def _set_cover(self, url: str | None, color: str | None) -> None:
-        self.set("coverSource", self.images.source(url))
+        self.set("coverSource", self.pictures.source(url))
         self.set("coverColor", color or "")
 
     def _late_mature_check(self, media: Media) -> None:
@@ -865,7 +885,7 @@ class ShowModel(ViewState):
         media: Media = card.payload
         self._media_by_id[media.anilist_id] = media
         return {"id": media.anilist_id, "title": card.title, "subtitle": card.subtitle, "badge": card.badge or "",
-                "cover": self.images.source(card.cover, card.blur), "color": card.color or "",
+                "cover": self.pictures.source(card.cover, card.blur), "color": card.color or "",
                 "mature": card.mature}
 
     def _load_seasons(self, media: Media) -> None:
@@ -906,7 +926,7 @@ class ShowModel(ViewState):
                 m, st = s.media, states[s.media.anilist_id]
                 self._media_by_id[m.anilist_id] = m
                 cards.append({"id": m.anilist_id, "label": s.label, "sub": season_sub(m), "line": season_line(s, st),
-                              "picture": self.images.source(m.banner or m.cover, st.blur),
+                              "picture": self.pictures.source(m.banner or m.cover, st.blur),
                               "color": m.cover_color or "", "current": st.current, "fraction": st.fraction,
                               "done": st.done, "upcoming": (m.status or "") in UPCOMING})
             extras = [m for m in series.extras if not (hide and m.maturity.mature)]
@@ -929,7 +949,7 @@ class ShowModel(ViewState):
         m = show_next.media
         self.set("upNext", {"title": f"Up next: {show_next.label}",
                             "sub": " · ".join(b for b in (m.display_title, season_sub(m)) if b),
-                            "button": f"Start {show_next.label}", "cover": self.images.source(m.cover),
+                            "button": f"Start {show_next.label}", "cover": self.pictures.source(m.cover),
                             "color": m.cover_color or ""})
 
     def _load_wanted_stills(self) -> None:
@@ -1368,9 +1388,9 @@ class QuickShowPage(QQuickWidget):
         load_inter()
         super().__init__(parent)
         self.ctx = ctx
-        self.images = ShowImages(ctx.images)
-        self.episodes_model = EpisodeListModel(self.images.source, self)
-        self.show_model = ShowModel(ctx, playback, self.episodes_model, self.images, self)
+        self.pictures = ShowPictures(ctx.images, self)
+        self.episodes_model = EpisodeListModel(self.pictures.source, self)
+        self.show_model = ShowModel(ctx, playback, self.episodes_model, self.pictures, self)
         for name in ("backRequested", "openItem", "openNext", "libraryChanged", "toast", "bound"):
             getattr(self.show_model, name).connect(getattr(self, name))
         self.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
@@ -1378,7 +1398,7 @@ class QuickShowPage(QQuickWidget):
         self.setClearColor(QColor("#0E0F13"))                  # Theme.bg
         engine = self.engine()
         engine.addImportPath(str(QML_DIR))
-        engine.addImageProvider("show", self.images)
+        self.rootContext().setContextProperty("pictures", self.pictures)
         self.rootContext().setContextProperty("show", self.show_model)
         self.rootContext().setContextProperty("episodes", self.episodes_model)
         self.setSource(QUrl.fromLocalFile(str(QML_DIR / "Show.qml")))

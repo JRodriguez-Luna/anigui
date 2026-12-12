@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import sys
+import threading
 import time
 from dataclasses import fields
 from pathlib import Path
@@ -16,12 +17,15 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import (Q_ARG, QBuffer, QCoreApplication, QMetaObject, QPoint, QPointF,  # noqa: E402
+                            Qt, QUrl)
+from PySide6.QtGui import QImage, QPainter  # noqa: E402
 from PySide6.QtQuick import QQuickItem  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 import ui_fakes  # noqa: E402
 from core.anilist import Media  # noqa: E402
+from core.covers import CoverError  # noqa: E402
 from core.fillers import FILLER, FillerInfo  # noqa: E402
 from core.hianime import Episode  # noqa: E402
 from core.store import Progress  # noqa: E402
@@ -158,6 +162,22 @@ def qml_text(page, name: str) -> str:
     return item.property("text") if item is not None else None
 
 
+def picture(page, name: str) -> QQuickItem | None:
+    """The image a Picture shows inside an item on screen (the cover, a tile)."""
+    todo = [item_named(page, name)]
+    while todo:
+        item = todo.pop()
+        if item.inherits("QQuickImage"):
+            return item
+        todo.extend(item.childItems())
+    return None
+
+
+def shown(image: QQuickItem) -> bool:
+    """The picture is loaded and has faded in."""
+    return image.property("opacity") == 1
+
+
 def center_of(page, name: str) -> QPoint:
     item = item_named(page, name)
     p = item.mapToScene(QPointF(item.width() / 2, 40))
@@ -173,7 +193,8 @@ def test_the_qml_loads_cleanly_and_shows_the_show(page):
     m = page.show_model
     assert m.get("playLabel") == "Resume episode 4 · 10:10"
     assert "24 episodes" in m.get("meta") and m.get("genres") == ["Action", "Fantasy"]
-    assert m.get("wash") != "#1c1e25" and m.get("coverSource").startswith("image://show/")
+    assert m.get("wash") != "#1c1e25"
+    assert pump(lambda: shown(picture(page, "cover")))
 
 
 def test_resume_is_warmed_and_play_calls_playback(page, playback):
@@ -286,7 +307,7 @@ def test_roles_qml_reads(page):
     data = {name: model.data(model.index(row), role) for name, role in roles.items()}
     assert data["label"] == "Episode 4 · 14 min left" and data["upNext"] and data["watch"] == "progress"
     assert data["title"] == "Chapter 4: The Gate" and data["isNew"] is False
-    assert data["still"].startswith("image://show/") or data["still"] == ""
+    assert "://" not in data["still"]          # a key for the page's pictures, never an address
 
 
 def test_paints_from_disk_before_the_network_answers(ctx, playback):
@@ -586,3 +607,106 @@ def test_scrolling_past_the_header_shows_the_compact_bar(page):
     assert grid.property("contentY") > grid.property("originY") + 300
     assert page.show_model.get("playShort") == "Resume 4"
 
+
+
+# -- pictures --------------------------------------------------------------------------------------
+
+def test_a_still_is_a_file_of_the_size_asked_for_with_round_corners(page):
+    open_starfall(page)
+    image = picture(page, "tile-4")
+    assert pump(lambda: shown(image))
+    url = image.property("source")
+    assert url.isLocalFile()
+    request = item_named(page, "tile-4").property("request")
+    dpr = page.devicePixelRatioF()
+    still = QImage(url.toLocalFile())
+    assert (still.width(), still.height()) == (round(request.width() * dpr), round(request.height() * dpr))
+    assert still.pixelColor(0, 0).alpha() == 0                                         # the corner
+    assert still.pixelColor(still.width() // 2, still.height() // 2).alpha() == 255
+
+
+def test_a_tile_shows_its_still_once_it_is_ready(page, ctx):
+    gate = threading.Event()
+
+    def slow(url):
+        gate.wait(5)
+        return ui_fakes.fake_art(url)
+
+    ctx.images.covers.fetcher = slow
+    open_starfall(page)
+    image = picture(page, "tile-5")
+    pump(timeout=0.3)
+    assert image.property("source").isEmpty()           # not ready yet: the placeholder colour
+    gate.set()
+    assert pump(lambda: shown(image))
+    assert image.property("source").isLocalFile()
+
+
+def stripes(_url: str) -> bytes:
+    """A picture with sharp detail: black and white stripes 8 px wide."""
+    img = QImage(640, 360, QImage.Format.Format_RGB32)
+    img.fill(Qt.GlobalColor.white)
+    p = QPainter(img)
+    for x in range(0, 640, 16):
+        p.fillRect(x, 0, 8, 360, Qt.GlobalColor.black)
+    p.end()
+    buf = QBuffer()
+    buf.open(QBuffer.OpenModeFlag.WriteOnly)
+    img.save(buf, "PNG")
+    return bytes(buf.data())
+
+
+def test_a_blurred_picture_is_the_sharp_one_softened(page, ctx):
+    ctx.images.covers.fetcher = stripes
+    pictures, url = page.pictures, "fake://still/0?ep=6"
+    sharp, soft = pictures.source(url), pictures.source(url, True)
+    for key in (sharp, soft):
+        assert pump(lambda: pictures.file(key, 320, 180, 0) != "")
+    sharp_img, soft_img = (QImage(QUrl(pictures.file(key, 320, 180, 0)).toLocalFile()) for key in (sharp, soft))
+
+    def roughness(img: QImage) -> int:          # how much neighbouring pixels differ, every 9th row
+        return sum(abs(img.pixelColor(x + 1, y).lightness() - img.pixelColor(x, y).lightness())
+                   for y in range(0, img.height(), 9) for x in range(img.width() - 1))
+
+    assert sharp_img.size() == soft_img.size() and sharp_img != soft_img
+    assert roughness(soft_img) < roughness(sharp_img) / 4
+
+
+def test_only_pictures_the_page_showed_are_served(page, ctx):
+    fetched = []
+    ctx.images.covers.fetcher = lambda url: fetched.append(url) or ui_fakes.fake_art(url)
+    for key in ("0123456789abcdef0123", "fake://still/0?ep=6", ""):
+        assert page.pictures.file(key, 320, 180, 0) == ""
+    pump(timeout=0.3)
+    assert fetched == [] and page.pictures.file("0123456789abcdef0123", 320, 180, 0) == ""
+
+
+def test_a_picture_that_fails_keeps_its_colour(page, ctx):
+    fetched = []
+
+    def broken(url):
+        fetched.append(url)
+        raise CoverError("offline")
+
+    ctx.images.covers.fetcher = broken
+    open_starfall(page)
+    m = page.show_model
+    assert pump(lambda: m.get("coverColor") and len(fetched) > 3)
+    pump(timeout=0.3)
+    cover = item_named(page, "cover")
+    assert picture(page, "cover").property("source").isEmpty()
+    assert cover.property("color").name() == m.get("coverColor").lower()
+    tried = len(fetched)
+    page.pictures.file(m.get("coverSource"), 150, 225, 67)       # asked again: not fetched again
+    pump(timeout=0.3)
+    assert len(fetched) == tried
+
+
+def test_no_image_providers_in_python():
+    """Qt Quick's image thread called a Python image provider while holding the lock the UI thread
+    needs to load a picture; the provider waited for Python (the GIL), held by the UI thread waiting
+    for that lock, and the app froze for good. Pictures are files Qt reads in C++ (ShowPictures)."""
+    banned = re.compile(r"\bQQuick(Async)?Image(Provider|Response)\b")
+    found = [f"{path.relative_to(ROOT)}:{n}" for path in sorted((ROOT / "ui").rglob("*.py"))
+             for n, line in enumerate(path.read_text().splitlines(), 1) if banned.search(line)]
+    assert found == [], "a Python image provider deadlocks Qt Quick's image thread with the UI thread (GIL)"
