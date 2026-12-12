@@ -7,15 +7,15 @@ the accent) and decides what each click does, the way it runs the 2.x sidebar.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Property, QObject, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import Property, Qt, QUrl, Signal, Slot
 from PySide6.QtQuickWidgets import QQuickWidget
 
-from .quick_player import QML_DIR, _prop, load_inter, use_opengl
+from .quick_player import QML_DIR, ViewState, _prop, load_inter, use_opengl
 
 TABS = (("home", "Home"), ("library", "Library"), ("calendar", "Calendar"), ("stats", "Stats"))
 
 
-class TopBarModel(QObject):
+class TopBarModel(ViewState):
     """What the bar shows (`set` from Python) and what you did in it (the signals)."""
 
     tabOpened = Signal(str)
@@ -32,18 +32,9 @@ class TopBarModel(QObject):
     privateOn, privateOnChanged = _prop("privateOn", bool, False)
     accent, accentChanged = _prop("accent", str, "#FF7A3D")
 
-    def __init__(self, parent=None) -> None:
-        super().__init__(parent)
-        self._values: dict = {}
-
     @Property("QVariantList", constant=True)
     def tabs(self) -> list:
         return [{"key": key, "label": label} for key, label in TABS]
-
-    def set(self, name: str, value) -> None:
-        if getattr(self, name) != value:
-            self._values[name] = value
-            getattr(self, name + "Changed").emit()
 
     @Slot(str)
     def openTab(self, key: str) -> None:
