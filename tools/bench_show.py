@@ -11,11 +11,16 @@ no network). --live uses the real sites (AniList, hianime, Miruro) with a new, t
 
 What is measured:
 - open: from the open call to the first frame Qt drew with the show's title in it, and to the
-  first frame with episode tiles in it. Each run opens another show first, so every run is a
-  switch like a click. The second and later runs of the 3.0 page paint from disk.
-- scroll: the 3.0 grid scrolled top to bottom at a steady speed (--speed px/s) by an animation
-  on its position; the interval between frames Qt Quick rendered. "slow" counts intervals over
-  1.5× the screen's refresh interval.
+  moment the page's episode list holds the episodes (the 2.x grid can sit below the fold, where
+  it never paints, so both pages are timed at their model). Each page opens once untimed, then
+  the pages take turns; each run opens another show first, so every run is a switch like a
+  click. The 2.x page asks hianime for the episodes every time; the 3.0 page shows the ones on
+  disk and asks in the background.
+- scroll: the 3.0 grid scrolled top to bottom at a steady speed (--speed px/s), moved once per
+  screen refresh as a trackpad does (Qt's animation timer ticks every 16 ms, which would cap a
+  120 Hz screen at 60 moves a second); the interval between frames Qt Quick rendered, and each
+  frame's own work (sync + render on the UI thread). "slow" counts intervals over 1.5× the
+  screen's refresh interval.
 - idle: process CPU time / wall time while nothing moves, and how many frames were drawn.
 
 Play and link warming are switched off for both pages, so only the page's own work is timed.
@@ -54,8 +59,8 @@ os.environ["ANIGUI_HOME"] = str(TMP)          # nothing reads or writes your own
 if ARGS.offscreen:
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from PySide6.QtCore import (QCoreApplication, QEasingCurve, QEvent, QEventLoop, QObject,  # noqa: E402
-                            QPropertyAnimation, QSettings, QTimer)
+from PySide6.QtCore import (QCoreApplication, QEvent, QEventLoop, QObject,  # noqa: E402
+                            QSettings, Qt, QTimer)
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 APP = QApplication.instance() or QApplication(sys.argv[:1])
@@ -191,13 +196,15 @@ def time_old(page: DetailPage, open_it, title: str) -> tuple[float | None, float
         if "title" not in seen and page.title.text() == title:
             seen["title"] = time.perf_counter()
 
-    def grid_painted():
+    def listed():
         if "grid" not in seen and page.grid.model_.items:
             seen["grid"] = time.perf_counter()
 
-    watches = [PaintWatch(page.title, title_painted), PaintWatch(page.grid.viewport(), grid_painted)]
+    watches = [PaintWatch(page.title, title_painted)]
+    page.grid.model_.modelReset.connect(listed)
     open_it(page)
     pump(lambda: "title" in seen and "grid" in seen)
+    page.grid.model_.modelReset.disconnect(listed)
     for w in watches:
         w.parent().removeEventFilter(w)
         w.deleteLater()
@@ -222,7 +229,7 @@ def time_new(page: QuickShowPage, open_it, title: str) -> tuple[float | None, fl
         now = time.perf_counter()
         if "title" not in seen and page.show_model.get("title") == title:
             seen["title"] = now
-        if "grid" not in seen and page.episodes_model.items and tiles_on_screen(page):
+        if "grid" not in seen and page.episodes_model.items:
             seen["grid"] = now
 
     page.quickWindow().afterRendering.connect(frame)
@@ -238,27 +245,28 @@ def run_open() -> None:
     pb = quiet_playback(ctx)
     open_it, title = target(ctx)
     switch = other(ctx)
-    results = {}
-    for name, page, timer in (("2.x DetailPage", DetailPage(ctx, pb), time_old),
-                              ("3.0 QuickShowPage", QuickShowPage(ctx, pb), time_new)):
-        page.resize(W, H)
-        page.show()
-        show_front(page)
-        pump(timeout=1.0)
-        runs = []
-        for _ in range(ARGS.runs):
+    pages = (("2.x DetailPage", DetailPage(ctx, pb), time_old), ("3.0 QuickShowPage", QuickShowPage(ctx, pb), time_new))
+    results: dict[str, list] = {name: [] for name, _p, _t in pages}
+    # one untimed open each first (both then find AniList's answers cached, as on any second visit),
+    # then the pages take turns, so neither gets the other's warm caches or a quieter moment
+    for run in range(ARGS.runs + 1):
+        for name, page, timer in pages:
+            page.resize(W, H)
+            page.show()
+            show_front(page)
             switch(page)
             pump(timeout=1.5 if ARGS.live else 0.4)
-            runs.append(timer(page, open_it, title))
+            result = timer(page, open_it, title)
+            if run:
+                results[name].append(result)
             pump(timeout=0.3)
-        results[name] = runs
-        page.hide()
+            page.hide()
     print(f"\nopen: {title!r}, {ARGS.runs} runs each, {'live sites' if ARGS.live else 'fixtures'} (ms)\n")
     rows = []
     for name, runs in results.items():
         rows.append([name, summary([r[0] for r in runs]), summary([r[1] for r in runs]),
                      " ".join(f"{r[1]:.0f}" if r[1] is not None else "–" for r in runs)])
-    table(rows, ["page", "title painted", "grid filled", "grid filled, each run"])
+    table(rows, ["page", "title painted", "episodes listed", "episodes listed, each run"])
     ctx.shutdown()
 
 
@@ -281,34 +289,62 @@ def run_scroll() -> None:
     end = start + grid.property("contentHeight") - grid.property("height")
     distance = end - start
     frames: list[float] = []
+    work: list[float] = []                 # each frame's own cost: polish (new tiles), sync, render
+    began: list[float] = []
+
+    def sync():
+        began.append(time.perf_counter())
 
     def frame():
-        frames.append(time.perf_counter())
+        now = time.perf_counter()
+        frames.append(now)
+        if began:
+            work.append((now - began.pop()) * 1000)
 
     window = page.quickWindow()
-    window.afterRendering.connect(frame)
-    anim = QPropertyAnimation(grid, b"contentY")
-    anim.setStartValue(start)
-    anim.setEndValue(end)
-    anim.setDuration(int(1000 * distance / ARGS.speed))
-    anim.setEasingCurve(QEasingCurve.Type.Linear)
-    anim.start()
-    t0 = time.perf_counter()
-    pump(lambda: anim.state() == QPropertyAnimation.State.Stopped, anim.duration() / 1000 + 30)
-    wall = time.perf_counter() - t0
-    window.afterRendering.disconnect(frame)
-
     rate = page.screen().refreshRate() or 60.0
     budget = 1000 / rate
+    # A trackpad moves the page once per screen refresh; Qt's animation timer ticks every 16 ms,
+    # which would cap a 120 Hz screen at 60 moves a second, so step it like the trackpad does.
+    step = ARGS.speed / rate
+    pos = [start]
+    driver = QTimer(interval=max(1, round(budget)), timerType=Qt.TimerType.PreciseTimer)
+
+    moves: list[float] = []                # moving the grid: new rows' tiles are made right here
+
+    def move():
+        pos[0] = min(end, pos[0] + step)
+        m0 = time.perf_counter()
+        grid.setProperty("contentY", pos[0])
+        moves.append((time.perf_counter() - m0) * 1000)
+        if pos[0] >= end:
+            driver.stop()
+
+    driver.timeout.connect(move)
+    window.afterAnimating.connect(sync, Qt.ConnectionType.DirectConnection)
+    window.afterRendering.connect(frame, Qt.ConnectionType.DirectConnection)
+    t0 = time.perf_counter()
+    driver.start()
+    pump(lambda: not driver.isActive(), distance / ARGS.speed + 30)
+    wall = time.perf_counter() - t0
+    window.afterAnimating.disconnect(sync)
+    window.afterRendering.disconnect(frame)
+
     gaps = [(b - a) * 1000 for a, b in zip(frames, frames[1:])]
-    gaps_sorted = sorted(gaps) or [0.0]
-    p99 = gaps_sorted[min(len(gaps_sorted) - 1, int(0.99 * len(gaps_sorted)))]
+
+    def p99(values):
+        v = sorted(values) or [0.0]
+        return v[min(len(v) - 1, int(0.99 * len(v)))]
+
     print(f"\nscroll: {title!r}, {len(page.episodes_model.items):,} episodes, {distance:,.0f} px at "
-          f"{ARGS.speed:,.0f} px/s, screen {rate:.0f} Hz ({budget:.1f} ms a frame)\n")
+          f"{ARGS.speed:,.0f} px/s in {rate:.0f} steps a second, screen {rate:.0f} Hz ({budget:.1f} ms a frame)\n")
     table([[f"{len(frames)}", f"{wall:.1f}", f"{len(frames) / wall:.0f}" if wall else "–",
-            f"{statistics.median(gaps):.1f}" if gaps else "–", f"{p99:.1f}", f"{max(gaps, default=0):.1f}",
-            f"{sum(1 for g in gaps if g > 1.5 * budget)}"]],
-          ["frames", "seconds", "fps", "median ms", "p99 ms", "max ms", f"slow (> {1.5 * budget:.1f} ms)"])
+            f"{statistics.median(gaps):.1f}" if gaps else "–", f"{p99(gaps):.1f}", f"{max(gaps, default=0):.1f}",
+            f"{sum(1 for g in gaps if g > 1.5 * budget)}",
+            f"{statistics.median(work):.1f} / {p99(work):.1f} / {max(work, default=0):.1f}" if work else "–",
+            f"{statistics.median(moves):.1f} / {p99(moves):.1f} / {max(moves, default=0):.1f}" if moves else "–"]],
+          ["frames", "seconds", "fps", "median ms", "p99 ms", "max ms", f"slow (> {1.5 * budget:.1f} ms)",
+           "frame work ms (median / p99 / max)", "move ms (median / p99 / max)"])
     ctx.shutdown()
 
 
