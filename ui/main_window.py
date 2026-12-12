@@ -87,9 +87,13 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(page)
         self.history: list[QWidget] = []
         self.show_history: list = []   # earlier shows when one show page leads to another
+        # New look (3.0 preview): the top bar's tabs (and Search, which underlines none)
+        self.bar_pages: dict[str, QWidget] = {"home": self.home, "library": self.library, "calendar": self.calendar,
+                                              "stats": self.stats, "search": self.search}
+        self.topbar = None              # made the first time New look is on
 
         # Sidebar
-        sidebar = QWidget(objectName="Sidebar")
+        sidebar = self.sidebar = QWidget(objectName="Sidebar")
         sidebar.setFixedWidth(208)
         self.nav = QButtonGroup(self)
         self.nav_buttons: dict[QWidget, QPushButton] = {}
@@ -161,7 +165,7 @@ class MainWindow(QMainWindow):
         self.banner.linkActivated.connect(self._banner_link)
         self.banner.hide()
         content = QWidget()
-        content_col = QVBoxLayout(content)
+        content_col = self.content_col = QVBoxLayout(content)
         content_col.setContentsMargins(0, 0, 0, 0)
         content_col.setSpacing(0)
         content_col.addWidget(self.banner)
@@ -202,6 +206,7 @@ class MainWindow(QMainWindow):
         self.detail.theater.slot.moved.connect(self.player_host.place)
         self.detail.verticalScrollBar().valueChanged.connect(lambda _v: self.player_host.place())
         self.stack.currentChanged.connect(lambda _i: self._sync_theater())
+        self.stack.currentChanged.connect(lambda _i: self._sync_bar())
         self._update_ambient()
         self.christmas_card = ChristmasCard(central)
         self.fireworks.raise_()
@@ -222,6 +227,7 @@ class MainWindow(QMainWindow):
         self.library.listMenu.connect(self._list_menu)
         self.library.openMoment.connect(self.play_moment)
         self.library.playDownload.connect(self.play_download)
+        self.search.box.textChanged.connect(lambda _t: self._sync_bar())
         dl = ctx.downloads
         dl.changed.connect(self._downloads_changed)
         dl.finished.connect(self._download_done)
@@ -248,6 +254,8 @@ class MainWindow(QMainWindow):
         self.playback.notice.connect(lambda text, err: self.toast.show_message(text, error=err))
 
         QShortcut(QKeySequence.StandardKey.Find, self, activated=lambda: self.open_page(self.search))
+        self.search_key = QShortcut(QKeySequence("Ctrl+K"), self, activated=lambda: self.topbar.focus_search())
+        self.search_key.setEnabled(False)       # (New look only: the top bar's search box)
         QShortcut(QKeySequence("Esc"), self, activated=self._escape)
         # Your data (2.0)
         self.data = DataTools(ctx, self)
@@ -283,6 +291,8 @@ class MainWindow(QMainWindow):
         self._build_menus()
         self._settings: SettingsDialog | None = None
         self._ani_cli_version: str | None = None
+        if ctx.pref("new_look"):
+            self.apply_new_look()
 
     # -- navigation ---------------------------------------------------------------------
 
@@ -290,7 +300,9 @@ class MainWindow(QMainWindow):
         """You asked for this page (the sidebar, the Go menu or its key). Search puts the cursor
         in its box; Back to Search doesn't, so Space still pauses the mini-player there."""
         self.go(page)
-        if page is self.search:
+        if page is self.search and self._bar_on():
+            self.topbar.focus_search()
+        elif page is self.search:
             self.search.focus_search()
 
     def go(self, page: QWidget, remember: bool = True) -> None:
@@ -523,6 +535,7 @@ class MainWindow(QMainWindow):
         self.private_action.blockSignals(False)
         self.private_pill.setText(("❄  " if theme.HOLIDAY else "🕶  ") + "Private mode")
         self.private_pill.setVisible(on)
+        self._sync_bar()
         self.setWindowTitle("AniGUI · Private" if on else "AniGUI")
         self.toast.show_message("Private mode: what you watch isn't saved until you turn it off or quit."
                                 if on else "Private mode is off.")
@@ -680,6 +693,7 @@ class MainWindow(QMainWindow):
         theme.apply_theme(app)
         self._set_app_icon()
         self.brand.refresh()
+        self._sync_bar()
         for w in app.allWidgets():
             QWidget.update(w)
 
@@ -719,6 +733,8 @@ class MainWindow(QMainWindow):
             self.library.refresh()
         elif key == "holiday_theme":
             self.apply_holiday()
+        elif key == "new_look":
+            self.apply_new_look()
         elif key == "hide_mature":
             self.home.apply_content_filter()
             self.search.apply_content_filter()
@@ -819,7 +835,7 @@ class MainWindow(QMainWindow):
         self.brand.refresh()
         self._set_footer()
         self.home.set_holiday(on, today)
-        self.lights.set_on(on)
+        self._sidebar_lights()
         self.countdown.setVisible(on)
         self.countdown.refresh(today)
         holidays_btn = self.nav_buttons[self.holidays]
@@ -829,6 +845,7 @@ class MainWindow(QMainWindow):
             self.go(self.home, remember=False)
         self.holidays.today = today
         self.stats.set_holiday(on)
+        self._sync_bar()
         if on:
             self._big_days(today)
 
@@ -875,6 +892,73 @@ class MainWindow(QMainWindow):
         ani_cli = self._footer_ani_cli
         text = f"AniGUI {__version__}" + (f"  ·  ani-cli {ani_cli}" if ani_cli else "")
         self.footer.setText(text)
+
+    def _sidebar_lights(self) -> None:
+        """The sidebar's twinkling lights run only while there's a sidebar to see them."""
+        self.lights.set_on(theme.HOLIDAY and not self.sidebar.isHidden())
+
+    # -- New look (3.0 preview): the top bar instead of the sidebar ------------------------
+
+    def _bar_on(self) -> bool:
+        return self.topbar is not None and not self.topbar.isHidden()
+
+    def apply_new_look(self) -> None:
+        """New look on: the top bar sits above the pages and the sidebar goes; off: back as it was."""
+        on = bool(self.ctx.pref("new_look"))
+        if on and self.topbar is None:
+            from .topbar import TopBar
+            self.topbar = TopBar(self)
+            bar = self.topbar.model
+            bar.tabOpened.connect(lambda key: self.open_page(self.bar_pages[key]))
+            bar.searched.connect(self._bar_search)
+            bar.escaped.connect(self._bar_escape)
+            bar.settingsOpened.connect(lambda: self.open_settings())
+            bar.holidayOpened.connect(self._bar_holiday)
+            bar.privateOff.connect(lambda: self.set_private(False))
+            self.content_col.insertWidget(0, self.topbar)
+        if self.topbar is not None:
+            self.topbar.setVisible(on)
+        self.sidebar.setVisible(not on)
+        self._sidebar_lights()
+        self.search.box.setVisible(not on)          # the top bar's box is the search field
+        self.search_key.setEnabled(on)
+        self.ambient.sidebar_width = 0 if on else self.sidebar.width()
+        self.ambient.update()
+        self._sync_bar()
+
+    def _sync_bar(self) -> None:
+        """The top bar shows the window as it is: the open page (Search underlines no tab), what
+        you searched for, Private mode, the holiday countdown and the accent."""
+        if self.topbar is None:
+            return
+        current = next((key for key, page in self.bar_pages.items() if page is self.stack.currentWidget()), "")
+        countdown = self.countdown.text() if not self.countdown.isHidden() else ""
+        emoji, _, words = countdown.partition(" ")          # the bar draws its own tree
+        bar = self.topbar.model
+        bar.set("current", current)
+        bar.set("searchText", self.search.box.text() if current == "search" else "")
+        bar.set("privateOn", bool(self.ctx.store.private))
+        bar.set("holidayLabel", words if words and not any(c.isalnum() for c in emoji) else countdown)
+        bar.set("accent", theme.ACCENT)
+
+    def _bar_search(self, text: str, now: bool) -> None:
+        """Typing in the top bar searches on the Search page, which opens for it."""
+        self.search.set_query(text, now)
+        if text.strip():
+            self.go(self.search)
+
+    def _bar_escape(self) -> None:
+        """Esc in the top bar's search box: back where you were before searching."""
+        if self.stack.currentWidget() is self.search:
+            self.back()
+        self.topbar.clearFocus()
+
+    def _bar_holiday(self) -> None:
+        """The holiday button opens the Holidays page; on it, a snow flurry (the 2.x chip's)."""
+        if self.stack.currentWidget() is self.holidays:
+            self.flurry.play()
+        else:
+            self.open_page(self.holidays)
 
     # -- new episodes ---------------------------------------------------------------------
 

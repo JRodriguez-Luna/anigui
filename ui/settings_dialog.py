@@ -401,6 +401,8 @@ class SettingsDialog(QDialog):
         first = holiday.season_start("auto", dt.date.today().year)
         start = f"{first:%b} {first.day}"
         return [
+            SettingRow("New look (preview)", "Tries the AniGUI 3.0 look: tabs along the top, a floating search box, "
+                       "and the new show page. Other pages keep today's look for now.", self._check("new_look")),
             SettingRow("Holiday theme", "Red-and-green colors, snow on Home and a few festive touches. "
                        f"Auto starts the day after Thanksgiving ({start}); Early starts Nov 1. Both end after "
                        "New Year's Day.",

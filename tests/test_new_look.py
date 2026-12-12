@@ -4,6 +4,7 @@ buttons are found the way VoiceOver and verify-anigui find them: by their access
 
 from __future__ import annotations
 
+import datetime as dt
 import sys
 from pathlib import Path
 
@@ -11,11 +12,220 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from PySide6.QtWidgets import QLabel  # noqa: E402
+from PySide6.QtCore import QRectF, Qt  # noqa: E402
+from PySide6.QtQml import QQmlEngine, QQmlProperty  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel  # noqa: E402
 
 from core import __version__  # noqa: E402
-from test_step4 import win  # noqa: E402,F401
+from test_step4 import STARFALL, pump, win  # noqa: E402,F401
+from ui.context import DEFAULTS  # noqa: E402
 from ui.settings_dialog import SettingRow  # noqa: E402
+
+DEC11 = dt.date(2026, 12, 11)
+
+
+def accessible(item, what: str):
+    return QQmlProperty(item, f"Accessible.{what}", QQmlEngine.contextForObject(item)).read()
+
+
+def bar_items(win) -> list:
+    def walk(item):
+        yield item
+        for child in item.childItems():
+            yield from walk(child)
+    return [i for i in walk(win.topbar.rootObject()) if i.isVisible() and i.width() > 0]
+
+
+def on_bar(win, name: str) -> bool:
+    return win.topbar is not None and win.topbar.isVisible() and any(accessible(i, "name") == name
+                                                                     for i in bar_items(win))
+
+
+def click(win, name: str) -> None:
+    item = next(i for i in bar_items(win) if accessible(i, "name") == name)
+    center = item.mapRectToScene(QRectF(0, 0, item.width(), item.height())).center().toPoint()
+    QTest.mouseClick(win.topbar, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, center)
+
+
+def open_tab(win) -> list[str]:
+    """The tabs drawn underlined (open), as a screen reader hears them."""
+    tabs = ("Home", "Library", "Calendar", "Stats")
+    return [accessible(i, "name") for i in bar_items(win) if accessible(i, "name") in tabs and accessible(i, "selected")]
+
+
+def new_look(win, on: bool = True) -> None:
+    win.ctx.set_pref("new_look", on)
+    pump(lambda: win.topbar is not None and win.topbar.rootObject() is not None, 2)
+
+
+def front(win) -> None:
+    win.activateWindow()
+    assert pump(lambda: QApplication.activeWindow() is win)
+
+
+def test_off_by_default_with_the_sidebar_as_it_was(win):
+    assert DEFAULTS["new_look"] is False and win.ctx.pref("new_look") is False
+    assert win.sidebar.isVisible() and win.sidebar.x() == 0
+    assert win.topbar is None                                  # no Qt Quick at all until it's turned on
+    win.go(win.search)
+    assert win.search.box.isVisible()                          # Search keeps its own box
+
+
+def test_the_settings_row_turns_it_on_and_off_while_open(win):
+    dlg = win.open_settings("Appearance")
+    row = next(r for r in dlg.findChildren(SettingRow) if r.title.text() == "New look (preview)")
+    page_rows = [r.title.text() for r in row.parentWidget().findChildren(SettingRow)]
+    assert page_rows[0] == "New look (preview)"                                     # first in Appearance
+    assert "tabs along the top" in row.detail.text()
+    box = row.findChild(QCheckBox)
+    assert not box.isChecked()
+    box.click()
+    assert win.ctx.pref("new_look") is True
+    assert pump(lambda: win.topbar is not None and win.topbar.isVisible() and not win.sidebar.isVisible())
+    box.click()
+    assert win.ctx.pref("new_look") is False
+    assert pump(lambda: win.sidebar.isVisible() and not win.topbar.isVisible())
+
+
+def test_the_bar_replaces_the_sidebar_above_the_banner_and_back(win):
+    win.banner.setText("AniGUI needs a quick setup")
+    win.banner.show()
+    new_look(win)
+    bar = win.topbar
+    assert pump(lambda: bar.isVisible() and not win.sidebar.isVisible())
+    top = bar.mapTo(win, bar.rect().topLeft())
+    assert top.x() == 0 and bar.width() == win.centralWidget().width()             # all the way across
+    assert bar.height() == 57                                                       # 56 and its hairline
+    assert bar.mapTo(win, bar.rect().bottomLeft()).y() < win.banner.mapTo(win, win.banner.rect().topLeft()).y()
+    assert win.stack.mapTo(win, win.stack.rect().topLeft()).x() == 0
+    new_look(win, False)
+    assert pump(lambda: win.sidebar.isVisible() and not bar.isVisible())
+    assert win.sidebar.width() == 208 and win.stack.mapTo(win, win.stack.rect().topLeft()).x() == 208
+
+
+def test_each_tab_opens_its_page(win):
+    new_look(win)
+    assert [t["label"] for t in win.topbar.model.tabs] == ["Home", "Library", "Calendar", "Stats"]
+    for name, page in (("Library", win.library), ("Calendar", win.calendar), ("Stats", win.stats),
+                       ("Home", win.home)):
+        click(win, name)
+        assert pump(lambda: win.stack.currentWidget() is page), name
+        assert pump(lambda: open_tab(win) == [name]), name
+
+
+def test_the_underline_follows_every_way_of_getting_around(win):
+    new_look(win)
+    assert open_tab(win) == ["Home"]
+    win.go_actions["Stats"].trigger()                                   # ⌘4, Go › Stats
+    assert pump(lambda: open_tab(win) == ["Stats"])
+    win.go(win.calendar)
+    assert pump(lambda: open_tab(win) == ["Calendar"])
+    win.open_item(win.ctx.store.get_show(STARFALL))                     # a show page: no tab (Show.png)
+    assert pump(lambda: win.stack.currentWidget() is win.detail and open_tab(win) == [])
+    win.back()
+    assert pump(lambda: open_tab(win) == ["Calendar"])
+    win.back()
+    assert pump(lambda: open_tab(win) == ["Stats"])
+    win.go_actions["Search"].trigger()                                  # Search: the box, no tab
+    assert pump(lambda: win.stack.currentWidget() is win.search and open_tab(win) == [])
+
+
+def test_cmd_k_puts_the_cursor_in_the_box_and_typing_searches(win):
+    new_look(win)
+    front(win)
+    QTest.keyClick(win, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier)           # ⌘K, from Home
+    assert pump(lambda: QApplication.focusWidget() is win.topbar)
+    assert win.stack.currentWidget() is win.home
+    QTest.keyClicks(QApplication.focusWidget(), "neon")
+    assert pump(lambda: win.stack.currentWidget() is win.search)                   # typing opens Search
+    assert win.search.box.text() == "neon" and not win.search.box.isVisible()      # one field: the bar's
+    cards = win.search.grid.cards
+    assert pump(lambda: cards.cards() and not cards.is_loading(), 3)
+    assert [c.title for c in cards.cards()] == ["Neon Courier"]
+
+
+def test_cmd_f_and_cmd_2_put_the_cursor_in_the_bar(win):
+    new_look(win)
+    front(win)
+    win.search.set_query("frieren")
+    for go_there in (win.go_actions["Search"].trigger, lambda: QTest.keyClick(win, Qt.Key.Key_F,
+                                                                              Qt.KeyboardModifier.ControlModifier)):
+        win.go(win.home)
+        if QApplication.focusWidget() is not None:
+            QApplication.focusWidget().clearFocus()
+        go_there()
+        assert pump(lambda: win.stack.currentWidget() is win.search and QApplication.focusWidget() is win.topbar)
+        QTest.keyClicks(win.topbar, "x")                                # what was there is selected: typed over
+        assert pump(lambda: win.search.box.text() == "x")
+        win.search.set_query("frieren")
+
+
+def test_esc_in_the_box_goes_back_to_where_you_were(win):
+    new_look(win)
+    front(win)
+    win.go(win.stats)
+    QTest.keyClick(win, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClicks(win.topbar, "ne")
+    assert pump(lambda: win.stack.currentWidget() is win.search)
+    QTest.keyClick(win.topbar, Qt.Key.Key_Escape)
+    assert pump(lambda: win.stack.currentWidget() is win.stats)
+    assert QApplication.focusWidget() is not win.topbar
+
+
+def test_the_bar_draws_nothing_while_nothing_changes(win):
+    """No timers or running animations in the bar (DESIGN.md: CPU ~0 when idle)."""
+    new_look(win)
+    frames = []
+    win.topbar.quickWindow().afterRendering.connect(lambda: frames.append(1))
+    win.go(win.stats)
+    pump(timeout=0.5)
+    frames.clear()
+    pump(timeout=1.0)
+    assert frames == []
+    win.go(win.calendar)                                                # a change draws once
+    assert pump(lambda: frames)
+
+
+def test_gear_opens_settings(win):
+    new_look(win)
+    click(win, "Settings")
+    assert pump(lambda: win._settings is not None and win._settings.isVisible())
+
+
+def test_private_mode_pill_shows_while_on_and_turns_it_off(win):
+    new_look(win)
+    assert not on_bar(win, "Private mode")
+    win.private_action.trigger()                                        # History › Private Mode
+    assert pump(lambda: on_bar(win, "Private mode"))
+    click(win, "Private mode")
+    assert pump(lambda: not win.ctx.store.private and not on_bar(win, "Private mode"))
+
+
+def test_holiday_button_only_while_the_theme_is_on_and_it_opens_holidays(win):
+    new_look(win)
+    win.ctx.set_pref("holiday_theme", "off")
+    win.apply_holiday(today=DEC11, animate=False)
+    assert not [i for i in bar_items(win) if "Christmas" in str(accessible(i, "name"))]
+    win.ctx.set_pref("holiday_theme", "auto")
+    win.apply_holiday(today=DEC11, animate=False)
+    assert pump(lambda: on_bar(win, "14 days to Christmas"))
+    click(win, "14 days to Christmas")
+    assert pump(lambda: win.stack.currentWidget() is win.holidays)
+    assert not win.lights.isVisible()                                   # (no sidebar: its lights rest)
+    win.ctx.set_pref("holiday_theme", "off")
+    win.apply_holiday(today=DEC11, animate=False)
+    assert pump(lambda: not on_bar(win, "14 days to Christmas"))
+
+
+def test_the_bar_takes_the_holiday_and_your_accent(win):
+    new_look(win)
+    theme = win.topbar.engine().singletonInstance("AniGUI", "Theme")
+    win.ctx.set_pref("accent", "ocean")                                 # Make it yours
+    assert pump(lambda: theme.property("accent").name().lower() == "#3d8dff")
+    win.ctx.set_pref("holiday_theme", "auto")
+    win.apply_holiday(today=DEC11, animate=False)
+    assert pump(lambda: theme.property("accent").name().lower() == "#e0403c")
 
 
 def test_version_line_is_first_in_settings_updates(win):
