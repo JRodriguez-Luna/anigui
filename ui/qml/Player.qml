@@ -11,8 +11,8 @@ Item {
     width: 1280
     height: 800
 
-    readonly property string mode: player.mode                    // theater | full | mini | pop
-    readonly property bool small: mode === "mini" || mode === "pop"
+    readonly property string mode: player.mode                    // theater | full | mini
+    readonly property bool small: mode === "mini"
     readonly property bool counting: player.countdownSecs >= 0
     property bool shown: true
     property bool overControls: false
@@ -68,10 +68,7 @@ Item {
             if (!pressed || !root.small) return
             var g = mapToGlobal(m.x, m.y)
             var dx = g.x - pressedAt.x, dy = g.y - pressedAt.y
-            if (!moved && Math.abs(dx) + Math.abs(dy) > 4) {
-                moved = true
-                if (root.mode === "pop") { player.systemMove(); return }
-            }
+            if (!moved && Math.abs(dx) + Math.abs(dy) > 4) moved = true
             if (moved && root.mode === "mini") { player.drag(dx, dy); pressedAt = g }
         }
         onPressed: (m) => {
@@ -83,15 +80,10 @@ Item {
         }
         onReleased: {
             if (!root.small) return
-            if (!moved) player.act(root.mode === "pop" ? "play" : "expand")
-            else if (root.mode === "pop") player.act("moved")
+            if (!moved) player.act("expand")
         }
         onClicked: if (!root.small && !wasHidden) player.act("play")
-        onDoubleClicked: {
-            if (root.mode === "pop") player.act("popin")
-            else if (root.mode !== "mini") player.act("full")
-        }
-        onExited: if (root.mode === "pop" && !root.keep) root.shown = false
+        onDoubleClicked: if (root.mode !== "mini") player.act("full")
     }
 
     // -- everything over the picture -------------------------------------------------------------------
@@ -292,25 +284,15 @@ Item {
             }
         }
 
-        // ---- the mini-player and the floating window ----
+        // ---- the mini-player ----
         Item {
             visible: root.small
             anchors.fill: parent
             IconButton {
                 x: 6; y: 6
-                label: root.mode === "pop" ? "Back into AniGUI" : "Open the show"
-                path: root.mode === "pop" ? "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" : "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
-                onClicked: root.act(root.mode === "pop" ? "popin" : "expand")
-            }
-            Text {
-                visible: root.mode === "pop" && root.width >= 380
-                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 19 }
-                width: parent.width - 120
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
-                text: player.title
-                color: Theme.timeText
-                font { family: Theme.font; pixelSize: Theme.size12; weight: Font.DemiBold }
+                label: "Open the show"
+                path: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
+                onClicked: root.act("expand")
             }
             IconButton {
                 anchors { right: parent.right; rightMargin: 6; top: parent.top; topMargin: 6 }
@@ -321,12 +303,6 @@ Item {
             Row {
                 anchors.centerIn: parent
                 spacing: root.width >= 420 ? 28 : 18
-                IconButton {
-                    visible: root.mode === "pop" && root.width >= 300
-                    anchors.verticalCenter: parent.verticalCenter
-                    label: "Back 10 seconds"; path: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"
-                    onClicked: root.act("back10")
-                }
                 Glass {
                     backdrop: video
                     anchors.verticalCenter: parent.verticalCenter
@@ -338,12 +314,6 @@ Item {
                         fillPath: player.paused ? "M7 4v16l13-8z" : "M7 4h3.5v16H7zM13.5 4H17v16h-3.5z"
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.act("play") }
-                }
-                IconButton {
-                    visible: root.mode === "pop" && root.width >= 300
-                    anchors.verticalCenter: parent.verticalCenter
-                    label: "Forward 10 seconds"; path: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"
-                    onClicked: root.act("fwd10")
                 }
             }
             Rectangle {                            // a thin bar along the bottom

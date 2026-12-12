@@ -203,7 +203,7 @@ def test_closing_frees_the_renderer_before_mpv():
 
 
 def test_no_episode_list_or_floating_window_in_the_preview(win):
-    """The owner removed both from the 3.0 player (Nov 2026): no buttons, and E / P do nothing."""
+    """Removed from both players (Dec 2026): no buttons, and E / P do nothing."""
     from pathlib import Path
     from PySide6.QtCore import QEvent
     from PySide6.QtGui import QKeyEvent
@@ -218,4 +218,4 @@ def test_no_episode_list_or_floating_window_in_the_preview(win):
         host.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier))
     host.video.state.act("list")
     host.video.state.act("popout")
-    assert not host.drawer_open and host.mode != "pop" and host.popout is None
+    assert host.mode != "pop" and not hasattr(host, "popout") and not hasattr(host, "drawer")

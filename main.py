@@ -228,8 +228,8 @@ def main() -> int:
     from ui.holiday import is_on as holiday_on
     from ui.main_window import MainWindow
 
-    # One family of OpenGL contexts for every window: the video keeps its context when it
-    # moves into the pop-out window and back, so it plays straight through (2.0)
+    # One family of OpenGL contexts for every window (2.0; it let the video move into the
+    # pop-out window, gone in 2.2.1, and the video has drawn this way ever since)
     from PySide6.QtCore import QCoreApplication, Qt
     use_modern_opengl()
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)

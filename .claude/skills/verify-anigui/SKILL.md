@@ -76,7 +76,7 @@ Names match whole labels first, then parts. When several match, the error lists 
 
 ## Good to know
 
-- ⌘2 opens Search without putting the cursor in the box; `key Cmd+F` does both.
+- ⌘2, ⌘F and clicking Search all put the cursor in the search box (since 2.2.1).
 - Esc on a show page goes back. Don't press it to close a menu that a click already closed.
 - It sends clicks inside the app, so the person's pointer and keyboard stay theirs.
 - Keep the window visible when timing something (macOS slows windows on other Spaces).

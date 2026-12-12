@@ -268,9 +268,8 @@ class DetailPage(QScrollArea):
         self.theater = Theater(ctx.images, QUALITIES)
         self.theater.episodeClicked.connect(self.play)
         self.theater.listToggled.connect(self._toggle_library)
-        self.theater.rail.markRequested.connect(self._mark)
-        self.theater.rail.saved_state = lambda n: self._saved_state()(n)
-        self.theater.rail.fillersToggled.connect(lambda key, on: ctx.set_pref(key, on))
+        self.theater.strip.markRequested.connect(self._mark)
+        self.theater.strip.saved_state = lambda n: self._saved_state()(n)
         self.theater.dubChanged.connect(self._theater_dub)
         self.theater.qualityChanged.connect(self._theater_quality)
         self.theater.openOutside.connect(self._open_outside)
@@ -962,14 +961,14 @@ class DetailPage(QScrollArea):
         return not self.theater.isHidden()
 
     def set_theater(self, on: bool) -> None:
-        """Show the video slot and episode list in place of the big header (or put the header back)."""
+        """Show the video slot and episode strip in place of the big header (or put the header back)."""
         if on == self.theater_on:
             if on:
                 self.refresh_theater()
             return
         self.theater.setVisible(on)
         self.header.setVisible(not on)
-        self.episodes_box.setVisible(not on)       # the list beside the video has them
+        self.episodes_box.setVisible(not on)       # the strip under the video has them
         if on:
             self.refresh_theater()
             self.verticalScrollBar().setValue(0)
@@ -995,10 +994,8 @@ class DetailPage(QScrollArea):
                           "watched": bool(p and p.completed), "playing": ep.number == current,
                           "christmas": ep.number in xmas, "kind": fillers.kind(ep.number) if fillers else None,
                           "date": nice_date(info.get("date"))})
-        t.rail.filler_prefs = {"hide_fillers": bool(self.ctx.pref("hide_fillers")),
-                               "skip_fillers": bool(self.ctx.pref("skip_fillers"))}
         season = self.series.find(self.media.anilist_id) if (self.series and self.media) else None
-        t.set_episodes(items, season.label if season else "Episodes", has_fillers=bool(fillers and fillers.kinds))
+        t.set_episodes(items, season.label if season else "Episodes")
 
         # the episode
         ep = next((e for e in self.episodes if e.number == current), None)

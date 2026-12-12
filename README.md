@@ -30,7 +30,7 @@
 
 AniGUI 2.0 is personal and private, and everything stays on your Mac. New features start off; switch on what you like in Settings.
 
-- **Cinema:** each show's colors fill the page, a full-bleed player, and a pop-out window (<kbd>P</kbd>) that floats over other apps and full-screen windows.
+- **Cinema:** each show's colors fill the page, and a full-bleed player that shrinks to a mini-player in the corner while you look around.
 - **My Library:** your own lists, half-star ratings, tags, notes and a timeline of what you watched. My List is now **Saved**.
 - **Private:** Private mode (<kbd>⌘⇧N</kbd>), Touch ID locks for the app, a list or 18+ shows, and Settings › Privacy, which lists every place AniGUI connects to and why.
 - **Your data:** back up to one file and restore on any Mac (daily automatic backups if you like), and import your list from AniList or MyAnimeList. Updating from 1.x backs your data up first.

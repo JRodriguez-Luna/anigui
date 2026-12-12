@@ -198,7 +198,6 @@ class PlayerState(QObject):
     skipped = Signal()
     answered = Signal(bool)          # Up next: play now / cancel
     dragged = Signal(float, float)
-    moveWindow = Signal()
     wantFocus = Signal()
 
     showTitle, showTitleChanged = _prop("showTitle", str, "")
@@ -255,10 +254,6 @@ class PlayerState(QObject):
         self.dragged.emit(dx, dy)
 
     @Slot()
-    def systemMove(self) -> None:
-        self.moveWindow.emit()
-
-    @Slot()
     def focusHost(self) -> None:
         self.wantFocus.emit()
 
@@ -295,7 +290,6 @@ class QuickPlayer(QQuickWidget):
         s.skipped.connect(self.skip)
         s.answered.connect(self.upNext)
         s.dragged.connect(lambda dx, dy: self.dragBy.emit(QPointF(dx, dy)))
-        s.moveWindow.connect(self._system_move)
         s.wantFocus.connect(lambda: self.parentWidget() is not None and self.parentWidget().setFocus())
         self.chip = ""                                   # (SUB/DUB: the 3.0 design leaves it out)
         self.alpha = 1.0                                 # (PlayerControls' fade; QML fades itself)
@@ -318,11 +312,6 @@ class QuickPlayer(QQuickWidget):
             self.item.shutdown.connect(self.shutdown)
             if options is not None:
                 self.item.open(options, url, tracks)
-
-    def _system_move(self) -> None:
-        handle = self.window().windowHandle()
-        if handle is not None:
-            handle.startSystemMove()
 
     # -- VideoView's part ---------------------------------------------------------------------------
 

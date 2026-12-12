@@ -264,13 +264,12 @@ def child() -> int:
         QTimer.singleShot(int(seconds * 1000), done)
 
     def go_through_modes(win) -> None:
-        """The floating window and back, full screen and back, the mini-player: does the picture
-        keep coming, and what does each look like."""
+        """Full screen and back, the mini-player: does the picture keep coming, and what does
+        each look like."""
         host = win.player_host
         shots = Path(os.environ["QB_MODES"])
         shots.mkdir(parents=True, exist_ok=True)
-        steps = [("theater", lambda: None), ("pop", lambda: host._action("popout")),
-                 ("back-in", lambda: host._action("popin")), ("full", lambda: host._action("full")),
+        steps = [("theater", lambda: None), ("full", lambda: host._action("full")),
                  ("full-off", lambda: host._action("full")), ("mini", lambda: win.go(win.home)),
                  ("stop", host.close_player)]
         report: list = []
