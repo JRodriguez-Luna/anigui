@@ -1163,13 +1163,13 @@ Rectangle {
         }
         SequentialAnimation {
             id: popAnimation
-            ParallelAnimation {
-                NumberAnimation { target: bow; property: "scale"; from: 0; to: 1.25; duration: 260; easing.type: Theme.easing }
+            ParallelAnimation {                             // springs up past full size, settles, fades
+                NumberAnimation { target: bow; property: "scale"; from: 0; to: 1.25; duration: Theme.bowMs * 0.35; easing.type: Theme.easing }
                 NumberAnimation { target: bow; property: "opacity"; from: 0; to: 1; duration: Theme.hoverMs }
             }
-            NumberAnimation { target: bow; property: "scale"; to: 1; duration: 190; easing.type: Theme.easing }
-            PauseAnimation { duration: 80 }
-            NumberAnimation { target: bow; property: "opacity"; to: 0; duration: 230 }
+            NumberAnimation { target: bow; property: "scale"; to: 1; duration: Theme.bowMs * 0.25; easing.type: Theme.easing }
+            PauseAnimation { duration: Theme.bowMs * 0.1 }
+            NumberAnimation { target: bow; property: "opacity"; to: 0; duration: Theme.bowMs * 0.3 }
         }
     }
 }

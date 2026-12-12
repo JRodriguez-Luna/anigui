@@ -99,4 +99,5 @@ QtObject {
     readonly property color good: "#3DD68C"
     readonly property color star: "#F5C04A"
     readonly property int busyDelayMs: 400                // "Starting…" only after this (Loading.html)
+    readonly property int bowMs: 760                      // holiday: the bow out of In library, start to end
 }

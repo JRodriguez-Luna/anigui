@@ -18,7 +18,6 @@ Rectangle {
     color: primary ? (area.containsMouse ? Qt.lighter(Theme.accent, 1.08) : Theme.accent)
                    : (area.containsMouse ? Theme.segmentOn : Theme.pillFill)
     opacity: enabled ? 1 : 0.5
-    Behavior on color { ColorAnimation { duration: Theme.hoverMs; easing.type: Theme.easing } }
     Accessible.role: Accessible.Button
     Accessible.name: text
     Accessible.onPressAction: if (enabled) button.clicked()
