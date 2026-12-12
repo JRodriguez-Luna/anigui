@@ -34,7 +34,10 @@ Rectangle {
             if (show.ranges[i].row <= row) r = i
         return r
     }
-    readonly property int topRow: grid.count ? grid.indexAt(Theme.pagePad + 4, grid.contentY + Theme.stickyHeight + 8) : -1
+    // a row brought into view sits this far below the top, clear of the sticky bar; the range
+    // probe looks just below it, so it reads the row you were taken to
+    readonly property int rowInset: Theme.stickyHeight + 12
+    readonly property int topRow: grid.count ? grid.indexAt(Theme.pagePad + 4, grid.contentY + rowInset + 4) : -1
     readonly property int bottomRow: grid.count ? grid.indexAt(Theme.pagePad + 4, grid.contentY + grid.height - 8) : -1
     readonly property int currentRange: rangeOf(Math.max(0, topRow))
     readonly property int lastRange: bottomRow >= 0 ? rangeOf(bottomRow) : currentRange
@@ -56,7 +59,7 @@ Rectangle {
         userMoved = true
         grid.positionViewAtIndex(row, mode)
         if (mode === GridView.Beginning)
-            grid.contentY = Math.max(grid.originY, grid.contentY - Theme.stickyHeight - 12)
+            grid.contentY = Math.max(grid.originY, grid.contentY - rowInset)
     }
 
     Connections {

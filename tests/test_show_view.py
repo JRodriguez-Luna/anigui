@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from PySide6.QtCore import QCoreApplication, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtQuick import QQuickItem  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
@@ -351,6 +351,18 @@ def test_jump_to_an_episode_on_a_long_show(page, ctx):
     m.editJump()
     assert m.get("jumpError") == ""
 
+
+
+def test_a_range_chip_shows_its_own_range(page, ctx):
+    """Episodes 1001–1100 brought into view: the chips and the compact bar say 1001–1100, not the
+    range before it (the row sits below the sticky bar, where the probe has to look)."""
+    ctx.catalog.hianime.counts[STARFALL] = 1122
+    open_starfall(page)
+    root = page.rootObject()
+    row = page.episodes_model.row_of("1001")
+    QMetaObject.invokeMethod(root, "bringIntoView", Q_ARG("QVariant", row), Q_ARG("QVariant", 0))  # GridView.Beginning
+    assert pump(lambda: root.property("currentRange") == 10)
+    assert pump(lambda: any(nums[0] == "1001" for _id, nums in ctx.stills.calls))
 
 def test_hide_fillers_follows_settings(page, ctx):
     open_starfall(page)
