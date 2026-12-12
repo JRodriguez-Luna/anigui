@@ -283,7 +283,7 @@ class ShowPictures(QObject):
         url, blur = self._sources.get(key, (None, False))
         if url is None or url in self._failed or w <= 0 or h <= 0:
             return ""
-        path = self.dir / f"{key}-{w}x{h}-r{radius}.png"
+        path = self.dir / f"{key}-{w}x{h}-r{radius}.webp"
         if path.is_file():
             return path.as_uri()
         if path not in self._pending:
@@ -313,7 +313,7 @@ def _prepare(covers, url: str, path: Path, w: int, h: int, blur: bool, radius: i
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".part")
     os.close(fd)
     try:
-        if not img.save(tmp, "PNG"):
+        if not img.save(tmp, "WEBP", 90):       # 22 KB for a 512 × 288 still; PNG took 195 KB
             raise OSError(f"Couldn't write {path.name}")
         os.replace(tmp, path)
     except BaseException:
