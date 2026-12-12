@@ -320,6 +320,8 @@ def run_scroll() -> None:
         if pos[0] >= end:
             driver.stop()
 
+    ready: list[str] = []                 # pictures made while scrolling (did the picture path run?)
+    page.pictures.ready.connect(ready.append)
     driver.timeout.connect(move)
     window.afterAnimating.connect(sync, Qt.ConnectionType.DirectConnection)
     window.afterRendering.connect(frame, Qt.ConnectionType.DirectConnection)
@@ -337,7 +339,8 @@ def run_scroll() -> None:
         return v[min(len(v) - 1, int(0.99 * len(v)))]
 
     print(f"\nscroll: {title!r}, {len(page.episodes_model.items):,} episodes, {distance:,.0f} px at "
-          f"{ARGS.speed:,.0f} px/s in {rate:.0f} steps a second, screen {rate:.0f} Hz ({budget:.1f} ms a frame)\n")
+          f"{ARGS.speed:,.0f} px/s in {rate:.0f} steps a second, screen {rate:.0f} Hz ({budget:.1f} ms a frame), "
+          f"{len(ready)} pictures made while scrolling\n")
     table([[f"{len(frames)}", f"{wall:.1f}", f"{len(frames) / wall:.0f}" if wall else "–",
             f"{statistics.median(gaps):.1f}" if gaps else "–", f"{p99(gaps):.1f}", f"{max(gaps, default=0):.1f}",
             f"{sum(1 for g in gaps if g > 1.5 * budget)}",
