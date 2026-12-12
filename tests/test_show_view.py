@@ -411,6 +411,22 @@ def test_episode_menu(page, ctx):
     assert page.episodes_model.item("9").saved == "saved"
 
 
+def test_right_click_opens_the_menu_as_the_button_goes_down(page, playback):
+    """A Mac context menu opens on the press, not the release; the left click still plays."""
+    open_starfall(page)
+    m = page.show_model
+    m.menu_test = True
+    assert pump(lambda: item_named(page, "tile-2") is not None)
+    QTest.mousePress(page, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, center_of(page, "tile-2"))
+    assert pump(lambda: m.last_menu is not None, 2)
+    assert "Rewatch from episode 2" in [a.text() for a in m.last_menu.actions()]
+    QTest.mouseRelease(page, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, center_of(page, "tile-2"))
+    pump(timeout=0.1)
+    assert playback.played == []                               # the right button never plays
+    QTest.mouseClick(page, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, center_of(page, "tile-2"))
+    assert pump(lambda: playback.played and playback.played[-1][2] == "2", 2)
+
+
 def test_settings_lists_and_library(page, ctx):
     lid = ctx.store.create_list("With friends")
     open_starfall(page)

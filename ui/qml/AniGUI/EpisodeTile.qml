@@ -216,9 +216,7 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: tile.soon ? Qt.ArrowCursor : Qt.PointingHandCursor
         onContainsMouseChanged: tile.pointer(containsMouse)
-        onClicked: (mouse) => {
-            if (mouse.button === Qt.RightButton) tile.menuRequested()
-            else if (!tile.soon) tile.activated()
-        }
+        onPressed: (mouse) => { if (mouse.button === Qt.RightButton) tile.menuRequested() }   // (a Mac menu opens on press)
+        onClicked: (mouse) => { if (mouse.button === Qt.LeftButton && !tile.soon) tile.activated() }
     }
 }
