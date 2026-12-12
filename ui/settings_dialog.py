@@ -401,6 +401,8 @@ class SettingsDialog(QDialog):
         first = holiday.season_start("auto", dt.date.today().year)
         start = f"{first:%b} {first.day}"
         return [
+            SettingRow("New look (preview)", "Tries the AniGUI 3.0 look: tabs along the top, a floating search box, "
+                       "and the new show page. Other pages keep today's look for now.", self._check("new_look")),
             SettingRow("Holiday theme", "Red-and-green colors, snow on Home and a few festive touches. "
                        f"Auto starts the day after Thanksgiving ({start}); Early starts Nov 1. Both end after "
                        "New Year's Day.",
@@ -446,12 +448,12 @@ class SettingsDialog(QDialog):
     def _updates(self) -> list[QWidget]:
         self.versions = QLabel(f"AniGUI {__version__}", objectName="Muted")
         return [
+            SettingRow("Version", "", self.versions),
             SettingRow("Check for updates automatically", "Looks for new versions of AniGUI once a day. ani-cli comes with AniGUI updates, already tested.",
                        self._check("check_updates")),
             SettingRow("Check now", "", self._button("Check for Updates", self.checkUpdatesRequested.emit)),
             SettingRow("What's new", "See what changed in each version.",
                        self._button("What's New", self.whatsNewRequested.emit)),
-            SettingRow("Version", "", self.versions),
         ]
 
     # -- live updates -------------------------------------------------------------------

@@ -25,6 +25,7 @@ from PySide6.QtGui import (QContextMenuEvent, QHoverEvent, QKeySequence, QMouseE
 from PySide6.QtNetwork import QLocalServer  # noqa: E402
 from PySide6.QtQml import QQmlEngine, QQmlProperty  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtQuickWidgets import QQuickWidget  # noqa: E402
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractScrollArea, QAbstractSlider, QApplication,  # noqa: E402
                                QCheckBox, QComboBox, QLabel, QLineEdit, QMenu, QPlainTextEdit,
                                QRadioButton, QScrollArea, QWidget)
@@ -535,6 +536,13 @@ def cmd_shot(a: dict) -> dict:
     return {"shots": out}
 
 
+def quick_items(item):
+    """A Qt Quick item and everything under it."""
+    yield item
+    for child in item.childItems():
+        yield from quick_items(child)
+
+
 def later(reply, ms: int, fn) -> None:
     """Run fn on a fresh turn of the event loop, and answer ms later. The answer still goes out
     when fn opened a menu or dialog and hasn't come back yet."""
@@ -602,23 +610,41 @@ def handle(a: dict, reply) -> None:
         at = QPoint(int(win.width() * 0.6), win.height() // 2)
 
         def places():
-            return [x.verticalScrollBar().value() for x in win.findChildren(QAbstractScrollArea) if x.isVisible()]
+            flicks = [f.property("contentY") for q in win.findChildren(QQuickWidget) if q.isVisible() and q.rootObject()
+                      for f in quick_items(q.rootObject()) if f.inherits("QQuickFlickable") and f.isVisible()]
+            return [x.verticalScrollBar().value() for x in win.findChildren(QAbstractScrollArea) if x.isVisible()] + flicks
 
-        def wheel():
-            left, before = int(a["pixels"]), places()
-            while left:
-                step = max(-60, min(60, left))
-                left -= step
-                w = win.childAt(at) or win
-                while w is not None:            # Qt hands a real wheel turn up to the page; a made-up one, only to w
-                    turn = QWheelEvent(QPointF(w.mapFrom(win, at)), QPointF(win.mapToGlobal(at)), QPoint(),
-                                       QPoint(0, -2 * step), Btn.NoButton, Mod.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
-                    if QApplication.sendEvent(w, turn) and turn.isAccepted():      # (one notch, 120, is 60 px)
-                        break
-                    w = None if w.isWindow() else w.parentWidget()
-            if places() == before:
-                raise Problem("nothing scrolled: this page doesn't, or it's at the end already")
-        later(reply, ms, wheel)
+        # One swipe on a trackpad: a begin, a move every 16 ms, an end. Qt Quick pages on a Mac
+        # move only a little for wheel turns without these phases, or for moves all sent at once.
+        Phase = Qt.ScrollPhase
+        left, before = int(a["pixels"]), places()
+        steps = [(0, Phase.ScrollBegin)]
+        while left:
+            steps.append((max(-60, min(60, left)), Phase.ScrollUpdate))
+            left -= steps[-1][0]
+        steps.append((0, Phase.ScrollEnd))
+
+        def turn(step: int, phase) -> None:
+            w = win.childAt(at) or win
+            while w is not None:            # Qt hands a real wheel turn up to the page; a made-up one, only to w
+                ev = QWheelEvent(QPointF(w.mapFrom(win, at)), QPointF(win.mapToGlobal(at)), QPoint(0, -step),
+                                 QPoint(0, -2 * step), Btn.NoButton, Mod.NoModifier, phase, False)
+                if QApplication.sendEvent(w, ev) and ev.isAccepted():      # (one notch, 120, is 60 px)
+                    break
+                w = None if w.isWindow() else w.parentWidget()
+
+        def next_turn() -> None:
+            try:
+                if steps:
+                    turn(*steps.pop(0))
+                    QTimer.singleShot(16, next_turn)
+                else:
+                    QTimer.singleShot(ms, lambda: reply(
+                        {"error": "nothing scrolled: this page doesn't, or it's at the end already"}
+                        if places() == before else {"ok": True, **state()}))
+            except Exception:  # noqa: BLE001
+                reply({"error": traceback.format_exc()})
+        QTimer.singleShot(0, next_turn)
     elif cmd == "resize":
         later(reply, ms, lambda: main_window().resize(int(a["w"]), int(a["h"])))
     elif cmd == "shot":

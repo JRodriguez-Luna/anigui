@@ -78,6 +78,8 @@ Names match whole labels first, then parts. When several match, the error lists 
 
 - ⌘2, ⌘F and clicking Search all put the cursor in the search box (since 2.2.1).
 - Esc on a show page goes back. Don't press it to close a menu that a click already closed.
+- `scroll` swipes like a trackpad. Qt Quick pages (the 3.0 show page) move about a third of the
+  pixels asked for; repeat it to go further.
 - It sends clicks inside the app, so the person's pointer and keyboard stay theirs.
 - Keep the window visible when timing something (macOS slows windows on other Spaces).
 - `network is off in fixture mode, refused …` in the log is expected.

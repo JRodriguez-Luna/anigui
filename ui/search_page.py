@@ -205,6 +205,13 @@ class SearchPage(QWidget):
         self.box.setFocus()
         self.box.selectAll()
 
+    def set_query(self, text: str, now: bool = False) -> None:
+        """Search for `text` as if typed in this page's box (New look types in the top bar's).
+        `now`: Return, no waiting for more typing."""
+        self.box.setText(text)
+        if now:
+            self._search()
+
     def _search(self) -> None:
         self._debounce.stop()
         query = self.box.text().strip()
