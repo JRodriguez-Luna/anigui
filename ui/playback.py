@@ -45,6 +45,16 @@ def media_title(title: str, episode: str) -> str:
     return f"{title} — Episode {episode}"
 
 
+def resume_point(p) -> float | None:
+    """Where an episode you're partway through resumes (a core.store.Progress), or None: not
+    in the first 30 seconds, nor in the last minute (credits)."""
+    if not p or p.completed or p.position < RESUME_MIN_S:
+        return None
+    if p.duration and p.position > p.duration - RESUME_TAIL_S:
+        return None
+    return p.position
+
+
 # -- Resolving ----------------------------------------------------------------------------
 
 @dataclass
@@ -809,12 +819,7 @@ class PlaybackController(QObject):
             self.resolver.warm(anime_id, title, episode)
 
     def resume_position(self, anime_id: str, episode: str) -> float | None:
-        p = self.ctx.store.get_progress(anime_id, episode)
-        if not p or p.completed or p.position < RESUME_MIN_S:
-            return None
-        if p.duration and p.position > p.duration - RESUME_TAIL_S:
-            return None
-        return p.position
+        return resume_point(self.ctx.store.get_progress(anime_id, episode))
 
     def _start(self, job: ResolveJob, info: StreamInfo) -> None:
         if job is not self._job:

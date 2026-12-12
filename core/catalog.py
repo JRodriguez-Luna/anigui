@@ -13,12 +13,12 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from .ani_cli import ResolveRequest
-from .anilist import AniListClient, Media
+from .anilist import AniListClient, Media, Related
 from .hianime import Episode, HianimeClient, HianimeError, SearchResult, normalize_query
 from .miruro import MiruroClient, MiruroError
 from . import seasons
 from .seasons import Series
-from .store import ContinueItem, Store, episode_key
+from .store import ContinueItem, Progress, Store, episode_key
 
 AUTO_MATCH = 0.85          # minimum score to link automatically
 NO_MATCH_TTL = 7 * 24 * 3600   # AniList has no entry for this hianime title
@@ -38,6 +38,7 @@ _SEASON_PATTERNS = [
 MIRURO_EPISODE = "miruro:"    # an episode id from Miruro's list (hianime was down)
 ANILIST_SHOW = "anilist:"     # a show found on Miruro while hianime was down, named by its AniList id
 EPISODE_IDS_TTL_S = 30 * 60      # an episode's id doesn't change; new episodes are fetched when missing
+KEEP_TTL = 30 * 24 * 3600        # the show page's details on disk (3.0): outlive AniList's 24 h cache entries
 
 
 def anilist_show_id(anilist_id: int) -> str:
@@ -350,6 +351,44 @@ class Catalog:
                 return result
         return None
 
+    # -- the show page's details, kept on disk (3.0 design, "Data and caching") -------------
+    # AniList's own cache entries expire after a day; these copies last 30 days, so a show page
+    # always paints its details at once and refreshes them in place.
+
+    def show_media(self, anime_id: str, title: str, poster: str | None = None) -> Media | None:
+        """enrich(), keeping what it found."""
+        media = self.enrich(anime_id, title, poster)
+        if media is not None:
+            self.keep_media(media)
+        return media
+
+    def keep_media(self, media: Media) -> None:
+        self.store.cache_put_json(f"kept:media:{media.anilist_id}", media.to_dict(), KEEP_TTL)
+
+    def kept_media(self, anilist_id: int | None) -> Media | None:
+        data = self.store.cache_get_json(f"kept:media:{anilist_id}") if anilist_id else None
+        try:
+            return Media.from_dict(data) if data else None
+        except (TypeError, KeyError):
+            return None
+
+    def related(self, anilist_id: int) -> tuple[list[Related], list[Media]]:
+        """AniList's related shows and recommendations, keeping what it found."""
+        related, recs = self.anilist.related(anilist_id)
+        self.store.cache_put_json(f"kept:related:{anilist_id}", {
+            "related": [[r.relation, r.media.to_dict()] for r in related],
+            "recs": [m.to_dict() for m in recs],
+        }, KEEP_TTL)
+        return related, recs
+
+    def kept_related(self, anilist_id: int | None) -> tuple[list[Related], list[Media]] | None:
+        data = self.store.cache_get_json(f"kept:related:{anilist_id}") if anilist_id else None
+        try:
+            return ([Related(Media.from_dict(m), rel) for rel, m in data["related"]],
+                    [Media.from_dict(m) for m in data["recs"]]) if data else None
+        except (TypeError, KeyError, ValueError):
+            return None
+
     # -- seasons ---------------------------------------------------------------------------
 
     def series(self, media: Media) -> Series:
@@ -421,7 +460,13 @@ class Catalog:
         if eps:
             with self._ids_lock:
                 self._episode_ids[anime_id] = (time.monotonic(), {e.number: e.episode_id for e in eps})
+            self.store.save_episodes(anime_id, [(e.number, e.episode_id, e.title) for e in eps])
         return eps
+
+    def saved_episodes(self, anime_id: str) -> list[Episode]:
+        """The episodes as last fetched (3.0: the show page paints these, then refreshes)."""
+        saved = self.store.saved_episodes(anime_id)
+        return [Episode(n, i, t) for n, i, t in saved[0]] if saved else []
 
     def miruro_show(self, anime_id: str):
         """The Miruro show for one of ours, by its AniList id (None if it has none)."""
@@ -552,24 +597,8 @@ class Catalog:
 
     def resume_episode(self, anime_id: str, episodes: list[Episode],
                        skip: set[str] | frozenset[str] = frozenset()) -> tuple[Episode | None, str]:
-        """What the main Play button should do: ("play" | "resume" | "next" | "rewatch").
-
-        `skip`: episode numbers to step over when moving on (Skip fillers). An episode
-        you're partway through still resumes, filler or not.
-        """
-        if not episodes:
-            return None, "play"
-        progress = self.store.show_progress(anime_id)
-        if not progress:
-            return next((e for e in episodes if e.number not in skip), episodes[0]), "play"
-        last = max(progress.values(), key=lambda p: p.updated_at)
-        nxt = self.next_episode(ContinueItem(show=None, last=last), episodes)  # type: ignore[arg-type]
-        if nxt is not None and nxt.number != last.episode and nxt.number in skip:
-            i = episodes.index(nxt)
-            nxt = next((e for e in episodes[i:] if e.number not in skip), None)
-        if nxt is None:
-            return episodes[0], "rewatch"
-        return nxt, ("resume" if nxt.number == last.episode else "next")
+        """What the main Play button should do, from this show's progress (resume_target)."""
+        return resume_target(self.store.show_progress(anime_id), episodes, skip)
 
     # Continue Watching
     @staticmethod
@@ -582,3 +611,24 @@ class Catalog:
         if not item.last.completed:
             return episodes[i]
         return episodes[i + 1] if i + 1 < len(episodes) else None
+
+
+def resume_target(progress: dict[str, Progress], episodes: list[Episode],
+                  skip: set[str] | frozenset[str] = frozenset()) -> tuple[Episode | None, str]:
+    """What the main Play button should do: ("play" | "resume" | "next" | "rewatch").
+
+    `skip`: episode numbers to step over when moving on (Skip fillers). An episode
+    you're partway through still resumes, filler or not.
+    """
+    if not episodes:
+        return None, "play"
+    if not progress:
+        return next((e for e in episodes if e.number not in skip), episodes[0]), "play"
+    last = max(progress.values(), key=lambda p: p.updated_at)
+    nxt = Catalog.next_episode(ContinueItem(show=None, last=last), episodes)  # type: ignore[arg-type]
+    if nxt is not None and nxt.number != last.episode and nxt.number in skip:
+        i = episodes.index(nxt)
+        nxt = next((e for e in episodes[i:] if e.number not in skip), None)
+    if nxt is None:
+        return episodes[0], "rewatch"
+    return nxt, ("resume" if nxt.number == last.episode else "next")
