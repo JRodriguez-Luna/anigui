@@ -18,6 +18,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QCheckBox, QLabel  # noqa: E402
 
 from core import __version__  # noqa: E402
+from core.store import SAVED  # noqa: E402
 from test_step4 import STARFALL, pump, win  # noqa: E402,F401
 from ui.context import DEFAULTS  # noqa: E402
 from ui.settings_dialog import SettingRow  # noqa: E402
@@ -68,6 +69,8 @@ def test_off_by_default_with_the_sidebar_as_it_was(win):
     assert DEFAULTS["new_look"] is False and win.ctx.pref("new_look") is False
     assert win.sidebar.isVisible() and win.sidebar.x() == 0
     assert win.topbar is None                                  # no Qt Quick at all until it's turned on
+    win.go(win.library)
+    assert not win.library.lists_btn.isVisible()               # lists are in the sidebar
     win.go(win.search)
     assert win.search.box.isVisible()                          # Search keeps its own box
 
@@ -226,6 +229,22 @@ def test_the_bar_takes_the_holiday_and_your_accent(win):
     win.ctx.set_pref("holiday_theme", "auto")
     win.apply_holiday(today=DEC11, animate=False)
     assert pump(lambda: theme.property("accent").name().lower() == "#e0403c")
+
+
+def test_your_lists_are_in_the_library_lists_menu(win):
+    store = win.ctx.store
+    lid = store.create_list("Cozy", "☕")
+    new_look(win)
+    click(win, "Library")
+    assert pump(lambda: win.library.lists_btn.isVisible())
+    menu = win.library.lists_btn.menu()
+    menu.aboutToShow.emit()
+    labels = [a.text() for a in menu.actions() if a.text()]
+    assert labels[0] == "My Library" and "☕  Cozy" in labels and labels[-1] == "New list…"
+    assert any(store.get_list(SAVED).name in label for label in labels)
+    next(a for a in menu.actions() if a.text() == "☕  Cozy").trigger()
+    assert pump(lambda: win.library.list_id == lid and win.library.title.text() == "☕  Cozy")
+    assert open_tab(win) == ["Library"]
 
 
 def test_version_line_is_first_in_settings_updates(win):

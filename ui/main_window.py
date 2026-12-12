@@ -227,6 +227,8 @@ class MainWindow(QMainWindow):
         self.library.listMenu.connect(self._list_menu)
         self.library.openMoment.connect(self.play_moment)
         self.library.playDownload.connect(self.play_download)
+        self.library.openList.connect(self.open_library)
+        self.library.newList.connect(self._new_list)
         self.search.box.textChanged.connect(lambda _t: self._sync_bar())
         dl = ctx.downloads
         dl.changed.connect(self._downloads_changed)
@@ -921,6 +923,7 @@ class MainWindow(QMainWindow):
         self.sidebar.setVisible(not on)
         self._sidebar_lights()
         self.search.box.setVisible(not on)          # the top bar's box is the search field
+        self.library.lists_btn.setVisible(on)       # (your lists were in the sidebar)
         self.search_key.setEnabled(on)
         self.ambient.sidebar_width = 0 if on else self.sidebar.width()
         self.ambient.update()

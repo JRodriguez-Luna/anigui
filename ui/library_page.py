@@ -270,6 +270,8 @@ class LibraryPage(QWidget):
     openItem = Signal(object)        # Show
     listsChanged = Signal()          # a list was renamed, emptied or deleted
     listMenu = Signal(int, QPoint)   # the ⋯ on a list's page
+    openList = Signal(object)        # a list's id; None: My Library (New look's Lists menu)
+    newList = Signal()
 
     TABS = (("all", "All shows"), ("timeline", "Timeline"), ("moments", "Moments"), ("ratings", "Ratings"),
             ("tags", "Tags"), ("downloads", "Downloads"))
@@ -294,11 +296,18 @@ class LibraryPage(QWidget):
         self.more.setToolTip("Rename, move, lock or delete this list")
         self.more.clicked.connect(lambda: self.list_id is not None and self.listMenu.emit(
             self.list_id, self.more.mapToGlobal(QPoint(0, self.more.height()))))
+        # New look has no sidebar: your lists are in this menu instead (main window shows it)
+        self.lists_btn = QPushButton("Lists", objectName="Glass", cursor=Qt.CursorShape.PointingHandCursor)
+        self.lists_btn.setToolTip("Open one of your lists, or make a new one")
+        self.lists_btn.setMenu(QMenu(self.lists_btn))
+        self.lists_btn.menu().aboutToShow.connect(self._fill_lists_menu)
+        self.lists_btn.hide()
         header = QHBoxLayout()
         header.setSpacing(12)
         header.addWidget(self.title)
         header.addWidget(self.count, 0, Qt.AlignmentFlag.AlignBottom)
         header.addStretch(1)
+        header.addWidget(self.lists_btn)
         header.addWidget(self.more)
 
         self.tabs = QButtonGroup(self)
@@ -357,6 +366,18 @@ class LibraryPage(QWidget):
         if tab:
             self.tab = tab
         self.refresh()
+
+    def _fill_lists_menu(self) -> None:
+        menu = self.lists_btn.menu()
+        menu.clear()
+        for list_id, label in [(None, "My Library")] + [(sl.list_id, list_label(sl) + ("  🔒" if sl.locked else ""))
+                                                        for sl in self.ctx.store.lists()]:
+            action = menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(list_id == self.list_id)
+            action.triggered.connect(lambda _c=False, lid=list_id: self.openList.emit(lid))
+        menu.addSeparator()
+        menu.addAction("New list…").triggered.connect(lambda: self.newList.emit())
 
     def show_list(self, list_id: int) -> None:
         self.list_id = list_id
