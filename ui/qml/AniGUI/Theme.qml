@@ -58,6 +58,22 @@ QtObject {
     readonly property int easing: Easing.OutCubic          // one curve for everything
     property bool reduceMotion: false
 
+    // -- the top bar (design/3.0/screens/Main.html header; colours above: bg2, surface1, surface4) --
+    readonly property int topBarHeight: 56
+    readonly property int topBarTab: 14                    // a tab's side padding
+    readonly property int topBarButton: 36
+    readonly property int topBarIcon: 18
+    readonly property int searchWidth: 260
+    readonly property int searchWidthOpen: 380            // on the Search screen (Search.html)
+    readonly property int searchHeight: 38
+    readonly property int chipHeight: 34
+    readonly property color holidayChipFill: Qt.rgba(63 / 255, 166 / 255, 107 / 255, 0.14)
+    readonly property color holidayChipLine: Qt.rgba(63 / 255, 166 / 255, 107 / 255, 0.40)
+    readonly property color holidayChipText: "#BFE6CF"
+    readonly property color privateFill: Qt.rgba(140 / 255, 100 / 255, 1, 0.22)      // 2.x's Private mode pill
+    readonly property color privateLine: Qt.rgba(160 / 255, 130 / 255, 1, 0.5)
+    readonly property color privateText: "#E2D8FF"
+
     // -- the player --------------------------------------------------------------------------------
     readonly property int controlsHideMs: 2500
     readonly property int gradientHeight: 240
