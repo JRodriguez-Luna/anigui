@@ -113,17 +113,17 @@ def test_search_results_get_rated_against_adult_entries_too(tmp_path):
 
 def test_accessibility_press_on_the_sidebar_changes_page(win):
     # VoiceOver (and macOS automation) checks the button rather than clicking it
-    win.nav_buttons[win.library].toggle()
+    win.nav_buttons["library"].toggle()
     assert win.stack.currentWidget() is win.library
-    win.nav_buttons[win.stats].setChecked(True)
+    win.nav_buttons["stats"].setChecked(True)
     assert win.stack.currentWidget() is win.stats
 
 
 def test_clicking_the_highlighted_item_from_a_show_page_still_goes_there(win):
     win.open_item(anilist.Media.from_json(ui_fakes.media_json(1)))
     assert pump(lambda: win.stack.currentWidget() is win.detail)
-    assert win.nav_buttons[win.home].isChecked()
-    win.nav_buttons[win.home].click()
+    assert win.nav_buttons["home"].isChecked()
+    win.nav_buttons["home"].click()
     assert win.stack.currentWidget() is win.home
 
 

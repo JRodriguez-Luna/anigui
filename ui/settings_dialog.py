@@ -403,7 +403,7 @@ class SettingsDialog(QDialog):
                        "and the new show page. Other pages keep today's look for now.", self._check("new_look")),
             SettingRow("Holiday theme", "Red-and-green colors, snow on Home and a few festive touches. "
                        f"Auto starts the day after Thanksgiving ({start}); Early starts Nov 1. Both end after "
-                       "New Year's Day.",
+                       "New Year's Day.\nSnow and lights use a little more battery. Turn the holiday theme off to save it.",
                        self._choice("holiday_theme", HOLIDAY_MODES)),
             SettingRow("Lights around the player", "With the holiday theme: lights above the built-in player and a "
                        "garland under it.", self._check("player_lights")),
