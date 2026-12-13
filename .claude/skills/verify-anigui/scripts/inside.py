@@ -58,6 +58,8 @@ if CFG["fixture"]:
     def _create(_cls):
         sys.path.insert(1, os.path.join(REPO, "tests"))
         import ui_fakes
+        from core import holiday
+        holiday.CHRISTMAS_IDS = (501, 500, 502, 503)     # the Christmas row: the fixture's AniList knows only its shows
         from core.player import Player
         first = not (paths.data_dir() / "anigui.db").exists()
         ui_fakes.FakePlayer = Player              # the real one: libmpv inside AniGUI

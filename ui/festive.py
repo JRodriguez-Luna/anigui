@@ -17,6 +17,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QLabel, QWidget
 
+from core import holiday
+
 from . import theme
 from .motion import holding_still, park, reduce_motion
 
@@ -188,7 +190,7 @@ class SidebarLights(QWidget):
 
 
 def countdown_text(today: dt.date | None = None) -> str:
-    today = today or dt.date.today()
+    today = today or holiday.current_day()
     christmas = dt.date(today.year, 12, 25)
     if today.month == 1 and today.day == 1:
         return f"✨ Happy New Year {today.year}!"
@@ -413,11 +415,11 @@ class Fireworks(_Overlay):
         super().__init__(host, 30)
         self.sparks: list[list] = []
         self.frames = 0
-        self.year = dt.date.today().year
+        self.year = holiday.current_day().year
         self.title_font = theme.font(34, QFont.Weight.Bold)
 
     def play(self, year: int | None = None) -> bool:
-        self.year = year or dt.date.today().year
+        self.year = year or holiday.current_day().year
         self.frames = 0
         self.sparks = []
         return super().play()

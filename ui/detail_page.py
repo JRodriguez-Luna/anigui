@@ -1017,8 +1017,7 @@ class DetailPage(QScrollArea):
         t.door_chip.setVisible(bool(door))
         day = None
         if theme.HOLIDAY:
-            import datetime as _dt
-            today = _dt.date.today()
+            today = holiday.current_day()
             start, end = holiday.challenge_window(holiday.season_year(today))
             if start <= today <= end:
                 day = (today - start).days + 1

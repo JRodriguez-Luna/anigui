@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from core import holiday
-from core.anilist import Media
+from core.anilist import Media, current_season
 from core import __version__
 from core.setup import parse_version
 from core import self_update, setup, updates
@@ -27,7 +27,7 @@ from .context import AppContext
 from .detail_page import DetailPage
 from .home_page import HomePage
 from .icons import nav_icon
-from . import theme
+from . import holiday_package, theme
 from .cinema import Ambient
 from .fps import FrameMeter
 from .wrapped_page import WrappedPage, wrapped_year
@@ -92,6 +92,10 @@ class MainWindow(QMainWindow):
                                               "stats": self.stats, "search": self.search}
         self.topbar = None              # made the first time New look is on
         self.quick = None               # the 3.0 show page (QuickShowPage): made then too
+        self.quick_home = None          # the 3.0 Home (QuickHomePage): and this
+        self.holiday_pkg = None         # the holiday package that's on (3.0's look), or None
+        self._started = False           # start() ran: Home loads AniList's rows
+        self._loaded_homes: list = []   # the Homes that asked AniList (each does once)
 
         # Sidebar
         sidebar = self.sidebar = QWidget(objectName="Sidebar")
@@ -271,7 +275,7 @@ class MainWindow(QMainWindow):
         self.frame_meter = FrameMeter(self.centralWidget())
         QShortcut(QKeySequence("Ctrl+Alt+F"), self, activated=self.frame_meter.toggle)
 
-        self.alerts.changed.connect(self.home.refresh_local)
+        self.alerts.changed.connect(lambda: self._home().refresh_local())
         self.alerts.found.connect(self._on_new_episodes)
         self.alerts.notifier.clicked.connect(self._show_from_notification)
         ctx.events.changed.connect(self._pref_changed)
@@ -319,8 +323,8 @@ class MainWindow(QMainWindow):
             btn.blockSignals(True)            # (its own toggled handler would navigate again)
             btn.setChecked(True)
             btn.blockSignals(False)
-        if page is self.home:
-            self.home.refresh_local()
+        if page is self.home or page is self.quick_home:
+            page.refresh_local()
         elif page is self.library:
             self.library.refresh()
         elif page is self.stats:
@@ -338,7 +342,7 @@ class MainWindow(QMainWindow):
             if page is not self.stack.currentWidget():
                 self.go(page, remember=False)
                 return
-        self.go(self.home, remember=False)
+        self.go(self._home(), remember=False)
 
     def open_item(self, item, autoplay: bool | str = False) -> None:
         if self.ctx.pref("lock_mature") and flags_for(self.ctx, item)[0] and not self.gate.is_open("mature"):
@@ -398,8 +402,12 @@ class MainWindow(QMainWindow):
         page.bound.connect(lambda _aid: self._sync_theater())
         self.home.historyChanged.connect(page.refresh_if_showing)
 
+    def _home(self):
+        """The Home on show: the 3.0 one with New look on, else today's."""
+        return self.quick_home if self.quick_home is not None and self.ctx.pref("new_look") else self.home
+
     def _local_changed(self) -> None:
-        self.home.refresh_local()
+        self._home().refresh_local()
         self._lists_changed()
 
     # -- My Library (2.0) ---------------------------------------------------------------
@@ -546,7 +554,7 @@ class MainWindow(QMainWindow):
 
     def _data_changed(self) -> None:
         """A restore or an import changed your data: show it everywhere."""
-        self.home.refresh_local()
+        self._home().refresh_local()
         self._lists_changed()
         for page in self._show_pages():
             page.refresh_if_showing()
@@ -657,7 +665,7 @@ class MainWindow(QMainWindow):
         history.addAction(self.private_action)
         history.addSeparator()
         clear = history.addAction("Clear Watch History…")
-        clear.triggered.connect(self.home.confirm_clear_history)
+        clear.triggered.connect(lambda: self._home().confirm_clear_history())
 
         privacy_menu = bar.addMenu("Privacy")
         lock_now = QAction("Lock Now", self, shortcut=QKeySequence("Ctrl+Alt+L"))
@@ -671,7 +679,7 @@ class MainWindow(QMainWindow):
         self.ctx.lock_available = self.gate.available()
         if self._settings is None:
             dlg = SettingsDialog(self.ctx, self)
-            dlg.clearHistoryRequested.connect(self.home.confirm_clear_history)
+            dlg.clearHistoryRequested.connect(lambda: self._home().confirm_clear_history())
             dlg.setupRequested.connect(self.open_setup)
             dlg.checkUpdatesRequested.connect(self.check_updates_now)
             dlg.whatsNewRequested.connect(lambda: self.show_whats_new())
@@ -746,7 +754,7 @@ class MainWindow(QMainWindow):
         if key in ("accent", "app_icon"):
             self.apply_yours()
         elif key == "not_interested_changed":
-            self.home.apply_content_filter()
+            self._home().apply_content_filter()
             for page in self._show_pages():
                 page.apply_content_filter()
         elif key == "spoiler_shield":
@@ -759,20 +767,20 @@ class MainWindow(QMainWindow):
         elif key in ("sub_size", "sub_color", "sub_box", "sharper"):
             self.playback.restyle()
         elif key == "home_rows":
-            self.home.apply_rows()
+            self._home().apply_rows()
         elif key == "alerts":
-            self.home.refresh_local()
+            self._home().refresh_local()
         elif key == "import_history":
             self._import_terminal_history()
         elif key == "maturity_found":          # saved shows just got their 18+ status
-            self.home.refresh_local()
+            self._home().refresh_local()
             self.library.refresh()
         elif key == "holiday_theme":
             self.apply_holiday()
         elif key == "new_look":
             self.apply_new_look()
         elif key == "hide_mature":
-            self.home.apply_content_filter()
+            self._home().apply_content_filter()
             self.search.apply_content_filter()
             self.library.refresh()
             if self.stack.currentWidget() is self.calendar:
@@ -875,9 +883,10 @@ class MainWindow(QMainWindow):
         self._set_app_icon()             # also at launch, when main() already set the colors
         self.brand.refresh()
         self._set_footer()
-        self.home.set_holiday(on, today)
+        self.holiday_pkg = holiday_package.active(str(self.ctx.pref("holiday_theme", "auto")), today) if on else None
+        self._home_holiday(today)
         if self.quick is not None:
-            self.quick.refresh_if_showing()          # (the 3.0 page reads the colours here)
+            self.quick.set_holiday(self.holiday_pkg)
         self._sidebar_lights()
         self.countdown.setVisible(on)
         self.countdown.refresh(today)
@@ -885,17 +894,24 @@ class MainWindow(QMainWindow):
         holidays_btn.setVisible(on)
         self.go_actions["Holidays"].setVisible(on)
         if not on and self.stack.currentWidget() is self.holidays:
-            self.go(self.home, remember=False)
+            self.go(self._home(), remember=False)
         self.holidays.today = today
         self.stats.set_holiday(on)
         self._sync_bar()
         if on:
             self._big_days(today)
 
+    def _home_holiday(self, today=None) -> None:
+        """The holiday to the Home on show (the other one loads nothing for it)."""
+        if self._home() is self.quick_home:
+            self.quick_home.set_holiday(self.holiday_pkg)
+        else:
+            self.home.set_holiday(theme.HOLIDAY, today)
+
     def _big_days(self, today=None) -> None:
         """Once-a-year moments: the Christmas card and the New Year's fireworks. And Santa's
         sleigh over Home, once a day."""
-        today = today or dt.date.today()
+        today = today or holiday.current_day()
         if self.ctx.pref("sleigh_day", "") != today.isoformat() and not reduce_motion():
             self.ctx.set_pref("sleigh_day", today.isoformat())
             QTimer.singleShot(2500, lambda: self.stack.currentWidget() is self.home and self.home.sleigh.play())
@@ -917,14 +933,14 @@ class MainWindow(QMainWindow):
                 self._midnight.start(ms)
 
     def show_christmas_card(self, today=None) -> None:
-        today = today or dt.date.today()
+        today = today or holiday.current_day()
         year = str(today.year)
         seconds = sum(sec for day, _a, _e, sec in self.ctx.store.watch_log() if str(day).startswith(year))
         self.christmas_card.present(*greeting_lines(first_name(), seconds, today.year))
         self.flurry.play()
 
     def _new_year(self, today=None) -> None:
-        today = today or dt.date.today()
+        today = today or holiday.current_day()
         if not holiday.is_new_year(today) or not theme.HOLIDAY:
             return
         self.ctx.set_pref("fireworks_year", str(today.year))
@@ -963,8 +979,20 @@ class MainWindow(QMainWindow):
             self.quick = QuickShowPage(self.ctx, self.playback)
             self.stack.addWidget(self.quick)
             self._wire_show_page(self.quick)
+            self.quick.set_holiday(self.holiday_pkg)
+            self._make_quick_home()
         if self.topbar is not None:
             self.topbar.setVisible(on)
+        was_home = self.stack.currentWidget() in (self.home, self.quick_home)
+        self.bar_pages["home"] = self._home()
+        if self._started:
+            self._load_home()
+        self._home_holiday()
+        if was_home and self.stack.currentWidget() is not self._home():
+            if self.isVisible():
+                self.go(self._home(), remember=False)
+            else:                                       # (at launch: no fade, start() fills it)
+                self.stack.setCurrentWidget(self._home())
         self.sidebar.setVisible(not on)
         self._sidebar_lights()
         self.search.box.setVisible(not on)          # the top bar's box is the search field
@@ -977,6 +1005,44 @@ class MainWindow(QMainWindow):
                 and self._show_page_for(shown.current_item) is not shown:
             self._reopen(shown.current_item, checked=True)      # the same show, on the other page
         self._sync_bar()
+
+    def _make_quick_home(self) -> None:
+        from .home_view import QuickHomePage
+        home = self.quick_home = QuickHomePage(self.ctx, self.playback)
+        self.stack.addWidget(home)
+        home.openItem.connect(self.open_item)
+        home.playItem.connect(lambda item: self.open_item(item, autoplay=True))
+        home.seeAllRequested.connect(self._see_all)
+        home.libraryChanged.connect(self._local_changed)
+        home.toast.connect(lambda text, err: self.toast.show_message(text, error=err))
+        for page in self._show_pages():
+            home.historyChanged.connect(page.refresh_if_showing)
+
+    def _load_home(self) -> None:
+        """The Home on show: AniList's rows (each Home once), and your shows."""
+        home = self._home()
+        if home not in self._loaded_homes:
+            self._loaded_homes.append(home)
+            home.load_remote()
+        home.refresh_local()
+
+    def _see_all(self, where: str) -> None:
+        """A 3.0 Home row's See all."""
+        if where == "library":
+            self.open_library(None)
+        elif where == "saved":
+            self.open_library(SAVED)
+        elif where.startswith("list:") and where[5:].isdigit():
+            self.open_library(int(where[5:]))
+        elif where == "holidays":
+            self.open_page(self.holidays)
+        elif where == "trending":
+            self.search.show_filters(sort="TRENDING_DESC")
+            self.go(self.search)
+        elif where == "season":
+            season, year = current_season()
+            self.search.show_filters(season=season, year=year)
+            self.go(self.search)
 
     def _sync_bar(self) -> None:
         """The top bar shows the window as it is: the open page (Search underlines no tab), what
@@ -991,7 +1057,7 @@ class MainWindow(QMainWindow):
         bar.set("searchText", self.search.box.text() if current == "search" else "")
         bar.set("privateOn", bool(self.ctx.store.private))
         bar.set("holidayLabel", words if words and not any(c.isalnum() for c in emoji) else countdown)
-        bar.set("accent", theme.ACCENT)
+        bar.set("tokens", holiday_package.theme_tokens(self.holiday_pkg, theme.user_accent()))
 
     def _bar_search(self, text: str, now: bool) -> None:
         """Typing in the top bar searches on the Search page, which opens for it."""
@@ -1021,8 +1087,7 @@ class MainWindow(QMainWindow):
             self.toast.show_message(f"New episodes for {len(items)} shows. They're at the top of Home.")
 
     def _holiday_answer(self, turn_on: bool) -> None:
-        import datetime as dt
-        self.ctx.set_pref("holiday_banner_seen", str(dt.date.today().year))
+        self.ctx.set_pref("holiday_banner_seen", str(holiday.current_day().year))
         if turn_on:
             self.ctx.set_pref("holiday_theme", "early")
 
@@ -1030,10 +1095,10 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
-        self.go(self.home)
+        self.go(self._home())
 
     def closeEvent(self, event) -> None:
-        self.home.save_snapshot()  # the next launch shows Home's rows at once
+        self._home().save_snapshot()  # the next launch shows Home's rows at once
         self.playback.shutdown()  # save the current position before quitting
         self.ctx.downloads.shutdown()
         super().closeEvent(event)
@@ -1043,9 +1108,10 @@ class MainWindow(QMainWindow):
     def start(self) -> None:
         self.apply_holiday(animate=False)
         self._holiday_timer.start()
-        self.home.load_remote()
-        self.home.refresh_local()
-        self.home.warm_posters()
+        self._started = True
+        self._load_home()
+        if self._home() is self.home:
+            self.home.warm_posters()
         self.alerts.start()
         if self.ctx.settings.value("import_history") is None and self.ctx.pref("setup_done", False):
             self.ctx.set_pref("import_history", True)  # 1.0/1.1 imported automatically; keep that

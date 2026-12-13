@@ -64,7 +64,7 @@ Rectangle {
 
     Connections {
         target: show
-        function onAccentChanged() { Theme.accent = show.accent }
+        function onTokensChanged() { Theme.apply(show.tokens) }
         function onScrollTo(row) {
             if (row < 0) { root.userMoved = false; root.toTop() }
             else root.bringIntoView(row, GridView.Center)
@@ -76,7 +76,7 @@ Rectangle {
             Qt.callLater(root.keepTabs)
         }
     }
-    Component.onCompleted: Theme.accent = show.accent
+    Component.onCompleted: Theme.apply(show.tokens)
 
     GridView {
         id: grid

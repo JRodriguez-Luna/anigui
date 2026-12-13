@@ -25,11 +25,10 @@ import os
 import tempfile
 import time
 from dataclasses import dataclass, field, replace
-from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Callable, Mapping
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QMenu
@@ -49,7 +48,9 @@ from .episodes import (EpisodeItem, PER_PAGE, add_download_actions, coming_soon,
                        page_ranges)
 from .hero import airing_note
 from .images import ImageLoader, load_cropped, soften
+from .holiday_package import HolidayPackage, theme_tokens
 from .library import ListsMenu, lists_text
+from .listmodel import KeyedListModel
 from .mature import confirm_open, decorate_all, hiding, visible
 from .playback import resume_point
 from .quick_player import QML_DIR, ViewState, _prop, load_inter, use_opengl
@@ -347,31 +348,18 @@ def _rounded(img: QImage, radius: float) -> QImage:
 
 # -- the episode grid's model -------------------------------------------------------------------------
 
-ROLES = ("number", "title", "watch", "fraction", "busy", "upNext", "playing", "still", "hit", "kind",
-         "upcoming", "christmas", "shield", "saved", "label", "isNew")       # watch: EpisodeItem.state
-_ROLE = {name: Qt.ItemDataRole.UserRole + 1 + i for i, name in enumerate(ROLES)}
-
-
-class EpisodeListModel(QAbstractListModel):
+class EpisodeListModel(KeyedListModel):
     """Every episode as a row for Show.qml's grid: EpisodeItem's fields as roles, plus `label`
     and `isNew`. set_items() applies the difference from what's shown, never a reset."""
 
+    ROLES = ("number", "title", "watch", "fraction", "busy", "upNext", "playing", "still", "hit", "kind",
+             "upcoming", "christmas", "shield", "saved", "label", "isNew")       # watch: EpisodeItem.state
+
     def __init__(self, source: Callable[[str | None, bool], str], parent=None) -> None:
-        super().__init__(parent)
-        self.items: list[EpisodeItem] = []
+        super().__init__(lambda item: item.number, parent)
         self._source = source
 
-    def roleNames(self) -> dict:
-        return {role: name.encode() for name, role in _ROLE.items()}
-
-    def rowCount(self, parent=QModelIndex()) -> int:
-        return 0 if parent.isValid() else len(self.items)
-
-    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
-        if not index.isValid() or not 0 <= index.row() < len(self.items):
-            return None
-        item = self.items[index.row()]
-        name = ROLES[role - _ROLE["number"]] if role in _ROLE.values() else None
+    def role(self, item: EpisodeItem, name: str):
         if name == "title":
             return item.title if has_title(item) else ""
         if name == "still":
@@ -388,62 +376,22 @@ class EpisodeListModel(QAbstractListModel):
             return saved_badge(item.saved)
         if name in ("busy", "kind", "upcoming"):
             return getattr(item, name) or ""
-        if name is not None:
-            return getattr(item, name)
-        return None
-
-    def row_of(self, number: str) -> int | None:
-        return next((row for row, item in enumerate(self.items) if item.number == number), None)
+        return getattr(item, name)
 
     def item(self, number: str) -> EpisodeItem | None:
         row = self.row_of(number)
         return self.items[row] if row is not None else None
 
-    def set_items(self, items: list[EpisodeItem]) -> None:
-        if not self.items or not items:
-            self.beginResetModel()
-            self.items = list(items)
-            self.endResetModel()
-            return
-        old = [i.number for i in self.items]
-        new = [i.number for i in items]
-        if old != new:
-            ops = SequenceMatcher(a=old, b=new, autojunk=False).get_opcodes()
-            for tag, i1, i2, j1, j2 in reversed(ops):     # from the end: earlier rows keep their place
-                if tag in ("delete", "replace"):
-                    self.beginRemoveRows(QModelIndex(), i1, i2 - 1)
-                    del self.items[i1:i2]
-                    self.endRemoveRows()
-                if tag in ("insert", "replace"):
-                    self.beginInsertRows(QModelIndex(), i1, i1 + j2 - j1 - 1)
-                    self.items[i1:i1] = items[j1:j2]
-                    self.endInsertRows()
-        changed = [row for row, (a, b) in enumerate(zip(self.items, items)) if a != b]
-        self.items = list(items)
-        for first, last in _runs(changed):
-            self.dataChanged.emit(self.index(first), self.index(last))
-
     def patch(self, number: str, **changes) -> None:
         row = self.row_of(number)
-        if row is not None and any(getattr(self.items[row], k) != v for k, v in changes.items()):
-            self.items[row] = replace(self.items[row], **changes)
-            self.dataChanged.emit(self.index(row), self.index(row))
+        if row is not None:
+            self.replace_row(row, replace(self.items[row], **changes))
 
     def set_busy(self, number: str | None, text: str | None = None) -> None:
         for item in self.items:
             busy = text if item.number == number else None
             if item.busy != busy:
                 self.patch(item.number, busy=busy)
-
-
-def _runs(rows: list[int]) -> list[tuple[int, int]]:
-    runs: list[tuple[int, int]] = []
-    for row in rows:
-        if runs and runs[-1][1] == row - 1:
-            runs[-1] = (runs[-1][0], row)
-        else:
-            runs.append((row, row))
-    return runs
 
 
 # -- the page's view model ------------------------------------------------------------------------------
@@ -472,7 +420,7 @@ class ShowModel(ViewState):
     washRaised, washRaisedChanged = _prop("washRaised", str, "#24262E")
     tintText, tintTextChanged = _prop("tintText", str, "#C9CBD2")
     tintMuted, tintMutedChanged = _prop("tintMuted", str, "#A3A6B0")
-    accent, accentChanged = _prop("accent", str, "#FF7A3D")
+    tokens, tokensChanged = _prop("tokens", "QVariantMap", theme_tokens(None, "#FF7A3D"))   # Theme.apply
     holiday, holidayChanged = _prop("holiday", bool, False)
     tileArt, tileArtChanged = _prop("tileArt", str, "")
     tileColor, tileColorChanged = _prop("tileColor", str, "")
@@ -516,7 +464,7 @@ class ShowModel(ViewState):
     recs, recsChanged = _prop("recs", "QVariantList", [])
     upNext, upNextChanged = _prop("upNext", "QVariantMap", {})
 
-    KEEP = ("accent", "holiday", "dub", "quality", "qualities", "hideFillers", "skipFillers")   # survive opening
+    KEEP = ("tokens", "holiday", "dub", "quality", "qualities", "hideFillers", "skipFillers")   # survive opening
 
     def __init__(self, ctx, playback, model: EpisodeListModel, pictures: ShowPictures, host) -> None:
         super().__init__(host)
@@ -549,6 +497,7 @@ class ShowModel(ViewState):
         self._up_next_media: Media | None = None
         self.menu_test = False               # tests: build menus without showing them
         self.last_menu: QMenu | None = None
+        self.package: HolidayPackage | None = None     # the holiday that's on: its colours (the window sets it)
 
         self.lists_menu = ListsMenu(ctx.store, host)
         self.lists_menu.episode_for = lambda: self.play_action.number if self.play_action else None
@@ -846,7 +795,7 @@ class ShowModel(ViewState):
             self._load_yours()
 
     def _restyle(self) -> None:
-        self.set("accent", theme.ACCENT)
+        self.set("tokens", theme_tokens(self.package, theme.user_accent()))
         self.set("holiday", theme.HOLIDAY)
 
     def _show_choices(self) -> None:
@@ -1412,6 +1361,12 @@ class QuickShowPage(QQuickWidget):
         self.show_model.open_media(media, autoplay)
 
     def refresh_if_showing(self) -> None:
+        self.show_model.refresh_if_showing()
+
+    def set_holiday(self, package: HolidayPackage | None) -> None:
+        """The holiday package that's on (its colours), or None."""
+        self.show_model.package = package
+        self.show_model._restyle()
         self.show_model.refresh_if_showing()
 
     def apply_content_filter(self) -> None:

@@ -10,6 +10,9 @@ Item {
     property string color: ""
     property string badge: ""
     property bool mature: false
+    property size request: Qt.size(150, 225)       // the picture's size asked for: keep it steady
+    property int textGap: 8
+    property bool instant: false                    // Picture.instant
     signal activated()
     signal menuRequested()
 
@@ -23,7 +26,8 @@ Item {
         id: poster
         width: card.width
         height: Math.round(width * 1.5)
-        request: Qt.size(150, 225)
+        request: card.request
+        instant: card.instant
         source: card.cover
         color: card.color !== "" ? card.color : Theme.surface2
         scale: area.containsMouse ? 1.03 : 1
@@ -59,7 +63,7 @@ Item {
     }
     Text {
         id: name
-        y: poster.height + 8
+        y: poster.height + card.textGap
         width: card.width
         text: card.title
         color: Theme.text
