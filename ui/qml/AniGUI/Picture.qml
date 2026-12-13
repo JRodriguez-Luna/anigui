@@ -3,7 +3,8 @@
 // (show_view.ShowPictures), which hands back a finished file: cropped to the size asked for, corners
 // already rounded, so nothing masks or clips while drawing and Qt decodes it without Python.
 // `request` is the size asked for: keep it steady (a bucket, not the live width) so resizing
-// doesn't make the picture again.
+// doesn't make the picture again. `instant`: a picture already on disk when the page first draws
+// is read right away and shown in that first frame, with no fade (Home at launch).
 import QtQuick
 
 Rectangle {
@@ -11,6 +12,7 @@ Rectangle {
     property string source: ""
     property size request: Qt.size(width, height)
     property int arrivals: 0            // pictures.ready for this source: ask for the file again
+    property bool instant: false
     radius: Theme.radiusM
     color: Theme.surface2
 
@@ -30,9 +32,12 @@ Rectangle {
                                  Math.round(1000 * pic.radius / Math.max(1, pic.request.width)))
         }
         sourceSize: pic.request
-        asynchronous: true
+        asynchronous: !pic.instant
         fillMode: Image.PreserveAspectCrop
         opacity: status === Image.Ready ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.hoverMs; easing.type: Theme.easing } }
+        Behavior on opacity {
+            enabled: !pic.instant
+            NumberAnimation { duration: Theme.hoverMs; easing.type: Theme.easing }
+        }
     }
 }

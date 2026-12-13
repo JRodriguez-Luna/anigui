@@ -1,5 +1,6 @@
 // AniGUI 3.0 design tokens, all in one place (design/3.0: README "Tokens", DESIGN.md "UI system").
-// A restyle is this file. The holiday theme swaps the accent tokens (set from Python).
+// A restyle is this file. A holiday package swaps the five tokens apply() takes (set from Python:
+// ui/holiday_package.theme_tokens).
 pragma Singleton
 import QtQuick
 
@@ -18,8 +19,19 @@ QtObject {
     readonly property color textSecondary: "#A3A6B0"
     readonly property color textMuted: "#8A8E9A"
     readonly property color white: "#FFFFFF"
-    property color accent: "#FF7A3D"                      // AniGUI orange; holiday red swaps in
+    property color accent: "#FF7A3D"                      // AniGUI orange (or yours); a holiday's swaps in
     property color textOnAccent: "#1A0E07"
+    property color holidayChipFill: Qt.rgba(63 / 255, 166 / 255, 107 / 255, 0.14)   // the countdown button
+    property color holidayChipLine: Qt.rgba(63 / 255, 166 / 255, 107 / 255, 0.40)
+    property color holidayChipText: "#BFE6CF"
+
+    function apply(tokens) {
+        accent = tokens.accent
+        textOnAccent = tokens.textOnAccent
+        holidayChipFill = tokens.holidayChipFill
+        holidayChipLine = tokens.holidayChipLine
+        holidayChipText = tokens.holidayChipText
+    }
 
     // glass (frosted pills over the picture)
     readonly property color glassFill: Qt.rgba(30 / 255, 32 / 255, 38 / 255, 0.42)
@@ -67,9 +79,6 @@ QtObject {
     readonly property int searchWidthOpen: 380            // on the Search screen (Search.html)
     readonly property int searchHeight: 38
     readonly property int chipHeight: 34
-    readonly property color holidayChipFill: Qt.rgba(63 / 255, 166 / 255, 107 / 255, 0.14)
-    readonly property color holidayChipLine: Qt.rgba(63 / 255, 166 / 255, 107 / 255, 0.40)
-    readonly property color holidayChipText: "#BFE6CF"
     readonly property color privateFill: Qt.rgba(140 / 255, 100 / 255, 1, 0.22)      // 2.x's Private mode pill
     readonly property color privateLine: Qt.rgba(160 / 255, 130 / 255, 1, 0.5)
     readonly property color privateText: "#E2D8FF"
@@ -116,4 +125,20 @@ QtObject {
     readonly property color star: "#F5C04A"
     readonly property int busyDelayMs: 400                // "Starting…" only after this (Loading.html)
     readonly property int bowMs: 760                      // holiday: the bow out of In library, start to end
+
+    // -- Home (Main.html) ----------------------------------------------------------------------------
+    readonly property int size18: 18                      // a row's title
+    readonly property int pageTop: 28                     // above the hero, and below the last row
+    readonly property int sectionGap: 28                  // between the hero and each row
+    readonly property int heroHeight: 220
+    readonly property color heroFill: "#1B1D24"
+    readonly property int heroInset: 32                   // the hero's text from its left edge
+    readonly property int heroBottom: 28                  // and from its bottom
+    readonly property color heroScrim: Qt.rgba(14 / 255, 15 / 255, 19 / 255, 0.82)   // behind the text, over the art
+    readonly property color outlineFill: Qt.rgba(1, 1, 1, 0.10)       // Details and + on the hero
+    readonly property int rowHeaderGap: 12
+    readonly property int cardGap: 16
+    readonly property int wideColumns: 5                  // Continue watching
+    readonly property int posterColumns: 8                // Trending and the rows under it
+    readonly property color progressTrack: Qt.rgba(1, 1, 1, 0.15)
 }

@@ -11,3 +11,5 @@ PosterCard 1.0 PosterCard.qml
 Segmented 1.0 Segmented.qml
 Tabs 1.0 Tabs.qml
 Toggle 1.0 Toggle.qml
+HomeRow 1.0 HomeRow.qml
+WideCard 1.0 WideCard.qml
