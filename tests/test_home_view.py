@@ -406,6 +406,7 @@ def test_effects_mode(active, minimized, video, visible, reduce, want):
 
 def test_the_page_follows_the_reasons_to_hold_still(ctx, page):
     motion.set_reduce_motion(False)
+    page.update_effects()                       # (the page read Reduce motion when it was shown)
     try:
         page.set_holiday(CHRISTMAS)
         assert page.model.get("effects") == "running"

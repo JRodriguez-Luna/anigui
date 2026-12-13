@@ -3,6 +3,10 @@
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Reduce motion starts off in every run, whatever the machine's own setting is (CI's macOS
+# runners have it on, so the decorations' tests passed on Linux and failed there). A test that
+# wants it on says so with motion.set_reduce_motion(True) or ANIGUI_REDUCE_MOTION=1.
+os.environ.setdefault("ANIGUI_REDUCE_MOTION", "0")
 
 try:
     from PySide6.QtWidgets import QApplication
