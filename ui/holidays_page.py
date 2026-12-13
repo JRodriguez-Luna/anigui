@@ -258,7 +258,7 @@ class HolidaysPage(QScrollArea):
     # -- data -------------------------------------------------------------------------------
 
     def _today(self) -> dt.date:
-        return self.today or dt.date.today()
+        return self.today or holiday.current_day()
 
     def _opened(self) -> set[int]:
         raw = str(self.ctx.pref(f"advent_{holiday.season_year(self._today())}", "") or "")

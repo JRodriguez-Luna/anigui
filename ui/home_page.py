@@ -51,6 +51,21 @@ def new_card(item: NewEpisodes) -> Card:
                 cover=item.show.poster, badge=f"NEW · EP {item.latest}", payload=item.show)
 
 
+def ask_clear_history(parent: QWidget) -> bool:
+    """'Clear your watch history?' True: Clear History."""
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Warning)
+    box.setWindowTitle("Clear watch history")
+    box.setText("<b>Clear your watch history?</b>")
+    box.setInformativeText("This empties Continue Watching and removes every resume point and watched mark. "
+                           "My List stays as it is. This can't be undone.")
+    clear = box.addButton("Clear History", QMessageBox.ButtonRole.DestructiveRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+    box.exec()
+    return box.clickedButton() is clear
+
+
 class HomePage(QScrollArea):
     openItem = Signal(object)   # Media | Show
     playItem = Signal(object)   # Media (open details and start playing)
@@ -331,17 +346,7 @@ class HomePage(QScrollArea):
         self._toast(f"Removed {show.title} from Continue Watching")
 
     def confirm_clear_history(self) -> None:
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Clear watch history")
-        box.setText("<b>Clear your watch history?</b>")
-        box.setInformativeText("This empties Continue Watching and removes every resume point and watched mark. "
-                               "My List stays as it is. This can't be undone.")
-        clear = box.addButton("Clear History", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
-        box.exec()
-        if box.clickedButton() is clear:
+        if ask_clear_history(self):
             self.clear_history()
 
     def clear_history(self) -> None:

@@ -395,10 +395,8 @@ class SettingsDialog(QDialog):
         menu.exec(QCursor.pos())
 
     def _appearance(self) -> list[QWidget]:
-        import datetime as dt
-
         from core import holiday
-        first = holiday.season_start("auto", dt.date.today().year)
+        first = holiday.season_start("auto", holiday.current_day().year)
         start = f"{first:%b} {first.day}"
         return [
             SettingRow("New look (preview)", "Tries the AniGUI 3.0 look: tabs along the top, a floating search box, "

@@ -25,11 +25,10 @@ import os
 import tempfile
 import time
 from dataclasses import dataclass, field, replace
-from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Callable, Mapping
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QMenu
@@ -50,6 +49,7 @@ from .episodes import (EpisodeItem, PER_PAGE, add_download_actions, coming_soon,
 from .hero import airing_note
 from .images import ImageLoader, load_cropped, soften
 from .library import ListsMenu, lists_text
+from .listmodel import KeyedListModel
 from .mature import confirm_open, decorate_all, hiding, visible
 from .playback import resume_point
 from .quick_player import QML_DIR, ViewState, _prop, load_inter, use_opengl
@@ -347,31 +347,18 @@ def _rounded(img: QImage, radius: float) -> QImage:
 
 # -- the episode grid's model -------------------------------------------------------------------------
 
-ROLES = ("number", "title", "watch", "fraction", "busy", "upNext", "playing", "still", "hit", "kind",
-         "upcoming", "christmas", "shield", "saved", "label", "isNew")       # watch: EpisodeItem.state
-_ROLE = {name: Qt.ItemDataRole.UserRole + 1 + i for i, name in enumerate(ROLES)}
-
-
-class EpisodeListModel(QAbstractListModel):
+class EpisodeListModel(KeyedListModel):
     """Every episode as a row for Show.qml's grid: EpisodeItem's fields as roles, plus `label`
     and `isNew`. set_items() applies the difference from what's shown, never a reset."""
 
+    ROLES = ("number", "title", "watch", "fraction", "busy", "upNext", "playing", "still", "hit", "kind",
+             "upcoming", "christmas", "shield", "saved", "label", "isNew")       # watch: EpisodeItem.state
+
     def __init__(self, source: Callable[[str | None, bool], str], parent=None) -> None:
-        super().__init__(parent)
-        self.items: list[EpisodeItem] = []
+        super().__init__(lambda item: item.number, parent)
         self._source = source
 
-    def roleNames(self) -> dict:
-        return {role: name.encode() for name, role in _ROLE.items()}
-
-    def rowCount(self, parent=QModelIndex()) -> int:
-        return 0 if parent.isValid() else len(self.items)
-
-    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
-        if not index.isValid() or not 0 <= index.row() < len(self.items):
-            return None
-        item = self.items[index.row()]
-        name = ROLES[role - _ROLE["number"]] if role in _ROLE.values() else None
+    def role(self, item: EpisodeItem, name: str):
         if name == "title":
             return item.title if has_title(item) else ""
         if name == "still":
@@ -388,62 +375,22 @@ class EpisodeListModel(QAbstractListModel):
             return saved_badge(item.saved)
         if name in ("busy", "kind", "upcoming"):
             return getattr(item, name) or ""
-        if name is not None:
-            return getattr(item, name)
-        return None
-
-    def row_of(self, number: str) -> int | None:
-        return next((row for row, item in enumerate(self.items) if item.number == number), None)
+        return getattr(item, name)
 
     def item(self, number: str) -> EpisodeItem | None:
         row = self.row_of(number)
         return self.items[row] if row is not None else None
 
-    def set_items(self, items: list[EpisodeItem]) -> None:
-        if not self.items or not items:
-            self.beginResetModel()
-            self.items = list(items)
-            self.endResetModel()
-            return
-        old = [i.number for i in self.items]
-        new = [i.number for i in items]
-        if old != new:
-            ops = SequenceMatcher(a=old, b=new, autojunk=False).get_opcodes()
-            for tag, i1, i2, j1, j2 in reversed(ops):     # from the end: earlier rows keep their place
-                if tag in ("delete", "replace"):
-                    self.beginRemoveRows(QModelIndex(), i1, i2 - 1)
-                    del self.items[i1:i2]
-                    self.endRemoveRows()
-                if tag in ("insert", "replace"):
-                    self.beginInsertRows(QModelIndex(), i1, i1 + j2 - j1 - 1)
-                    self.items[i1:i1] = items[j1:j2]
-                    self.endInsertRows()
-        changed = [row for row, (a, b) in enumerate(zip(self.items, items)) if a != b]
-        self.items = list(items)
-        for first, last in _runs(changed):
-            self.dataChanged.emit(self.index(first), self.index(last))
-
     def patch(self, number: str, **changes) -> None:
         row = self.row_of(number)
-        if row is not None and any(getattr(self.items[row], k) != v for k, v in changes.items()):
-            self.items[row] = replace(self.items[row], **changes)
-            self.dataChanged.emit(self.index(row), self.index(row))
+        if row is not None:
+            self.replace_row(row, replace(self.items[row], **changes))
 
     def set_busy(self, number: str | None, text: str | None = None) -> None:
         for item in self.items:
             busy = text if item.number == number else None
             if item.busy != busy:
                 self.patch(item.number, busy=busy)
-
-
-def _runs(rows: list[int]) -> list[tuple[int, int]]:
-    runs: list[tuple[int, int]] = []
-    for row in rows:
-        if runs and runs[-1][1] == row - 1:
-            runs[-1] = (runs[-1][0], row)
-        else:
-            runs.append((row, row))
-    return runs
 
 
 # -- the page's view model ------------------------------------------------------------------------------
@@ -1413,7 +1360,6 @@ class QuickShowPage(QQuickWidget):
 
     def refresh_if_showing(self) -> None:
         self.show_model.refresh_if_showing()
-
     def apply_content_filter(self) -> None:
         self.show_model.apply_content_filter()
 

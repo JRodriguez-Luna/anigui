@@ -81,7 +81,9 @@ Miruro's by AniList id: such a show's id is `anilist:<AniList id>`, Play skips a
 it moves to hianime's id once hianime has it.
 
 Testing switches: `ANIGUI_RESOLVER=ani-cli` forces ani-cli; `ANIGUI_SOURCE=hianime` asks hianime
-first; `ANIGUI_SOURCE=miruro` makes hianime act unreachable everywhere in the app. Upstream ani-cli
+first; `ANIGUI_SOURCE=miruro` makes hianime act unreachable everywhere in the app;
+`ANIGUI_TODAY=2026-12-25` pretends it's that day for every holiday date and countdown (read only in
+`core.holiday.current_day`), so the Christmas look can be checked any day. Upstream ani-cli
 moved to Miruro in 5.2.0 (Nov 2026); watch for provider changes: `stream-check.yml` plays 3 known
 episodes from each source nightly (`tools/stream_check.py`) and opens an issue when a source fails
 two nights in a row (schedules run from `main`, so it starts with the next release). Miruro answers

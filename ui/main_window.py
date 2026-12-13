@@ -895,7 +895,7 @@ class MainWindow(QMainWindow):
     def _big_days(self, today=None) -> None:
         """Once-a-year moments: the Christmas card and the New Year's fireworks. And Santa's
         sleigh over Home, once a day."""
-        today = today or dt.date.today()
+        today = today or holiday.current_day()
         if self.ctx.pref("sleigh_day", "") != today.isoformat() and not reduce_motion():
             self.ctx.set_pref("sleigh_day", today.isoformat())
             QTimer.singleShot(2500, lambda: self.stack.currentWidget() is self.home and self.home.sleigh.play())
@@ -917,14 +917,14 @@ class MainWindow(QMainWindow):
                 self._midnight.start(ms)
 
     def show_christmas_card(self, today=None) -> None:
-        today = today or dt.date.today()
+        today = today or holiday.current_day()
         year = str(today.year)
         seconds = sum(sec for day, _a, _e, sec in self.ctx.store.watch_log() if str(day).startswith(year))
         self.christmas_card.present(*greeting_lines(first_name(), seconds, today.year))
         self.flurry.play()
 
     def _new_year(self, today=None) -> None:
-        today = today or dt.date.today()
+        today = today or holiday.current_day()
         if not holiday.is_new_year(today) or not theme.HOLIDAY:
             return
         self.ctx.set_pref("fireworks_year", str(today.year))
@@ -1021,8 +1021,7 @@ class MainWindow(QMainWindow):
             self.toast.show_message(f"New episodes for {len(items)} shows. They're at the top of Home.")
 
     def _holiday_answer(self, turn_on: bool) -> None:
-        import datetime as dt
-        self.ctx.set_pref("holiday_banner_seen", str(dt.date.today().year))
+        self.ctx.set_pref("holiday_banner_seen", str(holiday.current_day().year))
         if turn_on:
             self.ctx.set_pref("holiday_theme", "early")
 

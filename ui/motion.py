@@ -236,13 +236,18 @@ def scrolling() -> bool:
 # they look.
 _quiet: set[str] = set()
 _parked: list = []        # (timer, widget) stopped while quiet, started again after
+_listeners: list = []     # called with no arguments when the reasons change (3.0 Home's decorations)
 
 
 def set_quiet(reason: str, on: bool) -> None:
+    was = set(_quiet)
     if on:
         _quiet.add(reason)
     else:
         _quiet.discard(reason)
+    if _quiet != was:
+        for listener in list(_listeners):
+            listener()
     if not _quiet:
         parked, _parked[:] = list(_parked), []
         for timer, widget in parked:
@@ -271,6 +276,20 @@ def park(timer, widget) -> bool:
 
 def quiet() -> bool:
     return bool(_quiet)
+
+
+def quiet_reasons() -> frozenset[str]:
+    return frozenset(_quiet)
+
+
+def on_quiet_changed(listener) -> None:
+    """Call `listener()` whenever the reasons to hold still change."""
+    _listeners.append(listener)
+
+
+def off_quiet_changed(listener) -> None:
+    if listener in _listeners:
+        _listeners.remove(listener)
 
 
 def holding_still() -> bool:

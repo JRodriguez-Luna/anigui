@@ -449,6 +449,11 @@ def set_accent(hexcolor: str) -> None:
         ACCENT, ACCENT_HOVER, ACCENT_PRESSED, KICKER = (colors[k] for k in ("ACCENT", "ACCENT_HOVER", "ACCENT_PRESSED", "KICKER"))
 
 
+def user_accent() -> str:
+    """Your accent (Make it yours), holiday or not: 3.0 takes the holiday's from its package."""
+    return _colors_for(_USER_ACCENT)["ACCENT"]
+
+
 def set_holiday(on: bool) -> None:
     """Switch the colors (call apply_theme() after, and repaint)."""
     global HOLIDAY, ACCENT, ACCENT_HOVER, ACCENT_PRESSED, KICKER
