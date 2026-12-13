@@ -438,3 +438,12 @@ def test_because_rows_on_home(win):
     for r in shown:
         picks = [c.payload.anilist_id for c in r.view.cards.cards()]
         assert len(picks) >= 4 and 500 not in picks
+
+
+def test_the_holiday_theme_setting_says_what_it_costs_in_battery(win):
+    from ui.settings_dialog import SettingRow
+    dlg = win.open_settings("Appearance")
+    row = next(r for r in dlg.findChildren(SettingRow) if r.title.text() == "Holiday theme")
+    assert row.detail.text().splitlines()[-1] == ("Snow and lights use a little more battery. "
+                                                  "Turn the holiday theme off to save it.")
+    assert row.detail.objectName() == "Muted" and row.detail.isVisibleTo(dlg)
