@@ -138,7 +138,7 @@ def test_greeting_lines():
 # -- the sidebar ---------------------------------------------------------------------------------
 
 def test_holidays_page_only_while_festive(win, plain_theme, fake_advent):
-    btn = win.nav_buttons[win.holidays]
+    btn = win.nav_buttons["holidays"]
     assert btn.isHidden() and win.countdown.isHidden() and win.lights.isHidden()
     festive(win)
     assert not btn.isHidden() and not win.countdown.isHidden() and not win.lights.isHidden()

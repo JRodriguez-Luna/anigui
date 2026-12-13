@@ -277,7 +277,7 @@ def showing(win, anime_id: str):
     """The show page on screen, once it shows this show and its episodes."""
     def ready():
         page = win.stack.currentWidget()
-        if page is win.quick:
+        if page is win.built("quick"):
             return page.anime_id == anime_id and page.episodes_model.items
         return page is win.detail and page.anime_id == anime_id and page.grid.model_.items
     assert pump(ready), f"{anime_id} never showed"
@@ -299,7 +299,7 @@ def test_every_show_opens_in_the_new_page_with_it_on(win):
 
 def test_with_it_off_shows_open_in_the_2x_page(win):
     win.home.openItem.emit(win.ctx.store.get_show(STARFALL))
-    assert showing(win, STARFALL) is win.detail and win.quick is None
+    assert showing(win, STARFALL) is win.detail and win.built("quick") is None
     new_look(win)
     new_look(win, False)
     win.go(win.library)

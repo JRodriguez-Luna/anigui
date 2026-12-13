@@ -445,13 +445,13 @@ def test_nothing_draws_while_nothing_changes(ctx, page):
 # -- in the window ------------------------------------------------------------------------------------------
 
 def test_new_look_off_leaves_todays_home_untouched(win):
-    assert win.quick_home is None and win._home() is win.home
+    assert win.built("quick_home") is None and win._home() is win.home
     win.ctx.set_pref("new_look", True)
-    assert pump(lambda: win.quick_home is not None and win.stack.currentWidget() is win.quick_home)
-    assert win.bar_pages["home"] is win.quick_home
+    assert pump(lambda: win.built("quick_home") is not None and win.stack.currentWidget() is win.quick_home)
+    assert win.topbar.model.get("current") == "home"
     win.ctx.set_pref("new_look", False)
     assert pump(lambda: win.stack.currentWidget() is win.home)
-    assert win._home() is win.home and win.bar_pages["home"] is win.home
+    assert win._home() is win.home
     win.go(win.stats)
     win.back()
     assert win.stack.currentWidget() is win.home
@@ -475,7 +475,7 @@ def test_with_new_look_only_the_new_home_asks_anilist(win, monkeypatch):
 def test_the_window_hands_the_holiday_to_the_new_home_and_show_page(win, monkeypatch):
     monkeypatch.setattr(holiday, "CHRISTMAS_IDS", XMAS_IDS)
     win.ctx.set_pref("new_look", True)
-    pump(lambda: win.quick_home is not None)
+    pump(lambda: win.built("quick_home") is not None)
     win.ctx.set_pref("holiday_theme", "auto")
     win.apply_holiday(today=dt.date(2026, 12, 11), animate=False)
     assert win.holiday_pkg is CHRISTMAS
@@ -490,7 +490,7 @@ def test_the_window_hands_the_holiday_to_the_new_home_and_show_page(win, monkeyp
 
 def test_see_all_opens_existing_pages(win):
     win.ctx.set_pref("new_look", True)
-    pump(lambda: win.quick_home is not None)
+    pump(lambda: win.built("quick_home") is not None)
     win.quick_home.seeAllRequested.emit("library")
     assert win.stack.currentWidget() is win.library
     win.quick_home.seeAllRequested.emit("trending")
@@ -500,6 +500,6 @@ def test_see_all_opens_existing_pages(win):
 
 def test_cards_open_the_new_show_page(win):
     win.ctx.set_pref("new_look", True)
-    assert pump(lambda: win.quick_home is not None and win.quick_home.rows.items)
+    assert pump(lambda: win.built("quick_home") is not None and win.quick_home.rows.items)
     win.quick_home.model.openCard("continue", f"show:{STARFALL}")
     assert pump(lambda: win.stack.currentWidget() is win.quick and win.quick.anime_id == STARFALL)
