@@ -72,7 +72,7 @@ Names match whole labels first, then parts. When several match, the error lists 
 - 2.x: controls are `btn:play`, `btn:mute`, `btn:close`, `bar`, `skip`… (`v ui --role player`).
 - 3.0: `Pause`, `Seek`, `Full screen`, `Back to <show>`, `picture`… The controls fade after 2.5 s
   and then aren't listed; `v hover picture` brings them back. `click` does that by itself.
-- `unnamed button` is a control with no accessible name; in the mini-player it's play/pause.
+- `unnamed button` is a control with no accessible name.
 
 ## Good to know
 

@@ -34,7 +34,7 @@ START_TIMEOUT_S = 45      # loading the stream and starting to play
 SETTLE_S = 2              # after it starts, before counting
 
 FEATURES = {
-    "anigui": [(True, "Theater, mini-player, full screen"), (True, "Moments, sleep timer, your queue"),
+    "anigui": [(True, "Theater, full screen"), (True, "Moments, sleep timer, your queue"),
                (True, "Sharper picture (uses more)"), (True, "Media keys and Now Playing")],
     "iina": [(False, "Its own window and controls"), (False, "No moments, sleep timer or queue"),
              (False, "No Sharper picture"), (True, "Media keys (IINA's own)")],

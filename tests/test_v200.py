@@ -71,8 +71,8 @@ def test_back_lives_in_the_player(win):
     assert pump(lambda: win.player_host.mode == "theater")
     win.player_host._action("back")
     assert pump(lambda: win.stack.currentWidget() is not win.detail)
-    assert win.playback.session is not None and win.playback.session.alive   # keeps playing in the corner
-    assert pump(lambda: win.player_host.mode == "mini")
+    assert win.playback.session is not None and win.playback.session.alive   # waits, paused
+    assert pump(lambda: win.player_host.mode == "away" and win.player_host.isHidden())
 
 
 def test_episode_strip_replaces_the_grid(win):
@@ -165,9 +165,8 @@ def test_video_is_part_of_the_page_while_watching(win):
     assert host.parentWidget() is slot and host.geometry() == slot.rect()   # scrolls with the page
     sb = win.detail.verticalScrollBar()
     sb.setValue(sb.maximum())
-    assert pump(lambda: host.mode == "mini" and host.parentWidget() is win.centralWidget())
-    sb.setValue(0)
-    assert pump(lambda: host.mode == "theater" and host.parentWidget() is slot)
+    pump(timeout=0.2)
+    assert host.mode == "theater" and host.parentWidget() is slot             # scrolls away with it
 
 
 def test_sticky_bar_has_its_own_strip(win):
