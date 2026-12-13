@@ -214,3 +214,19 @@ def test_close_player_is_in_the_menu(win):
     assert not win.detail.theater_on and not win.detail.header.isHidden()
     p = win.ctx.store.get_progress(STARFALL, "5")
     assert p and abs(p.position - 650.0) < 1
+
+
+def test_battery_hint_shows_whole_over_the_theater(win):
+    theme.apply_theme(QApplication.instance())                                # (its buttons' real padding)
+    mpv, host = playing_at(win)
+    win.resize(win.minimumSize())                                             # the smallest theater
+    assert pump(lambda: host.size() == win.detail.theater.slot.size())
+    hint = host.battery_hint
+    hint.offer()
+    assert hint.isVisible()
+    assert host.rect().contains(hint.geometry())
+    for label in (hint.title, hint.text, hint.use_iina, hint.keep):
+        box = label.geometry().translated(hint.pos())
+        assert host.rect().contains(box), label
+    for button in (hint.use_iina, hint.keep):                                 # "Use IINA…" not cut off
+        assert button.width() >= button.sizeHint().width(), button.text()
