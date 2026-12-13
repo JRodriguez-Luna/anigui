@@ -402,6 +402,12 @@ class Session(QObject):
             if not self.next_job:
                 self._prefetch(self._target)
 
+    def hold(self) -> None:
+        """The built-in player went out of sight, paused: nothing moves on to the next episode
+        until you're back (no Up next, no rolling into a next season found meanwhile)."""
+        self.cancel_countdown()
+        self._waiting_for_season = False
+
     def cancel_countdown(self) -> None:
         """Up next's Cancel: stay on this episode."""
         self._countdown.stop()
@@ -441,6 +447,8 @@ class Session(QObject):
         if not is_playable(info.url) or any(u and not is_playable(u) for u in (info.audio_url, info.subtitle_url)):
             self.notice.emit("The stream link didn't look right, so it wasn't opened.", True)
             return
+        if self.embedded:
+            self.ipc.command("set_property", "pause", False)    # you pressed Play (it may wait paused)
         self.ipc.command("loadfile", info.url, "replace")
 
     def save(self) -> None:

@@ -99,22 +99,9 @@ def test_controls_drive_mpv(win):
     assert ["cycle", "mute"] in mpv.commands
 
 
-def test_mini_player_away_from_the_show(win):
+def test_full_screen_fills_the_window(win):
     play_inside(win)
     host = win.player_host
-    win.go(win.home)
-    assert pump(lambda: host.mode == "mini")
-    assert (host.width(), host.height()) == (189 * 16 // 9, 189) or host.height() == 189
-    host.controls.action.emit("expand")                                     # click it: back to the show
-    assert pump(lambda: win.stack.currentWidget() is win.detail and host.mode == "theater")
-
-
-def test_chevron_shrinks_it_and_full_screen_fills_the_window(win):
-    play_inside(win)
-    host = win.player_host
-    host.controls.action.emit("down")
-    assert host.mode == "mini" and win.detail.theater_on                    # stays mini on purpose
-    host.controls.action.emit("expand")
     assert pump(lambda: host.mode == "theater")
     host.controls.action.emit("full")
     assert host.mode == "full" and host.geometry() == win.centralWidget().rect()
@@ -176,19 +163,6 @@ def test_menu_has_tracks_speed_and_holiday_switches(win, monkeypatch):
     subs = menu.actions()[1].menu()
     assert [a.text() for a in subs.actions()] == ["Off", "English (eng)"]
     menu.close()
-
-
-def test_closing_the_player_saves_and_puts_the_page_back(win):
-    mpv = play_inside(win)
-    mpv.set_prop("duration", 1440.0)
-    mpv.set_prop("time-pos", 700.0)
-    host = win.player_host
-    assert pump(lambda: host.controls.position == 700.0)
-    host.controls.action.emit("close")
-    assert pump(lambda: not host.active and host.isHidden())
-    assert not win.detail.theater_on and not win.detail.header.isHidden()
-    p = win.ctx.store.get_progress(STARFALL, "5")
-    assert p and abs(p.position - 700.0) < 1
 
 
 def test_external_players_unchanged(win):

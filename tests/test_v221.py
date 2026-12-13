@@ -38,10 +38,7 @@ def test_player_has_no_pop_out_or_list_button(win):
     play_inside(win)
     host = win.player_host
     assert pump(lambda: host.mode == "theater")
-    assert drawn_buttons(host) == {"back", "play", "back10", "fwd10", "next", "mute", "full", "mini", "menu"}
-    host._action("mini")
-    assert pump(lambda: host.mode == "mini")
-    assert drawn_buttons(host) == {"expand", "play", "close"}        # the mini-player: expand and close
+    assert drawn_buttons(host) == {"back", "play", "back10", "fwd10", "next", "mute", "full", "menu"}
 
 
 def test_p_and_e_keys_do_nothing(win):
