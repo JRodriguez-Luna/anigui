@@ -13,9 +13,9 @@ settings: your real ones are only read), window 1280×800 and in front. It recor
   - the controls fading after the mouse stops (3.0 player: when they start to fade, when gone)
   - CPU of the whole app (mpv included) over --seconds of playing, decoding, dropped frames
 `iina` opens the clip in IINA and samples IINA's CPU the same way (then quits IINA).
-`--modes DIR` (3.0 player) instead goes through the player's places once it plays: the floating
-window and back, full screen and back, the mini-player (Home); for each it checks new video
-frames keep arriving and saves a screenshot in DIR.
+`--modes DIR` (3.0 player) instead goes through the player's places once it plays: full screen
+and back, away (Home: it pauses) and back; for each it checks whether new video frames arrive
+and whether mpv is paused, and saves a screenshot in DIR.
 Run it with the window visible: macOS doesn't draw windows it can't see, so a covered one reads
 about 3 points low (a run like that ends with an error). "Sharper picture" is off unless you add
 --sharper, whatever your own setting: its shaders cost several points, and IINA doesn't run them.
@@ -264,14 +264,14 @@ def child() -> int:
         QTimer.singleShot(int(seconds * 1000), done)
 
     def go_through_modes(win) -> None:
-        """Full screen and back, the mini-player: does the picture keep coming, and what does
-        each look like."""
+        """Full screen and back, away and back: does the picture keep coming (and stop while
+        away), and what does each look like."""
         host = win.player_host
         shots = Path(os.environ["QB_MODES"])
         shots.mkdir(parents=True, exist_ok=True)
         steps = [("theater", lambda: None), ("full", lambda: host._action("full")),
-                 ("full-off", lambda: host._action("full")), ("mini", lambda: win.go(win.home)),
-                 ("stop", host.close_player)]
+                 ("full-off", lambda: host._action("full")), ("away", lambda: win.go(win.home)),
+                 ("back", win.back), ("stop", host.close_player)]
         report: list = []
 
         def step(i: int = 0) -> None:
@@ -294,7 +294,8 @@ def child() -> int:
                 shot = host.video.grabFramebuffer()
                 shot.save(str(shots / f"{i}-{name}.png"))
                 report.append({"step": name, "mode": host.mode, "size": [host.video.width(), host.video.height()],
-                               "new_frames_in_2s": item.frames - before, "vid": m.get("vid") if m else None})
+                               "new_frames_in_2s": item.frames - before, "vid": m.get("vid") if m else None,
+                               "paused": m.get("pause") if m else None})
                 step(i + 1)
             QTimer.singleShot(2000, check)
         step()

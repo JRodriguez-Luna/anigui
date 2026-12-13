@@ -338,12 +338,10 @@ def test_play_with_the_built_in_player_moves_to_todays_theater(win):
     assert pump(lambda: host.mode == "theater" and host.parentWidget() is win.detail.theater.slot)
     assert host.isVisible() and win.detail.theater_on
     win.back()                                                                 # Back: Home, not the new page
-    assert pump(lambda: win.stack.currentWidget() is win.quick_home and host.mode == "mini")
-    host.expandRequested.emit()                                                # the mini-player's expand
-    assert pump(lambda: win.stack.currentWidget() is win.detail and host.mode == "theater")
-    win.go(win.home)
+    assert pump(lambda: win.stack.currentWidget() is win.quick_home and host.mode == "away")   # paused
     win.home.openItem.emit(win.ctx.store.get_show(STARFALL))                   # the show that's playing
     assert showing(win, STARFALL) is win.detail
+    assert pump(lambda: host.mode == "theater" and host.parentWidget() is win.detail.theater.slot)
     win.home.openItem.emit(lantern(win))                    # any other show
     assert showing(win, LANTERN) is win.quick
 
