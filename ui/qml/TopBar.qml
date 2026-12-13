@@ -10,10 +10,10 @@ Rectangle {
     color: Theme.bg2
     readonly property bool searching: bar.current === "search"
 
-    Component.onCompleted: Theme.accent = bar.accent
+    Component.onCompleted: Theme.apply(bar.tokens)
     Connections {
         target: bar
-        function onAccentChanged() { Theme.accent = bar.accent }
+        function onTokensChanged() { Theme.apply(bar.tokens) }
         function onSearchTextChanged() { if (field.text !== bar.searchText) field.text = bar.searchText }
         function onFocusSearch() { field.forceActiveFocus(); field.selectAll() }
     }

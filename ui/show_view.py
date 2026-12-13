@@ -48,6 +48,7 @@ from .episodes import (EpisodeItem, PER_PAGE, add_download_actions, coming_soon,
                        page_ranges)
 from .hero import airing_note
 from .images import ImageLoader, load_cropped, soften
+from .holiday_package import HolidayPackage, theme_tokens
 from .library import ListsMenu, lists_text
 from .listmodel import KeyedListModel
 from .mature import confirm_open, decorate_all, hiding, visible
@@ -419,7 +420,7 @@ class ShowModel(ViewState):
     washRaised, washRaisedChanged = _prop("washRaised", str, "#24262E")
     tintText, tintTextChanged = _prop("tintText", str, "#C9CBD2")
     tintMuted, tintMutedChanged = _prop("tintMuted", str, "#A3A6B0")
-    accent, accentChanged = _prop("accent", str, "#FF7A3D")
+    tokens, tokensChanged = _prop("tokens", "QVariantMap", theme_tokens(None, "#FF7A3D"))   # Theme.apply
     holiday, holidayChanged = _prop("holiday", bool, False)
     tileArt, tileArtChanged = _prop("tileArt", str, "")
     tileColor, tileColorChanged = _prop("tileColor", str, "")
@@ -463,7 +464,7 @@ class ShowModel(ViewState):
     recs, recsChanged = _prop("recs", "QVariantList", [])
     upNext, upNextChanged = _prop("upNext", "QVariantMap", {})
 
-    KEEP = ("accent", "holiday", "dub", "quality", "qualities", "hideFillers", "skipFillers")   # survive opening
+    KEEP = ("tokens", "holiday", "dub", "quality", "qualities", "hideFillers", "skipFillers")   # survive opening
 
     def __init__(self, ctx, playback, model: EpisodeListModel, pictures: ShowPictures, host) -> None:
         super().__init__(host)
@@ -496,6 +497,7 @@ class ShowModel(ViewState):
         self._up_next_media: Media | None = None
         self.menu_test = False               # tests: build menus without showing them
         self.last_menu: QMenu | None = None
+        self.package: HolidayPackage | None = None     # the holiday that's on: its colours (the window sets it)
 
         self.lists_menu = ListsMenu(ctx.store, host)
         self.lists_menu.episode_for = lambda: self.play_action.number if self.play_action else None
@@ -793,7 +795,7 @@ class ShowModel(ViewState):
             self._load_yours()
 
     def _restyle(self) -> None:
-        self.set("accent", theme.ACCENT)
+        self.set("tokens", theme_tokens(self.package, theme.user_accent()))
         self.set("holiday", theme.HOLIDAY)
 
     def _show_choices(self) -> None:
@@ -1360,6 +1362,13 @@ class QuickShowPage(QQuickWidget):
 
     def refresh_if_showing(self) -> None:
         self.show_model.refresh_if_showing()
+
+    def set_holiday(self, package: HolidayPackage | None) -> None:
+        """The holiday package that's on (its colours), or None."""
+        self.show_model.package = package
+        self.show_model._restyle()
+        self.show_model.refresh_if_showing()
+
     def apply_content_filter(self) -> None:
         self.show_model.apply_content_filter()
 

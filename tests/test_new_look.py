@@ -116,7 +116,7 @@ def test_each_tab_opens_its_page(win):
     new_look(win)
     assert [t["label"] for t in win.topbar.model.tabs] == ["Home", "Library", "Calendar", "Stats"]
     for name, page in (("Library", win.library), ("Calendar", win.calendar), ("Stats", win.stats),
-                       ("Home", win.home)):
+                       ("Home", win.quick_home)):
         click(win, name)
         assert pump(lambda: win.stack.currentWidget() is page), name
         assert pump(lambda: open_tab(win) == [name]), name
@@ -144,7 +144,7 @@ def test_cmd_k_puts_the_cursor_in_the_box_and_typing_searches(win):
     front(win)
     QTest.keyClick(win, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier)           # ⌘K, from Home
     assert pump(lambda: QApplication.focusWidget() is win.topbar)
-    assert win.stack.currentWidget() is win.home
+    assert win.stack.currentWidget() is win.quick_home
     QTest.keyClicks(QApplication.focusWidget(), "neon")
     assert pump(lambda: win.stack.currentWidget() is win.search)                   # typing opens Search
     assert win.search.box.text() == "neon" and not win.search.box.isVisible()      # one field: the bar's
@@ -229,11 +229,17 @@ def test_holiday_button_only_while_the_theme_is_on_and_it_opens_holidays(win):
 def test_the_bar_takes_the_holiday_and_your_accent(win):
     new_look(win)
     theme = win.topbar.engine().singletonInstance("AniGUI", "Theme")
+    win.ctx.set_pref("holiday_theme", "off")
+    win.apply_holiday(today=DEC11, animate=False)
     win.ctx.set_pref("accent", "ocean")                                 # Make it yours
     assert pump(lambda: theme.property("accent").name().lower() == "#3d8dff")
     win.ctx.set_pref("holiday_theme", "auto")
+    win.apply_holiday(today=DEC11, animate=False)                       # the Christmas package's red
+    assert pump(lambda: theme.property("accent").name().lower() == "#cc343c")
+    assert theme.property("textOnAccent").name().lower() == "#ffffff"
+    win.ctx.set_pref("holiday_theme", "off")
     win.apply_holiday(today=DEC11, animate=False)
-    assert pump(lambda: theme.property("accent").name().lower() == "#e0403c")
+    assert pump(lambda: theme.property("accent").name().lower() == "#3d8dff")
 
 
 def test_your_lists_are_in_the_library_lists_menu(win):
@@ -332,7 +338,7 @@ def test_play_with_the_built_in_player_moves_to_todays_theater(win):
     assert pump(lambda: host.mode == "theater" and host.parentWidget() is win.detail.theater.slot)
     assert host.isVisible() and win.detail.theater_on
     win.back()                                                                 # Back: Home, not the new page
-    assert pump(lambda: win.stack.currentWidget() is win.home and host.mode == "mini")
+    assert pump(lambda: win.stack.currentWidget() is win.quick_home and host.mode == "mini")
     host.expandRequested.emit()                                                # the mini-player's expand
     assert pump(lambda: win.stack.currentWidget() is win.detail and host.mode == "theater")
     win.go(win.home)

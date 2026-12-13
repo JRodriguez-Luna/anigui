@@ -2,7 +2,7 @@
 
 TopBarModel is what ui/qml/TopBar.qml shows and where its clicks go; the QML only draws.
 MainWindow sets the model from its own state (the open page, Private mode, the holiday theme,
-the accent) and decides what each click does, the way it runs the 2.x sidebar.
+the colour tokens) and decides what each click does, the way it runs the 2.x sidebar.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from __future__ import annotations
 from PySide6.QtCore import Property, Qt, QUrl, Signal, Slot
 from PySide6.QtQuickWidgets import QQuickWidget
 
+from .holiday_package import theme_tokens
 from .quick_player import QML_DIR, ViewState, _prop, load_inter, use_opengl
 
 TABS = (("home", "Home"), ("library", "Library"), ("calendar", "Calendar"), ("stats", "Stats"))
@@ -30,7 +31,7 @@ class TopBarModel(ViewState):
     searchText, searchTextChanged = _prop("searchText", str, "")
     holidayLabel, holidayLabelChanged = _prop("holidayLabel", str, "")   # "" hides the button
     privateOn, privateOnChanged = _prop("privateOn", bool, False)
-    accent, accentChanged = _prop("accent", str, "#FF7A3D")
+    tokens, tokensChanged = _prop("tokens", "QVariantMap", theme_tokens(None, "#FF7A3D"))   # Theme.apply
 
     @Property("QVariantList", constant=True)
     def tabs(self) -> list:
