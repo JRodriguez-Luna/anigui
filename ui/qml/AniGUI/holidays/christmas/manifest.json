@@ -1,0 +1,25 @@
+{
+  "label": "Christmas",
+  "kicker": "Holiday pick",
+  "shelf": "Christmas anime ❄",
+  "tokens": {
+    "accent": "#CC343C",
+    "textOnAccent": "#FFFFFF",
+    "holidayChipFill": "#243FA66B",
+    "holidayChipLine": "#663FA66B",
+    "holidayChipText": "#BFE6CF"
+  },
+  "lights": {
+    "picture": "lights.svg",
+    "height": 30,
+    "twinkle": {"picture": "lights-glow.svg", "low": 0.15, "high": 0.9, "ms": 1400}
+  },
+  "snow": {
+    "flake": "flake.svg",
+    "still": "snow-still.svg",
+    "per_second": 7,
+    "life_ms": 7000,
+    "size_min": 3,
+    "size_max": 6
+  }
+}

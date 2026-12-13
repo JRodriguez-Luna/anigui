@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="208" height="30" viewBox="0 0 208 30">
+  <!-- Stand-in art (see NOTE.md): the lights from design/3.0/screens/Main-Christmas.html, one 208 px
+       repeat of the wire and its four bulbs. -->
+  <path d="M0 6 Q 26 16 52 6 T 104 6 T 156 6 T 208 6" fill="none" stroke="#2F5D3F" stroke-width="2"/>
+  <line x1="30" y1="6" x2="30" y2="11" stroke="#2F5D3F" stroke-width="2"/>
+  <ellipse cx="30" cy="16" rx="4.5" ry="6" fill="#E5484D"/>
+  <line x1="82" y1="12" x2="82" y2="17" stroke="#2F5D3F" stroke-width="2"/>
+  <ellipse cx="82" cy="22" rx="4.5" ry="6" fill="#3FA66B"/>
+  <line x1="134" y1="6" x2="134" y2="11" stroke="#2F5D3F" stroke-width="2"/>
+  <ellipse cx="134" cy="16" rx="4.5" ry="6" fill="#F5C542"/>
+  <line x1="186" y1="12" x2="186" y2="17" stroke="#2F5D3F" stroke-width="2"/>
+  <ellipse cx="186" cy="22" rx="4.5" ry="6" fill="#4C8DF6"/>
+</svg>

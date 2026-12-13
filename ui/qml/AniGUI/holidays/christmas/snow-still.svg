@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1216" height="220" viewBox="0 0 1216 220">
+  <!-- Stand-in art (see NOTE.md): the snow in design/3.0/screens/Main-Christmas.html's hero, flake for
+       flake. Shown still, instead of falling snow, with Reduce motion on. -->
+  <circle cx="493" cy="83" r="1.5" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="821" cy="128" r="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="146" cy="11" r="3" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="602" cy="210" r="1.5" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="1075" cy="143" r="2.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="363" cy="33" r="2.5" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="62" cy="170" r="2.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="406" cy="48" r="2.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="772" cy="28" r="2.5" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="804" cy="135" r="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="516" cy="127" r="2.5" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="1131" cy="82" r="1.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="648" cy="201" r="2" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="877" cy="159" r="2.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="934" cy="47" r="2" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="541" cy="214" r="1.5" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="104" cy="124" r="2.5" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="1104" cy="171" r="3" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="712" cy="43" r="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="855" cy="57" r="3" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="386" cy="97" r="3" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="666" cy="168" r="2" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="216" cy="21" r="2" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="496" cy="37" r="2.5" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="605" cy="123" r="1.5" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="741" cy="184" r="1.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="679" cy="10" r="2.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="668" cy="45" r="3" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="169" cy="81" r="2" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="608" cy="40" r="2.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="335" cy="90" r="1.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="101" cy="122" r="2" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="752" cy="80" r="1.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="434" cy="114" r="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="131" cy="21" r="1.5" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="355" cy="158" r="2" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="93" cy="145" r="3" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="520" cy="88" r="1.5" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="1093" cy="80" r="3" fill="#FFFFFF" fill-opacity="0.7"/>
+  <circle cx="420" cy="128" r="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="908" cy="111" r="3" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="458" cy="113" r="3" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="886" cy="61" r="3" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="74" cy="15" r="2.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="506" cy="140" r="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  <circle cx="864" cy="72" r="2" fill="#FFFFFF" fill-opacity="0.5"/>
+</svg>
