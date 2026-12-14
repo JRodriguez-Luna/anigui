@@ -1,8 +1,8 @@
 """The built-in player: video inside AniGUI's window.
 
-PlayerHost floats above the pages. On the playing show's page it sits exactly over the
-page's video slot (the theater); anywhere else it shrinks
-to a mini-player in the corner; F makes it fill the screen. The video comes from libmpv
+On the playing show's page the video sits in the page's video slot (the theater) and scrolls
+with it; F makes it fill the screen. Leave the show's page and it pauses, hidden, where it is:
+come back and it waits in its slot. The video comes from libmpv
 (VideoView). Everything else talks to mpv through the same control socket the external
 players use, so progress, skips and auto-play work exactly as before (ui/playback.Session).
 """
@@ -13,7 +13,7 @@ import math
 import random
 import time
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
@@ -24,7 +24,6 @@ from . import festive, theme
 from .motion import reduce_motion, set_quiet
 
 
-MINI_W, MINI_H = 336, 189
 HIDE_AFTER_MS = 2500
 SPEEDS = (0.75, 1.0, 1.25, 1.5, 2.0)
 
@@ -231,14 +230,7 @@ def _icon(p: QPainter, kind: str, c: QPointF, s: float, color: QColor) -> None:
             p.drawLine(QPointF(math.cos(a) * h * 0.55, math.sin(a) * h * 0.55),
                        QPointF(math.cos(a) * h * 0.85, math.sin(a) * h * 0.85))
         p.drawEllipse(QPointF(0, 0), h * 0.6, h * 0.6)
-    elif kind == "pip":
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(pen)
-        p.drawRoundedRect(QRectF(-h * 0.85, -h * 0.65, h * 1.7, h * 1.3), 2, 2)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(color)
-        p.drawRoundedRect(QRectF(0, 0, h * 0.7, h * 0.5), 1.5, 1.5)
-    elif kind in ("full", "unfull", "expand"):
+    elif kind in ("full", "unfull"):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(pen)
         out = kind != "unfull"                  # corners pointing out (enter) or in (leave)
@@ -247,16 +239,6 @@ def _icon(p: QPainter, kind: str, c: QPointF, s: float, color: QColor) -> None:
             arm = -0.4 * h if out else 0.4 * h
             p.drawLine(corner, corner + QPointF(sx * arm, 0))
             p.drawLine(corner, corner + QPointF(0, sy * arm))
-    elif kind == "close":
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(pen)
-        p.drawLine(QPointF(-h * 0.55, -h * 0.55), QPointF(h * 0.55, h * 0.55))
-        p.drawLine(QPointF(h * 0.55, -h * 0.55), QPointF(-h * 0.55, h * 0.55))
-    elif kind == "down":
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(pen)
-        p.drawLine(QPointF(-h * 0.55, -h * 0.25), QPointF(0, h * 0.3))
-        p.drawLine(QPointF(0, h * 0.3), QPointF(h * 0.55, -h * 0.25))
     p.restore()
 
 
@@ -266,8 +248,7 @@ class PlayerControls(QWidget):
     """Everything drawn over the video: title, progress bar, buttons, Skip intro, Up next,
     short messages. Fades in on mouse move, out after a couple of seconds of playing."""
 
-    action = Signal(str)          # play / back10 / fwd10 / next / mute / menu / mini / full / back / close / expand
-    dragBy = Signal(QPointF)      # the mini-player being moved
+    action = Signal(str)          # play / back10 / fwd10 / next / mute / menu / full / back
     seekTo = Signal(float)        # seconds
     skip = Signal()
     upNext = Signal(bool)         # True: play now, False: cancel
@@ -287,7 +268,7 @@ class PlayerControls(QWidget):
         self.countdown: tuple[str, int] | None = None   # ("Episode 6", seconds)
         self.next_title = ""
         self.message: tuple[str, float] | None = None
-        self.mode = "theater"         # theater | mini | full
+        self.mode = "theater"         # theater | full
         self.shown = True
         self.alpha = 1.0
         self.menu_open = False
@@ -311,13 +292,22 @@ class PlayerControls(QWidget):
 
     def set_paused(self, paused: bool) -> None:
         self.paused = paused
-        wanted = paused and theme.HOLIDAY and festive_on("player_snow") and self.mode != "mini"
+        wanted = paused and theme.HOLIDAY and festive_on("player_snow") and self.isVisible()
         if wanted and not reduce_motion():
             self._snow.start()
         else:
             self._snow.stop()
             self.flakes = []
         self.update()
+
+    def showEvent(self, e) -> None:
+        super().showEvent(e)
+        self.set_paused(self.paused)
+
+    def hideEvent(self, e) -> None:
+        super().hideEvent(e)
+        self._snow.stop()                          # (no snow nobody sees)
+        self.flakes = []
 
     def _snow_step(self) -> None:
         w, h = self.width(), self.height()
@@ -344,7 +334,7 @@ class PlayerControls(QWidget):
         self._hide.start()
 
     def _auto_hide(self) -> None:
-        if self.keep_visible() or (self.underMouse() and self.mode == "mini"):
+        if self.keep_visible():
             self._hide.start()
             return
         self._set_shown(False)
@@ -393,7 +383,6 @@ class PlayerControls(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._hits = {}
         r = QRectF(self.rect())
-        mini = self.mode == "mini"
         if theme.HOLIDAY and self.mode != "full":
             self._snow_cap(p, r)
         if self.flakes:
@@ -407,13 +396,13 @@ class PlayerControls(QWidget):
         if a > 0.01:
             p.save()
             p.setOpacity(a)
-            self._paint_controls(p, r, mini)
+            self._paint_controls(p, r)
             p.restore()
-        if self.skip_label and self.mode != "mini":
+        if self.skip_label:
             self._paint_skip(p, r)
         if self.countdown is not None:
-            self._paint_up_next(p, r, mini)
-        if self.message and self.mode != "mini":
+            self._paint_up_next(p, r)
+        if self.message:
             self._paint_message(p, r)
         if theme.HOLIDAY and self.mode == "theater" and festive_on("player_bow"):
             self._bow(p, r)
@@ -456,41 +445,32 @@ class PlayerControls(QWidget):
         p.drawEllipse(QPointF(0, 0), 4, 4)
         p.restore()
 
-    def _paint_controls(self, p: QPainter, r: QRectF, mini: bool) -> None:
+    def _paint_controls(self, p: QPainter, r: QRectF) -> None:
         white, muted = QColor("#FFFFFF"), QColor(255, 255, 255, 190)
-        top_h = 64 if not mini else 44
-        p.fillRect(QRectF(r.left(), r.top(), r.width(), top_h), QColor(0, 0, 0, 90))
-        bottom_h = 92 if not mini else 30
-        p.fillRect(QRectF(r.left(), r.bottom() - bottom_h, r.width(), bottom_h), QColor(0, 0, 0, 120))
-        pad = 16 if not mini else 10
+        p.fillRect(QRectF(r.left(), r.top(), r.width(), 64), QColor(0, 0, 0, 90))
+        p.fillRect(QRectF(r.left(), r.bottom() - 92, r.width(), 92), QColor(0, 0, 0, 120))
+        pad = 16
         cap = 10 if theme.HOLIDAY and self.mode != "full" else 0
-        if mini:
-            top = r.top() + 20 + cap / 2
-            self._button(p, "expand", QPointF(r.left() + 18, top), 16, white)
-            self._button(p, "close", QPointF(r.right() - 18, top), 14, white)
-            self._button(p, "play", r.center(), 34, white, "pause" if not self.paused else "play", circle=True)
-        else:
-            back_w = self._back_chip(p, r, cap, 1.0)
-            p.setFont(theme.font(13, QFont.Weight.DemiBold))
+        back_w = self._back_chip(p, r, cap, 1.0)
+        p.setFont(theme.font(13, QFont.Weight.DemiBold))
+        p.setPen(white)
+        title_rect = QRectF(r.left() + pad + back_w + 10, r.top() + 12 + cap, r.width() - 2 * pad - back_w - 110, 24)
+        p.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(title_rect.width())))
+        if self.chip:
+            p.setFont(theme.font(10, QFont.Weight.Bold))
+            w = p.fontMetrics().horizontalAdvance(self.chip) + 14
+            chip = QRectF(r.right() - pad - w - (34 if theme.HOLIDAY and festive_on("player_bow") else 0),
+                          r.top() + 14 + cap, w, 20)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255, 40))
+            p.drawRoundedRect(chip, 5, 5)
             p.setPen(white)
-            title_rect = QRectF(r.left() + pad + back_w + 10, r.top() + 12 + cap, r.width() - 2 * pad - back_w - 110, 24)
-            p.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                       p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(title_rect.width())))
-            if self.chip:
-                p.setFont(theme.font(10, QFont.Weight.Bold))
-                w = p.fontMetrics().horizontalAdvance(self.chip) + 14
-                chip = QRectF(r.right() - pad - w - (34 if theme.HOLIDAY and festive_on("player_bow") else 0),
-                              r.top() + 14 + cap, w, 20)
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(255, 255, 255, 40))
-                p.drawRoundedRect(chip, 5, 5)
-                p.setPen(white)
-                p.drawText(chip, Qt.AlignmentFlag.AlignCenter, self.chip)
-            if self.paused:
-                self._button(p, "play", r.center(), 54, white, "play", circle=True)
+            p.drawText(chip, Qt.AlignmentFlag.AlignCenter, self.chip)
+        if self.paused:
+            self._button(p, "play", r.center(), 54, white, "play", circle=True)
         # progress bar
-        bar_y = r.bottom() - (62 if not mini else 8)
-        bar = QRectF(r.left() + pad, bar_y, r.width() - 2 * pad, 5 if not mini else 3)
+        bar = QRectF(r.left() + pad, r.bottom() - 62, r.width() - 2 * pad, 5)
         self._hits["bar"] = bar.adjusted(0, -9, 0, 9)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(255, 255, 255, 60))
@@ -502,19 +482,16 @@ class PlayerControls(QWidget):
                 p.fillRect(QRectF(x0, bar.top(), max(2.0, x1 - x0), bar.height()), QColor(255, 255, 255, 110))
             frac = max(0.0, min(1.0, (self.position or 0) / self.duration))
             festive.progress_bar(p, bar, frac, theme.ACCENT)
-            if not mini:
-                kx = bar.left() + bar.width() * frac
-                if theme.HOLIDAY:
-                    festive.ornament(p, QPointF(kx, bar.center().y()), 7.5, True)
-                else:
-                    p.setBrush(white)
-                    p.setPen(Qt.PenStyle.NoPen)
-                    p.drawEllipse(QPointF(kx, bar.center().y()), 6.5, 6.5)
-                if self.hover == "bar" and self.hover_x is not None:
-                    t = (self.hover_x - bar.left()) / bar.width() * self.duration
-                    self._tooltip(p, QPointF(self.hover_x, bar.top() - 16), fmt_time(t))
-        if mini:
-            return
+            kx = bar.left() + bar.width() * frac
+            if theme.HOLIDAY:
+                festive.ornament(p, QPointF(kx, bar.center().y()), 7.5, True)
+            else:
+                p.setBrush(white)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.drawEllipse(QPointF(kx, bar.center().y()), 6.5, 6.5)
+            if self.hover == "bar" and self.hover_x is not None:
+                t = (self.hover_x - bar.left()) / bar.width() * self.duration
+                self._tooltip(p, QPointF(self.hover_x, bar.top() - 16), fmt_time(t))
         y = r.bottom() - 30
         x = r.left() + pad + 10
         icons = [("play", "pause" if not self.paused else "play", 22), ("back10", "back10", 22),
@@ -531,7 +508,7 @@ class PlayerControls(QWidget):
             p.drawText(QRectF(x + 120, y - 10, 160, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                        ("❄ " if theme.HOLIDAY else "☾ ") + self.sleep_text)
         x = r.right() - pad - 10
-        for name, icon in (("full", "unfull" if self.mode == "full" else "full"), ("mini", "pip"), ("menu", "gear")):
+        for name, icon in (("full", "unfull" if self.mode == "full" else "full"), ("menu", "gear")):
             self._button(p, name, QPointF(x, y), 20, white, icon)
             x -= 40
 
@@ -611,20 +588,9 @@ class PlayerControls(QWidget):
             p.drawText(box.adjusted(0, 0, -14, 0), Qt.AlignmentFlag.AlignCenter, text)
             _icon(p, "next", QPointF(box.right() - 18, box.center().y()), 12, QColor("#FFFFFF"))
 
-    def _paint_up_next(self, p: QPainter, r: QRectF, mini: bool) -> None:
+    def _paint_up_next(self, p: QPainter, r: QRectF) -> None:
         label, secs = self.countdown
         holiday = theme.HOLIDAY
-        if mini:
-            box = QRectF(r.left() + 8, r.bottom() - 40, r.width() - 16, 30)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(theme.SURFACE_2))
-            p.drawRoundedRect(box, 7, 7)
-            p.setFont(theme.font(11, QFont.Weight.Bold))
-            p.setPen(QColor(theme.TEXT))
-            p.drawText(box.adjusted(10, 0, -10, 0), Qt.AlignmentFlag.AlignVCenter,
-                       f"{'Unwrap' if holiday else 'Up next'}: {label} in {secs} s")
-            self._hits["upnext:play"] = box
-            return
         box = QRectF(r.right() - 16 - 236, r.bottom() - 92 - 132, 236, 124)
         p.setPen(QPen(QColor("#5A2629" if holiday else theme.BORDER), 1))
         p.setBrush(QColor(theme.SURFACE_2))
@@ -700,14 +666,6 @@ class PlayerControls(QWidget):
     def mouseMoveEvent(self, e) -> None:
         self.poke()
         pos = e.position()
-        press = getattr(self, "_press", None)
-        if press is not None and e.buttons() & Qt.MouseButton.LeftButton:
-            delta = e.globalPosition() - press
-            if self._moved or abs(delta.x()) + abs(delta.y()) > 5:
-                self._moved = True
-                self._press = e.globalPosition()
-                self.dragBy.emit(delta)
-                return
         self.hover = self._hit(pos)
         self.hover_x = pos.x()
         if self.dragging:
@@ -736,23 +694,14 @@ class PlayerControls(QWidget):
             self.skip.emit()
         elif hit.startswith("upnext:"):
             self.upNext.emit(hit == "upnext:play")
-        elif self.mode == "mini":
-            self._press = e.globalPosition()           # a drag moves it; a click opens the show
-            self._moved = False
         elif not was_hidden:
             self.action.emit("play")         # click the picture: pause / play
 
     def mouseReleaseEvent(self, _e) -> None:
         self.dragging = False
-        if getattr(self, "_press", None) is not None:
-            if not self._moved:
-                self.action.emit("expand")
-            self._press = None
 
     def mouseDoubleClickEvent(self, e) -> None:
-        if self._hit(e.position()):
-            return
-        if self.mode != "mini":
+        if not self._hit(e.position()):
             self.action.emit("full")
 
 
@@ -767,12 +716,10 @@ _prefs: dict[str, bool] = {}
 # -- the host -----------------------------------------------------------------------------------------
 
 class PlayerHost(QWidget):
-    """Floats above the pages and places the video where it belongs."""
+    """Places the video where it belongs: in its show's page, filling the window, or away."""
 
     closed = Signal()
-    expandRequested = Signal()       # mini-player clicked: go back to the show
     backRequested = Signal()         # the player's Back
-    modeChanged = Signal(str)
     momentSaved = Signal()           # Moments (2.0)
 
     def __init__(self, ctx, parent: QWidget) -> None:
@@ -780,10 +727,8 @@ class PlayerHost(QWidget):
         self.ctx = ctx
         self.session = None
         self.video: QWidget | None = None
-        self.mode = "hidden"
-        self.slot = None                 # callable -> (slot rect, visible rect) in my parent's coords, or None
-        self.slot_widget = None          # callable -> the page's video slot (I sit inside it on the show page)
-        self.mini_pos: QPointF | None = None
+        self.mode = "hidden"             # hidden (no video) | away | theater | full
+        self.slot = None                 # callable -> the playing show's video slot, when its page is open
         self.widget_controls = PlayerControls(self)       # 2.x; the 3.0 player brings its own (QuickPlayer)
         self.controls = self.widget_controls
         self._connect_controls(self.controls)
@@ -805,7 +750,11 @@ class PlayerHost(QWidget):
         self._tracks: list[dict] = []
         self._speed = 1.0
         self._was_maximized = False
-        self.home = parent                    # the window's pages (the corner and full screen)
+        # Leaving is settled once the pages are (0 ms): one show's page giving way to the next
+        # (auto-play into another show) passes through "no slot" without leaving
+        self._leaving = QTimer(self, singleShot=True, interval=0)
+        self._leaving.timeout.connect(self._go_away)
+        self.home = parent                    # the window's pages (full screen covers them)
         self.hide()
         self._refresh_prefs()
         ctx.events.changed.connect(lambda key, _v: key.startswith("player_") and self._refresh_prefs())
@@ -815,7 +764,6 @@ class PlayerHost(QWidget):
         c.seekTo.connect(lambda t: self._cmd("seek", f"{t:.2f}", "absolute"))
         c.skip.connect(self._skip)
         c.upNext.connect(self._up_next)
-        c.dragBy.connect(self._drag_mini)
 
     def _refresh_prefs(self) -> None:
         for key in ("player_lights", "player_snow", "player_bow"):
@@ -849,8 +797,8 @@ class PlayerHost(QWidget):
         self.controls.segments = []
         self.controls.skip_label = None
         self.controls.countdown = None
-        if self.mode in ("hidden",):
-            self.mode = "pending"
+        if self.mode == "hidden":
+            self.mode = "away"
         self.place()
 
     def attach(self, session) -> None:
@@ -913,6 +861,7 @@ class PlayerHost(QWidget):
         self.controls.sleep_text = ""
         if self.mode == "full":
             self._leave_full()
+        self._leaving.stop()
         self.stop_engine()
         self.session = None
         self.mode = "hidden"
@@ -945,12 +894,14 @@ class PlayerHost(QWidget):
             if (c.skip_label, len(c.segments)) != before[1:] or c.countdown is not None:
                 c.update()
             elif c.alpha > 0.01 and int(c.position) != before[0]:
-                band = 100 if c.mode != "mini" else 40
-                c.update(0, max(0, c.height() - band), c.width(), band)
+                c.update(0, max(0, c.height() - 100), c.width(), 100)
             return
         elif name == "duration" and isinstance(value, (int, float)):
             c.duration = float(value)
         elif name == "pause":
+            if value is not True and self.mode == "away":
+                self._cmd("set_property", "pause", True)  # (media keys, a Play found meanwhile): it waits
+                return
             c.set_paused(value is True)
             if c.paused:
                 c.poke()
@@ -1022,18 +973,12 @@ class PlayerHost(QWidget):
             self._cmd("cycle", "mute")
         elif name == "menu":
             self._menu()
-        elif name in ("mini", "down"):
-            self.set_mode("mini", forced=True)
         elif name == "back":
             if self.mode == "full":
-                self.set_mode("theater", forced=True)
+                self.set_mode("theater")
             self.backRequested.emit()
-        elif name == "expand":
-            self.expandRequested.emit()
-        elif name == "close":
-            self.close_player()
         elif name == "full":
-            self.set_mode("theater" if self.mode == "full" else "full", forced=True)
+            self.set_mode("theater" if self.mode == "full" else "full")
 
     def _play_next(self) -> None:
         s = self.session
@@ -1070,7 +1015,7 @@ class PlayerHost(QWidget):
             self._skip()
         elif key == Qt.Key.Key_Escape:
             if self.mode == "full":
-                self.set_mode("theater", forced=True)
+                self.set_mode("theater")
             elif c.countdown:
                 self._up_next(False)
             else:
@@ -1143,6 +1088,8 @@ class PlayerHost(QWidget):
                 act.setCheckable(True)
                 act.setChecked(bool(self.ctx.pref(key, True)))
                 act.toggled.connect(lambda on, k=key: self.ctx.set_pref(k, on))
+        menu.addSeparator()
+        menu.addAction("Close player").triggered.connect(self.close_player)
         self.controls.menu_open = True
         menu.aboutToHide.connect(lambda: setattr(self.controls, "menu_open", False))
         gear = self.controls._hits.get("btn:menu")
@@ -1159,8 +1106,8 @@ class PlayerHost(QWidget):
 
     # -- placing ---------------------------------------------------------------------------------
 
-    def set_mode(self, mode: str, forced: bool = False) -> None:
-        """theater | mini | full. A forced mini sticks until you go back to the show."""
+    def set_mode(self, mode: str) -> None:
+        """theater | full."""
         if mode == self.mode:
             return
         if self.mode == "full" and mode != "full":
@@ -1169,10 +1116,7 @@ class PlayerHost(QWidget):
             win = self.window()
             self._was_maximized = win.isMaximized()
             win.showFullScreen()
-        self.forced_mini = forced and mode == "mini"
-        self.mode = mode
-        self.controls.mode = mode
-        self.modeChanged.emit(mode)
+        self.mode = self.controls.mode = mode
         self.place()
 
     def _maybe_battery_hint(self) -> None:
@@ -1208,51 +1152,42 @@ class PlayerHost(QWidget):
         self.controls.unsetCursor()
 
     def place(self) -> None:
-        """Put the video where it belongs right now."""
+        """Put the video where it belongs right now: filling the window, in its show's page (part
+        of the page, so it scrolls with it), or away. Every way of leaving the show's page ends
+        up here, so this is where leaving pauses the episode."""
         if self.video is None:
             self.hide()
             return
-        parent = self.home
-        target = None
-        slot = self.slot() if self.slot else None
-        if self.mode == "full":
-            target = parent.rect()
-        elif slot is not None and not getattr(self, "forced_mini", False):
-            rect, visible = slot
-            shown = rect.intersected(visible)
-            if shown.height() >= rect.height() * 0.35:
-                self._set_mode_quiet("theater")
-                target = rect
-        if target is None and self.mode != "full":
-            self._set_mode_quiet("mini")
-            area = parent.rect()
-            w, h = MINI_W, MINI_H
-            if self.mini_pos is None:
-                x, y = area.right() - w - 24, area.bottom() - h - 24
-            else:
-                x = max(area.left() + 8, min(area.right() - w - 8, self.mini_pos.x()))
-                y = max(area.top() + 8, min(area.bottom() - h - 8, self.mini_pos.y()))
-            target = QRect(int(x), int(y), w, h)
+        holder = self.home if self.mode == "full" else (self.slot() if self.slot else None)
+        if holder is None:
+            self._leaving.start()
+            return
+        self._leaving.stop()
+        if self.mode != "full":
+            self.mode = self.controls.mode = "theater"
         self._cover(self.mode == "full")
-        holder = self.slot_widget() if (self.mode == "theater" and self.slot_widget) else None
-        if holder is not None:
-            # On the show page the video is part of the page (inside its slot), so it scrolls
-            # with it and nothing floats over the page: scrolling can reuse what's drawn (2.0)
-            moved = self._move_to(holder)
-            target = holder.rect()
-        else:
-            moved = self._move_to(self.home)
-        inner = QRect(0, 0, target.width(), target.height())
-        self.setGeometry(target)
+        moved = self._move_to(holder)
+        inner = holder.rect()
+        self.setGeometry(inner)
         self.video.setGeometry(inner)
         self.controls.setGeometry(inner)
-        self.controls.mode = self.mode
         if self.battery_hint.isVisible():
             self.battery_hint.place()
         if moved or self.isHidden():
             self.show()
             self.raise_()
             self.video.show()
+
+    def _go_away(self) -> None:
+        """You left the show's page: the episode waits, paused where it is, for you to come back
+        (and Up next doesn't start the next one meanwhile)."""
+        if self.mode == "away":
+            return
+        self.mode = self.controls.mode = "away"
+        self.hide()
+        if self.session is not None:
+            self._cmd("set_property", "pause", True)
+            self.session.hold()
 
     def _move_to(self, parent: QWidget) -> bool:
         if self.parentWidget() is parent:
@@ -1270,18 +1205,6 @@ class PlayerHost(QWidget):
         self.setParent(parent)
         if had:
             self.setFocus()
-
-    def _set_mode_quiet(self, mode: str) -> None:
-        if self.mode != mode:
-            self.mode = mode
-            self.controls.mode = mode
-            self.modeChanged.emit(mode)
-
-    def _drag_mini(self, delta: QPointF) -> None:
-        if self.mode != "mini":
-            return
-        self.mini_pos = QPointF(self.pos()) + delta
-        self.place()
 
     def three_player(self) -> bool:
         """The 3.0 player (preview) is playing."""

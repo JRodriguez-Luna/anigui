@@ -65,8 +65,10 @@ drawn for AniGUI or come from asset packs whose licence allows use in an app.
 ## Changed since the wireframes
 
 - Player (Nov 28, 2026): the developer removed the episode-list button and picture in picture (the
-  floating window). The bottom-right group is subtitles and full screen only; the mini-player
-  has expand and close. `Player.png` still shows the old buttons.
+  floating window). The bottom-right group is subtitles and full screen only. `Player.png` still
+  shows the old buttons.
+- Player (Dec 13, 2026): the developer removed the mini-player. Leaving a show pauses the
+  episode; coming back shows it in its place, paused. Close player is in the menu.
 
 ## Decided
 

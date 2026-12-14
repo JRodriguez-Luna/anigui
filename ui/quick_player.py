@@ -18,7 +18,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QPointF, QRectF, QTimer, QUrl, Qt, Signal, Slot
+from PySide6.QtCore import Property, QObject, QRectF, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QColor, QFontDatabase, QOpenGLContext
 from PySide6.QtQml import QmlElement
 from PySide6.QtQuick import QQuickItem, QQuickWindow, QSGRendererInterface
@@ -214,7 +214,6 @@ class PlayerState(ViewState):
     seeked = Signal(float)
     skipped = Signal()
     answered = Signal(bool)          # Up next: play now / cancel
-    dragged = Signal(float, float)
     wantFocus = Signal()
 
     showTitle, showTitleChanged = _prop("showTitle", str, "")
@@ -257,10 +256,6 @@ class PlayerState(ViewState):
     def upNext(self, play: bool) -> None:
         self.answered.emit(play)
 
-    @Slot(float, float)
-    def drag(self, dx: float, dy: float) -> None:
-        self.dragged.emit(dx, dy)
-
     @Slot()
     def focusHost(self) -> None:
         self.wantFocus.emit()
@@ -279,7 +274,6 @@ class QuickPlayer(QQuickWidget):
     signals PlayerHost uses), so PlayerHost can use it for both."""
 
     action = Signal(str)
-    dragBy = Signal(QPointF)
     seekTo = Signal(float)
     skip = Signal()
     upNext = Signal(bool)
@@ -297,7 +291,6 @@ class QuickPlayer(QQuickWidget):
         s.seeked.connect(self.seekTo)
         s.skipped.connect(self.skip)
         s.answered.connect(self.upNext)
-        s.dragged.connect(lambda dx, dy: self.dragBy.emit(QPointF(dx, dy)))
         s.wantFocus.connect(lambda: self.parentWidget() is not None and self.parentWidget().setFocus())
         self.chip = ""                                   # (SUB/DUB: the 3.0 design leaves it out)
         self.alpha = 1.0                                 # (PlayerControls' fade; QML fades itself)

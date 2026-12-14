@@ -11,13 +11,12 @@ Item {
     width: 1280
     height: 800
 
-    readonly property string mode: player.mode                    // theater | full | mini
-    readonly property bool small: mode === "mini"
+    readonly property string mode: player.mode                    // theater | full
     readonly property bool counting: player.countdownSecs >= 0
     property bool shown: true
     property bool overControls: false
     readonly property bool keep: player.paused || player.menuOpen || seekArea.pressed || counting
-                                 || overControls || (small && pictureArea.containsMouse)
+                                 || overControls
 
     function clock(s) {
         if (!(s >= 0)) return "--:--"
@@ -54,36 +53,20 @@ Item {
         onTriggered: if (root.keep) restart(); else root.shown = false
     }
 
-    // -- the picture: click pauses, double-click goes full screen, drag moves the small player ------
+    // -- the picture: click pauses, double-click goes full screen ------------------------------------
     MouseArea {
-        id: pictureArea
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: root.mode === "full" && !root.shown ? Qt.BlankCursor : Qt.ArrowCursor
         property bool wasHidden: false
-        property point pressedAt
-        property bool moved: false
-        onPositionChanged: (m) => {
-            root.poke()
-            if (!pressed || !root.small) return
-            var g = mapToGlobal(m.x, m.y)
-            var dx = g.x - pressedAt.x, dy = g.y - pressedAt.y
-            if (!moved && Math.abs(dx) + Math.abs(dy) > 4) moved = true
-            if (moved && root.mode === "mini") { player.drag(dx, dy); pressedAt = g }
-        }
-        onPressed: (m) => {
+        onPositionChanged: root.poke()
+        onPressed: {
             wasHidden = !root.shown
             root.poke()
             player.focusHost()
-            pressedAt = mapToGlobal(m.x, m.y)
-            moved = false
         }
-        onReleased: {
-            if (!root.small) return
-            if (!moved) player.act("expand")
-        }
-        onClicked: if (!root.small && !wasHidden) player.act("play")
-        onDoubleClicked: if (root.mode !== "mini") player.act("full")
+        onClicked: if (!wasHidden) player.act("play")
+        onDoubleClicked: player.act("full")
     }
 
     // -- everything over the picture -------------------------------------------------------------------
@@ -97,17 +80,15 @@ Item {
 
         Rectangle {                                // concept A: a gradient behind the bottom only
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: root.small ? parent.height * 0.5 : Math.min(Theme.gradientHeight, parent.height * 0.3)
+            height: Math.min(Theme.gradientHeight, parent.height * 0.3)
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "transparent" }
                 GradientStop { position: 1.0; color: Theme.gradientBottom }
             }
         }
 
-        // ---- show page and full screen (the design) ----
         Glass {                                    // ‹ Show title · Episode 6
             id: backPill
-            visible: !root.small
             backdrop: video
             radius: height / 2
             x: 20; y: 20; height: 46
@@ -143,7 +124,7 @@ Item {
         }
 
         Glass {                                    // paused: a big play in the middle
-            visible: !root.small && player.paused
+            visible: player.paused
             backdrop: video
             anchors.centerIn: parent
             width: 76; height: 76; radius: 38
@@ -153,7 +134,6 @@ Item {
 
         Item {                                     // seek bar
             id: seek
-            visible: !root.small
             anchors { left: parent.left; right: parent.right; leftMargin: 32; rightMargin: 32; bottom: parent.bottom; bottomMargin: 92 }
             height: 16
             readonly property real frac: player.duration > 0 ? Math.max(0, Math.min(1, root.position / player.duration)) : 0
@@ -213,7 +193,6 @@ Item {
         }
 
         Item {                                     // the two glass pills
-            visible: !root.small
             anchors { left: parent.left; right: parent.right; leftMargin: 32; rightMargin: 32; bottom: parent.bottom; bottomMargin: 24 }
             height: 54
 
@@ -283,55 +262,15 @@ Item {
                 }
             }
         }
-
-        // ---- the mini-player ----
-        Item {
-            visible: root.small
-            anchors.fill: parent
-            IconButton {
-                x: 6; y: 6
-                label: "Open the show"
-                path: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
-                onClicked: root.act("expand")
-            }
-            IconButton {
-                anchors { right: parent.right; rightMargin: 6; top: parent.top; topMargin: 6 }
-                label: "Close the player"
-                path: "M6 6l12 12M18 6 6 18"
-                onClicked: root.act("close")
-            }
-            Row {
-                anchors.centerIn: parent
-                spacing: root.width >= 420 ? 28 : 18
-                Glass {
-                    backdrop: video
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: root.width < 420 ? 56 : 64; height: width; radius: width / 2
-                    Icon {
-                        anchors.centerIn: parent
-                        anchors.horizontalCenterOffset: player.paused ? 2 : 0
-                        size: 24
-                        fillPath: player.paused ? "M7 4v16l13-8z" : "M7 4h3.5v16H7zM13.5 4H17v16h-3.5z"
-                    }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.act("play") }
-                }
-            }
-            Rectangle {                            // a thin bar along the bottom
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
-                height: 3; radius: 1.5
-                color: Theme.seekTrack
-                Rectangle { width: parent.width * seek.frac; height: parent.height; radius: parent.radius; color: Theme.accent }
-            }
-        }
     }
 
     // -- shown whether or not the controls are --------------------------------------------------------
     Glass {                                        // Skip intro / recap / credits
         id: skipButton
-        visible: player.skipLabel !== "" && root.mode !== "mini"
+        visible: player.skipLabel !== ""
         backdrop: video
         radius: height / 2
-        anchors { right: parent.right; rightMargin: 32; bottom: parent.bottom; bottomMargin: root.small ? 16 : 120 }
+        anchors { right: parent.right; rightMargin: 32; bottom: parent.bottom; bottomMargin: 120 }
         height: 44
         width: skipRow.implicitWidth + 36 + 2
         Row {
@@ -359,7 +298,7 @@ Item {
 
     Glass {                                        // Up next
         id: upNext
-        visible: root.counting && !root.small
+        visible: root.counting
         backdrop: video
         radius: Theme.radiusL
         anchors { right: parent.right; rightMargin: 32; bottom: parent.bottom; bottomMargin: skipButton.visible ? 176 : 120 }
@@ -399,27 +338,11 @@ Item {
         }
     }
 
-    Rectangle {                                    // Up next, in the mini-player: one line
-        visible: root.counting && root.small
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8; bottomMargin: 16 }
-        height: 30; radius: Theme.radiusS
-        color: Theme.surface4
-        Text {
-            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-            text: "Up next: " + player.countdownLabel + " in " + player.countdownSecs + " s"
-            color: Theme.text
-            font { family: Theme.font; pixelSize: Theme.size12; weight: Font.DemiBold }
-        }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: player.upNext(true) }
-    }
-
     Glass {                                        // short messages ("That's the last episode")
-        visible: player.message !== "" && root.mode !== "mini"
+        visible: player.message !== ""
         backdrop: video
         radius: height / 2
-        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: root.small ? 52 : 20 }
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 20 }
         height: 40
         width: messageText.implicitWidth + 36
         Text {

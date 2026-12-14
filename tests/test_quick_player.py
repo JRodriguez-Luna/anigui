@@ -71,15 +71,13 @@ def test_what_you_do_comes_back_as_the_2x_actions(view):
     view.seekTo.connect(lambda t: got.append(("seek", t)))
     view.skip.connect(lambda: got.append(("skip",)))
     view.upNext.connect(lambda play: got.append(("upnext", play)))
-    view.dragBy.connect(lambda d: got.append(("drag", d.x(), d.y())))
     s = view.state
     s.act("full")
     s.seek(300.0)
     s.skip()
     s.upNext(True)
-    s.drag(5.0, -3.0)
     s.menuAt(10, 20, 44, 44)
-    assert got == [("action", "full"), ("seek", 300.0), ("skip",), ("upnext", True), ("drag", 5.0, -3.0)]
+    assert got == [("action", "full"), ("seek", 300.0), ("skip",), ("upnext", True)]
     assert view._hits["btn:menu"].topLeft().toPoint() == QPoint(10, 20)
 
 
@@ -219,3 +217,41 @@ def test_no_episode_list_or_floating_window_in_the_preview(win):
     host.video.state.act("list")
     host.video.state.act("popout")
     assert host.mode != "pop" and not hasattr(host, "popout") and not hasattr(host, "drawer")
+
+
+def test_no_mini_player_in_the_preview(view):
+    """Removed from both players (Dec 2026): no small player, its buttons, its Up next line or drag."""
+    from pathlib import Path
+    qml = (Path(quick_player.__file__).parent / "qml" / "Player.qml").read_text()
+    for gone in ('"mini"', "Close the player", "Open the show", 'act("expand")', 'act("close")', "player.drag"):
+        assert gone not in qml, gone
+    assert not hasattr(view.state, "drag") and not hasattr(view, "dragBy")
+
+
+def test_the_preview_pauses_when_you_leave_and_waits_in_place(win):
+    win.ctx.set_pref("new_player", True)
+    mpv = play_inside(win)
+    host, pause = win.player_host, ["set_property", "pause", True]
+    assert host.three_player()
+    mpv.set_prop("duration", 1440.0)
+    mpv.set_prop("pause", False)
+    mpv.set_prop("time-pos", 600.0)
+    assert pump(lambda: host.mode == "theater" and host.controls.position == 600.0)
+    sb = win.detail.verticalScrollBar()
+    sb.setValue(sb.maximum())                                                 # scrolling: it keeps playing
+    pump(lambda: False, 0.2)
+    assert host.mode == "theater" and host.parentWidget() is win.detail.theater.slot and pause not in mpv.commands
+    sb.setValue(0)
+    win.nav_buttons["library"].click()                                      # leave: it pauses, hidden
+    assert pump(lambda: host.mode == "away" and not host.isVisible() and pause in mpv.commands)
+    mpv.set_prop("pause", True)
+    assert pump(lambda: host.controls.paused)
+    win.back()                                                                # back: in its place, paused
+    assert pump(lambda: host.mode == "theater" and host.isVisible() and host.parentWidget() is win.detail.theater.slot)
+    pump(lambda: False, 0.3)
+    assert host.controls.paused and host.controls.position == 600.0
+    assert not any(c[:2] == ["cycle", "pause"] or c == ["set_property", "pause", False] for c in mpv.commands)
+    host.video.state.act("full")                                              # full screen as before
+    assert host.mode == "full" and host.geometry() == win.centralWidget().rect()
+    win._escape()
+    assert pump(lambda: host.mode == "theater" and host.parentWidget() is win.detail.theater.slot)

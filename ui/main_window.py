@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import html
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QMessageBox, QButtonGroup, QHBoxLayout, QInputDialog, QLabel, QMenu, QMainWindow, QPushButton, QScrollArea, QStackedWidget,
@@ -194,7 +194,7 @@ class MainWindow(QMainWindow):
         self.toast = Toast(central)
         self.flurry = Flurry(central)
         self.fireworks = Fireworks(central)
-        # The built-in player floats above the pages (on the show page, in the corner, or full screen)
+        # The built-in player: in the playing show's page, or full screen
         self.player_host = PlayerHost(ctx, central)
         self.now_playing = NowPlayingBridge(ctx, self.playback, self.player_host, self)
         # Decorations hold still while you're in another app (2.0.1)
@@ -203,9 +203,7 @@ class MainWindow(QMainWindow):
         if app is not None:
             app.applicationStateChanged.connect(self._app_state)
         self.player_host.slot = self._player_slot
-        self.player_host.slot_widget = lambda: self.detail.theater.slot    # (the player plays on the 2.x show page)
         self.player_host.closed.connect(self._sync_theater)
-        self.player_host.expandRequested.connect(self._expand_player)
         self.player_host.backRequested.connect(self._player_back)
         # Rewatch mode: auto-play moving on moves your rewatch place too
         self.playback.episodeChanged.connect(
@@ -235,7 +233,7 @@ class MainWindow(QMainWindow):
         self._lists_changed()
         self.playback.started.connect(lambda *_: self._local_changed())
         self.playback.started.connect(self._on_play_started)
-        self.playback.episodeChanged.connect(lambda *_: self._sync_theater())
+        self.playback.episodeChanged.connect(self._episode_changed)
         self.playback.sessionEnded.connect(self._local_changed)
         self.playback.episodeChanged.connect(lambda *_: self._local_changed())
         self.playback.notice.connect(lambda text, err: self.toast.show_message(text, error=err))
@@ -371,7 +369,7 @@ class MainWindow(QMainWindow):
         page = DetailPage(self.ctx, self.playback)
         self._wire_show_page(page)
         page.theater.slot.moved.connect(self.player_host.place)
-        page.verticalScrollBar().valueChanged.connect(lambda _v: self.player_host.place())
+        page.theaterChanged.connect(self.player_host.place)
         return page
 
     def _make_quick(self):
@@ -399,7 +397,7 @@ class MainWindow(QMainWindow):
 
     def open_page(self, page: QWidget) -> None:
         """You asked for this page (the sidebar, the Go menu or its key). Search puts the cursor
-        in its box; Back to Search doesn't, so Space still pauses the mini-player there."""
+        in its box; Back to Search doesn't, so Space can't type over your search."""
         self.go(page)
         if self._key(page) != "search":
             return
@@ -904,7 +902,7 @@ class MainWindow(QMainWindow):
     def _escape(self) -> None:
         host = self.player_host
         if host.active and host.mode == "full":
-            host.set_mode("theater", forced=True)
+            host.set_mode("theater")
         elif host.active and host.controls.countdown:
             host._up_next(False)
         elif self._is_show_page(self.stack.currentWidget()):
@@ -913,12 +911,23 @@ class MainWindow(QMainWindow):
     def _on_play_started(self, anime_id: str, episode: str, kind: str) -> None:
         if kind == "anigui" and self.playback.session is not None:
             self.player_host.attach(self.playback.session)
-            self.player_host.forced_mini = False
             quick = self.built("quick")
             if quick is not None and self.stack.currentWidget() is quick and quick.anime_id == anime_id:
                 # Play on the 3.0 page: the player plays in the 2.x page's theater, as before
                 self._reopen(self.ctx.store.get_show(anime_id), checked=True)
             self.player_host.setFocus()
+        self._sync_theater()
+
+    def _episode_changed(self, anime_id: str, _episode: str) -> None:
+        """Auto-play moved on. To another show (its next season, your queue) while you watch:
+        that show's page comes with it, so the video stays on screen."""
+        host = self.player_host
+        if host.mode in ("theater", "full") and self.detail.anime_id != anime_id:
+            show = self.ctx.store.get_show(anime_id)
+            if self.stack.currentWidget() is self.detail and self.detail.current_item is not None:
+                self.show_history.append(self.detail.current_item)
+                del self.show_history[:-30]
+            self._reopen(show or (anime_id, host.session.now.title, None))
         self._sync_theater()
 
     def _playing_show(self) -> str | None:
@@ -948,37 +957,16 @@ class MainWindow(QMainWindow):
             self.ambient.follow(None)
 
     def _player_slot(self):
+        """Where the video goes: the playing show's page, while it's the page on screen."""
         d = self.built("detail")
         if d is None or self.stack.currentWidget() is not d or not d.theater_on or not self.player_host.active:
             return None
-        central = self.centralWidget()
-        slot = d.theater.slot
-        rect = QRect(slot.mapTo(central, QPoint(0, 0)), slot.size())
-        vp = d.viewport()
-        visible = QRect(vp.mapTo(central, QPoint(0, 0)), vp.size())
-        if d._bar_room:                                   # (the bar's strip counts as on screen)
-            visible.setTop(visible.top() - d.sticky.height())
-        return rect, visible
+        return d.theater.slot
 
     def _player_back(self) -> None:
-        """The player's Back: leave the show page (the episode keeps playing in the corner)."""
+        """The player's Back: leave the show page (the episode pauses and waits there)."""
         if self._showing("detail"):
             self.back()
-
-    def _expand_player(self) -> None:
-        """The mini-player was clicked: back to the show it's playing."""
-        aid = self._playing_show()
-        if aid is None:
-            return
-        self.player_host.forced_mini = False
-        detail = self.built("detail")
-        if detail is not None and detail.anime_id == aid and not self._showing("quick"):
-            self.go(detail)
-        else:
-            show = self.ctx.store.get_show(aid)
-            if show is not None:
-                self.open_item(show)
-        self._sync_theater()
 
     # -- holiday theme --------------------------------------------------------------------
 
