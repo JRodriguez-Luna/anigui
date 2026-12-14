@@ -191,15 +191,15 @@ def store_reads(ctx) -> None:
     conn = ctx.store._conn()
     statements: list[str] = []
     conn.set_trace_callback(statements.append)
-    ctx.store.owned_shows()
+    ctx.store.your_shows(locked=True)
     ctx.store.list_members()
     conn.set_trace_callback(None)
-    parts: dict[str, list[float]] = {"owned_shows (SQL)": [], "list_members (SQL)": [], "lists (SQL)": [],
+    parts: dict[str, list[float]] = {"your_shows (SQL)": [], "list_members (SQL)": [], "lists (SQL)": [],
                                      "kept AniList details (SQL + JSON)": [], "refresh, all of it": []}
     page = ctx.win.quick_library
     for _ in range(20):
         t0 = time.perf_counter()
-        shows = ctx.store.owned_shows()
+        shows = ctx.store.your_shows(locked=True)
         t1 = time.perf_counter()
         ctx.store.list_members()
         t2 = time.perf_counter()
@@ -234,15 +234,15 @@ def run_switch() -> None:
     model = page.model
 
     def expected() -> list[str]:
-        shows, lists, members, kept, aired = model._data
-        view = library_view(LibraryState(shows, lists, members, kept, aired, frozenset(model.hidden()), hiding(ctx),
-                                         model.list_id, model.sort, model.filters))
+        shows, lists, members, kept, aired, saved, downloaded = model._data
+        view = library_view(LibraryState(shows, lists, members, kept, aired, saved, downloaded, frozenset(model.hidden()),
+                                         hiding(ctx), model.list_id, model.sort, model.filters))
         return [c.key for c in view.cards]
 
     timed: dict[str, list[float]] = {"open Library (from Home)": [], "chip": [], "sort": [], "filter": []}
     handled: dict[str, list[float]] = {k: [] for k in timed}
     wrong = missing = 0
-    chips = [c.key for c in page.chips.items]
+    chips = [c.key for c in page.chips.items if c.kind != "new"]       # ("+" opens a window: not a switch)
     sorts = ["added", "rating", "title", "watched"]
     for run in range(ARGS.runs):
         cases = [("open Library (from Home)", lambda: (win.open_tab("home"), pump(0.3)), open_library)]

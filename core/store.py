@@ -275,25 +275,20 @@ class ContinueItem:
 
 @dataclass(frozen=True)
 class YourShow:
-    """A show that's yours, as 3.0's Search lists it: where you are with it and where you keep it."""
+    """A show that's yours, as 3.0's Search and Library list it: where you are with it, where you
+    keep it, and what Library sorts and filters by."""
     show: Show
     last: Progress | None        # the episode you touched last
     rewatch: str | None          # the episode up next while you're rewatching it
     first_list: str | None       # the first of your lists it's in, in their order (Saved and locked lists aside)
     mature: bool                 # 18+, as far as it's been looked up
     allowed: bool                # "Don't ask again for this show"
-
-
-@dataclass(frozen=True)
-class OwnedShow:
-    """A show in your Library, as 3.0's Library lists it."""
-    show: Show
-    added: float                 # when it became yours: saved, listed, rated, tagged or noted, the latest
+    added: float                 # when it became yours: saved, listed, rated, tagged, noted or queued, the
+                                 # latest; a show you've only watched: when you first watched it
     watched_at: float | None     # the last time you watched any of it
     watched: int                 # episodes finished
     rating: int | None           # 1..10 half stars
-    mature: bool                 # 18+, as far as it's been looked up
-    allowed: bool                # "Don't ask again for this show"
+    tags: tuple[str, ...]        # your tags on it
 
 
 class Store:
@@ -501,23 +496,6 @@ class Store:
                ORDER BY mine DESC""").fetchall()
         return [_show(r) for r in rows]
 
-    def owned_shows(self) -> list[OwnedShow]:
-        """library_all's shows with what 3.0's Library shows and sorts by, in one query."""
-        rows = self._conn().execute(
-            """WITH done AS (SELECT anime_id, SUM(completed) AS n, MAX(updated_at) AS at FROM progress GROUP BY anime_id),
-                    listed AS (SELECT anime_id, MAX(added_at) AS at FROM list_items GROUP BY anime_id)
-               SELECT s.*, d.n AS watched, d.at AS watched_at, n.rating, m.mature, m.allowed,
-                      MAX(COALESCE(s.library_added_at, 0), COALESCE(li.at, 0), COALESCE(n.updated_at, 0)) AS mine
-               FROM shows s
-               LEFT JOIN done d ON d.anime_id = s.anime_id
-               LEFT JOIN listed li ON li.anime_id = s.anime_id
-               LEFT JOIN show_notes n ON n.anime_id = s.anime_id
-               LEFT JOIN mature_flags m ON m.anilist_id = s.anilist_id
-               WHERE s.in_library = 1 OR li.anime_id IS NOT NULL OR n.anime_id IS NOT NULL
-               ORDER BY mine DESC""").fetchall()
-        return [OwnedShow(_show(r), r["mine"], r["watched_at"], r["watched"] or 0, r["rating"], bool(r["mature"]),
-                          bool(r["allowed"])) for r in rows]
-
     def list_members(self) -> dict[int, dict[str, float]]:
         """Every list's shows with when each was added (Saved's too), newest first."""
         c = self._conn()
@@ -610,7 +588,7 @@ class Store:
         r = self._conn().execute("SELECT * FROM show_notes WHERE anime_id = ?", (anime_id,)).fetchone()
         if r is None:
             return ShowNotes(None, (), "")
-        return ShowNotes(r["rating"], tuple(t for t in r["tags"].split("|") if t), r["note"])
+        return ShowNotes(r["rating"], _tags(r["tags"]), r["note"])
 
     def _save_notes(self, anime_id: str, **changes) -> None:
         old = self.notes(anime_id)
@@ -933,25 +911,32 @@ class Store:
         ).fetchall()
         return [ContinueItem(_show(r), _progress(r)) for r in rows]
 
-    def your_shows(self) -> list[YourShow]:
+    def your_shows(self, locked: bool = False) -> list[YourShow]:
         """Every show that's yours: watched, saved, in one of your lists, rated, tagged, noted or
         queued. Newest first: the last time you watched, saved, listed, noted or queued it. A show
-        that's yours only through a locked list isn't here, and a locked list is never named."""
+        that's yours only through a locked list isn't here (`locked`: it is, for 3.0's Library,
+        which keeps it to that list's chip until the list is opened), and a locked list is never
+        named."""
         rows = self._conn().execute(
             """WITH last AS (
                    SELECT *, ROW_NUMBER() OVER (PARTITION BY anime_id ORDER BY updated_at DESC) AS rn FROM progress),
+               done AS (SELECT anime_id, SUM(completed) AS n, MIN(updated_at) AS first FROM progress GROUP BY anime_id),
                listed AS (
-                   SELECT i.anime_id, MAX(l.locked = 0) AS open, MAX(CASE WHEN l.locked = 0 THEN i.added_at END) AS at
+                   SELECT i.anime_id, MAX(l.locked = 0) AS open, MAX(CASE WHEN l.locked = 0 THEN i.added_at END) AS at,
+                          MAX(i.added_at) AS any_at
                    FROM list_items i JOIN lists l USING (list_id) GROUP BY i.anime_id)
                SELECT s.*, p.episode AS p_episode, p.position AS p_position, p.duration AS p_duration,
                       p.completed AS p_completed, p.source AS p_source, p.updated_at AS p_at, r.episode AS rewatch,
                       (SELECT l.name FROM list_items i JOIN lists l USING (list_id)
                        WHERE i.anime_id = s.anime_id AND l.locked = 0 ORDER BY l.position, l.list_id LIMIT 1) AS first_list,
-                      m.mature, m.allowed,
+                      m.mature, m.allowed, d.n AS watched, n.rating, n.tags,
+                      COALESCE(NULLIF(MAX(COALESCE(s.library_added_at, 0), COALESCE(li.any_at, 0),
+                                          COALESCE(n.updated_at, 0), COALESCE(q.added_at, 0)), 0), d.first, 0) AS added,
                       MAX(COALESCE(p.updated_at, 0), COALESCE(s.library_added_at, 0), COALESCE(li.at, 0),
                           COALESCE(n.updated_at, 0), COALESCE(q.added_at, 0)) AS at
                FROM shows s
                LEFT JOIN last p ON p.anime_id = s.anime_id AND p.rn = 1
+               LEFT JOIN done d ON d.anime_id = s.anime_id
                LEFT JOIN rewatch r ON r.anime_id = s.anime_id AND r.episode != ''
                LEFT JOIN listed li ON li.anime_id = s.anime_id
                LEFT JOIN show_notes n ON n.anime_id = s.anime_id
@@ -959,12 +944,14 @@ class Store:
                LEFT JOIN mature_flags m ON m.anilist_id = s.anilist_id
                WHERE p.anime_id IS NOT NULL OR s.in_library = 1 OR li.open = 1
                   OR ((n.anime_id IS NOT NULL OR q.anime_id IS NOT NULL) AND li.anime_id IS NULL)
-               ORDER BY at DESC""").fetchall()
+                  OR (? AND li.anime_id IS NOT NULL)
+               ORDER BY at DESC""", (int(locked),)).fetchall()
         return [YourShow(
             _show(r),
             Progress(r["anime_id"], r["p_episode"], r["p_position"], r["p_duration"], bool(r["p_completed"]),
                      r["p_source"], r["p_at"]) if r["p_episode"] is not None else None,
-            r["rewatch"], r["first_list"], bool(r["mature"]), bool(r["allowed"])) for r in rows]
+            r["rewatch"], r["first_list"], bool(r["mature"]), bool(r["allowed"]), r["added"], r["p_at"],
+            r["watched"] or 0, r["rating"], _tags(r["tags"])) for r in rows]
 
     def forget_show_progress(self, anime_id: str, history: str | Path | None = None) -> None:
         """Remove a show from Continue Watching and drop its episode progress."""
@@ -1257,6 +1244,11 @@ def _show(row: sqlite3.Row) -> Show:
         match_manual=bool(row["match_manual"]), in_library=bool(row["in_library"]),
         library_added_at=row["library_added_at"],
     )
+
+
+def _tags(raw: str | None) -> tuple[str, ...]:
+    """show_notes.tags as stored ("cozy|rewatch")."""
+    return tuple(t for t in (raw or "").split("|") if t)
 
 
 def _progress(row: sqlite3.Row) -> Progress:
