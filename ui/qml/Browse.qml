@@ -360,7 +360,6 @@ Rectangle {
             width: root.contentWidth
             height: browse.placeholders > 0 ? Math.ceil(browse.placeholders / Theme.posterColumns) * grid.cellHeight
                   : empty.visible ? empty.height : 0
-            Accessible.ignored: browse.placeholders === 0
 
             Repeater {
                 model: browse.placeholders
