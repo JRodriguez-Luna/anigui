@@ -492,7 +492,7 @@ def test_see_all_opens_existing_pages(win):
     win.ctx.set_pref("new_look", True)
     pump(lambda: win.built("quick_home") is not None)
     win.quick_home.seeAllRequested.emit("library")
-    assert win.stack.currentWidget() is win.library
+    assert win.stack.currentWidget() is win.quick_library               # New look: the 3.0 Library
     win.quick_home.seeAllRequested.emit("trending")
     assert win.stack.currentWidget() is win.search
     assert win.search.filter_bar.filters().sort == "TRENDING_DESC"
