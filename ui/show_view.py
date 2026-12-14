@@ -42,6 +42,7 @@ from core.store import Progress, episode_key
 
 from . import theme
 from .cards import format_label, media_card
+from .downloads import downloading_note
 from .content_notes import note_card
 from .detail_page import QUALITIES
 from .episodes import (EpisodeItem, PER_PAGE, add_download_actions, coming_soon, find_episode, has_title,
@@ -1014,7 +1015,7 @@ class ShowModel(ViewState):
         dl = self.ctx.downloads
         if action == "download" and dl is not None:
             if dl.start(self.anime_id, self.show_title, episode):
-                self.toast.emit(f"Downloading episode {episode}. You'll find it in My Library → Downloads.", False)
+                self.toast.emit(downloading_note(self.ctx, episode), False)
             return
         if action == "cancel_download" and dl is not None:
             dl.cancel(self.anime_id, episode)
