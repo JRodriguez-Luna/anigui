@@ -1,0 +1,357 @@
+"""AniGUI 3.0's Search in Qt Quick (ui/search_view.py, design/3.0/screens/Search), behind New look:
+your shows as you type, from the store and never the network; AniList's after a pause, with
+placeholders meanwhile; the arrow keys over both; and the window's every way to Search."""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from core.anilist import Media  # noqa: E402
+from core.hianime import UNREACHABLE_MESSAGE  # noqa: E402
+from core.store import Progress, Show, YourShow  # noqa: E402
+import ui_fakes  # noqa: E402
+from test_miruro_search import FakeMiruro, hianime_down  # noqa: E402
+from test_step4 import pump  # noqa: E402
+from ui import search_view  # noqa: E402
+from ui.search_view import (Failed, Found, Idle, QuickSearchPage, Waiting, answered, match,  # noqa: E402
+                            mine_index, state_line, step, typed)
+
+SHOWS = ui_fakes.SHOWS
+STARFALL = ui_fakes.slug(SHOWS[0][0], 0)       # 24 eps, episode 4 half watched
+TEA = ui_fakes.slug(SHOWS[4][0], 4)            # episode 7 watched, saved
+TIDE = ui_fakes.slug(SHOWS[9][0], 9)           # episode 12 watched
+PAPER = ui_fakes.slug(SHOWS[10][0], 10)        # saved, never watched
+
+
+def your(title: str, anilist_id: int | None = None, last: tuple[str, bool] | None = None, rewatch: str | None = None,
+         first_list: str | None = None, saved: bool = False, mature: bool = False) -> YourShow:
+    show = Show(title.lower().replace(" ", "-"), title, None, anilist_id, None, False, saved, None)
+    progress = Progress(show.anime_id, last[0], 600, 1400, last[1], "gui", 0) if last else None
+    return YourShow(show, progress, rewatch, first_list, mature, False)
+
+
+def media(anilist_id: int, english: str | None, romaji: str | None = None, native: str | None = None,
+          episodes: int | None = None) -> Media:
+    return Media(anilist_id, None, romaji, english, native, (), None, "#334455", None, "", episodes, None, "TV", (),
+                 None, None, 2023)
+
+
+# -- pure: where you are, matching, AniList's answer, the arrow keys -------------------------------------
+
+@pytest.mark.parametrize("show, episodes, line", [
+    (your("A", last=("6", False)), 12, "Watching · Episode 6"),
+    (your("A", last=("6", True), rewatch="7"), 12, "Rewatching · Episode 7"),
+    (your("A", last=("12", True)), 12, "Completed"),
+    (your("A", last=("6", True)), 12, "Watching · Episode 6"),              # more to come
+    (your("A", last=("12", True)), None, "Watching · Episode 12"),          # how many there are isn't known
+    (your("A", first_list="Plan to watch", saved=True), None, "Plan to watch"),
+    (your("A", saved=True), None, "Saved"),
+    (your("A"), None, "In your library"),                                  # rated, tagged or queued
+])
+def test_each_card_says_where_you_are_with_the_show(show, episodes, line):
+    assert state_line(show, episodes) == line
+
+
+def test_your_shows_match_any_of_their_titles_whatever_the_case_and_accents():
+    index = mine_index([your("Pokémon Horizons", 1), your("Frieren: Beyond Journey's End", 2)],
+                       {2: media(2, "Frieren: Beyond Journey's End", "Sousou no Frieren", "葬送のフリーレン")}, False)
+    titles = lambda query: [m.show.title for m in match(index, query)]       # noqa: E731
+    assert titles("POKEMON") == titles("pokémon") == ["Pokémon Horizons"]
+    assert titles("sousou") == titles("journeys end") == titles("journey’s") == titles("フリーレン") \
+        == ["Frieren: Beyond Journey's End"]
+    assert titles("frieren pokemon") == []                                   # every word, in one show
+    assert titles("") == titles("  ") == []
+
+
+def test_a_title_that_starts_with_it_comes_first_then_words_that_start_with_it():
+    index = mine_index([your("The Rose Garden"), your("Primrose Path"), your("Rose of Versailles"),
+                        your("Roseanne Days"), your("Ambrose")], {}, False)
+    assert [m.show.title for m in match(index, "rose")] == ["Rose of Versailles", "Roseanne Days", "The Rose Garden",
+                                                            "Primrose Path", "Ambrose"]
+    many = mine_index([your(f"Show {n}") for n in range(10)], {}, False)
+    assert [m.show.title for m in match(many, "show")] == [f"Show {n}" for n in range(6)]   # newest first, six
+
+
+def test_your_18_plus_shows_stay_with_their_pictures_blurred_while_hiding():
+    shows = [your("Night Club", mature=True), your("Day Club")]
+    assert [(m.mature, m.blur) for m in mine_index(shows, {}, True)] == [(True, True), (False, False)]
+    assert [(m.mature, m.blur) for m in mine_index(shows, {}, False)] == [(True, False), (False, False)]
+
+
+def test_anilist_is_asked_from_two_letters_after_a_pause_or_at_once_on_return():
+    assert typed(Idle(), "f", False) == (Idle(), "no")
+    assert typed(Idle(), "fr", False) == (Waiting("fr"), "later")
+    assert typed(Waiting("fr"), "fr ", False) == (Waiting("fr"), "no")      # a space isn't a new search
+    assert typed(Waiting("fr"), "fri", True) == (Waiting("fri"), "now")
+    found = Found("fri", ())
+    assert typed(found, "fri", True) == (found, "no")                       # Return on what's shown: nothing new
+    assert typed(Failed("fri", "down"), "fri", True) == (Waiting("fri"), "now")   # Return tries again
+    assert typed(found, "f", False) == (Idle(), "no")
+
+
+def test_only_the_reply_to_the_search_waited_for_counts():
+    late = Found("fri", (media(1, "Fri"),))
+    assert answered(Waiting("frieren"), late) == Waiting("frieren")
+    assert answered(Idle(), late) == Idle()
+    assert answered(Waiting("fri"), late) == late
+    assert answered(Waiting("fri"), Failed("fri", "down")) == Failed("fri", "down")
+
+
+@pytest.mark.parametrize("at, key, mine, found, to", [
+    (None, "down", 4, 10, 0),         # Down from the box: the first result
+    (None, "up", 4, 10, None),
+    (None, "down", 0, 0, None),
+    (0, "right", 4, 10, 1), (3, "right", 4, 10, 4), (13, "right", 4, 10, 13), (0, "left", 4, 10, 0),
+    (1, "down", 4, 10, 3),            # library row 2 has one card: there
+    (3, "down", 4, 10, 4),            # the library's last row: down into AniList's, same place
+    (2, "down", 3, 10, 3 + 6),        # third library column sits over AniList's seventh
+    (1, "down", 3, 10, 3 + 3),
+    (2, "down", 3, 2, 3 + 1),
+    (4, "down", 4, 10, 12),           # AniList's next row
+    (12, "down", 4, 10, 12),          # the last row: stays
+    (5, "down", 4, 10, 13),           # (a short last row: its last card)
+    (13, "up", 4, 10, 5),
+    (4 + 6, "up", 4, 10, 3),          # up into the library's last row (one card)
+    (3 + 4, "up", 3, 10, 1),
+    (3 + 6, "up", 3, 10, 2),
+    (3, "up", 4, 10, 0),
+    (2, "up", 4, 10, None),           # the top row: back to typing
+    (0, "up", 0, 10, None),
+    (2, "down", 3, 0, 2),             # no AniList results: stays
+])
+def test_the_arrow_keys_go_through_both_sections(at, key, mine, found, to):
+    assert step(at, key, mine, found) == to
+
+
+# -- the page ------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def ctx(tmp_path):
+    c = ui_fakes.fake_context(tmp_path)
+    c.catalog.miruro = FakeMiruro()
+    for i in (0, 4, 9, 10):                            # linked to AniList, with its details on disk
+        c.store.set_anilist_match(ui_fakes.slug(SHOWS[i][0], i), 500 + i, 1.0)
+        c.catalog.keep_media(c.catalog.anilist.media(500 + i))
+    yield c
+    c.runner.wait(2000)
+    c.shutdown()
+
+
+@pytest.fixture
+def page(ctx):
+    p = QuickSearchPage(ctx)
+    p.resize(1280, 744)
+    p.show()
+    yield p
+    p.close()
+    p.deleteLater()
+
+
+def asked(ctx) -> list[str]:
+    """What AniList and hianime were asked to search for, from now on."""
+    queries: list[str] = []
+    transport = ctx.catalog.anilist.transport
+
+    def anilist(payload):
+        body = json.loads(payload)
+        if "search" in body["variables"]:
+            queries.append(body["variables"]["search"])
+        return transport(payload)
+    hianime = ctx.catalog.hianime.search
+    ctx.catalog.anilist.transport = anilist
+    ctx.catalog.hianime.search = lambda q: (queries.append(q), hianime(q))[1]
+    return queries
+
+
+def mine(page) -> list[tuple[str, str]]:
+    return [(c.title, c.subtitle) for c in page.mine.items]
+
+
+def found(page) -> list[str]:
+    return [c.title for c in page.found.items]
+
+
+def arrived(page) -> bool:
+    """AniList answered (or failed): its placeholders are gone."""
+    return page.model.get("pending") == 0
+
+
+def anilist_down(ctx) -> None:
+    def down(_payload):
+        raise OSError("AniList is down")
+    ctx.catalog.anilist.transport = down
+
+
+def test_your_shows_show_as_you_type_and_nobody_is_asked_before_the_pause(ctx, page):
+    queries = asked(ctx)
+    page.set_query("T")
+    assert mine(page) == [("Tea House on Cloud Street", "Watching · Episode 7"), ("Tidecaller", "Watching · Episode 12"),
+                          ("Starfall Academy", "Watching · Episode 4")]
+    page.set_query("Ti")
+    assert mine(page) == [("Tidecaller", "Watching · Episode 12")]
+    assert page.model.get("pending") == search_view.SKELETONS           # AniList's places, held
+    pump(timeout=search_view.DEBOUNCE_MS / 1000 / 2)
+    assert queries == []                                                 # one letter, then before the pause
+    assert pump(lambda: arrived(page))
+    assert queries == ["Ti"]
+
+
+def test_a_slow_reply_for_an_earlier_search_never_shows(ctx, page, monkeypatch):
+    slow = threading.Event()
+    calls = []
+
+    def search(query):
+        calls.append(query)
+        if query == "fri":
+            slow.wait(5)
+            return [ctx.catalog.anilist.media(503)]          # (Neon Courier)
+        return [ctx.catalog.anilist.media(501)]
+    monkeypatch.setattr(ctx.catalog, "search", search)
+    page.set_query("fri")
+    assert pump(lambda: calls == ["fri"])                    # asked after the pause, and slow to answer
+    page.set_query("frieren")
+    assert pump(lambda: found(page) == ["The Lantern Keeper"])
+    slow.set()
+    pump(timeout=0.3)
+    assert found(page) == ["The Lantern Keeper"] and calls == ["fri", "frieren"]
+
+
+def test_a_show_already_in_your_library_isnt_listed_again(ctx, page):
+    page.set_query("starfall", now=True)
+    assert pump(lambda: arrived(page))
+    assert mine(page) == [("Starfall Academy", "Watching · Episode 4")]
+    assert found(page) == [] and page.model.get("message") == ""          # AniList's only answer: yours
+    anilist_down(ctx)
+    hianime_down(ctx)
+    page.set_query("starfall academy", now=True)                         # Miruro's "anilist:500": yours too
+    assert pump(lambda: arrived(page))
+    assert page.model.get("foundTitle") == "From Miruro" and found(page) == []
+
+
+def test_with_anilist_down_hianimes_results_then_miruros(ctx, page):
+    anilist_down(ctx)
+    page.set_query("lantern", now=True)
+    assert pump(lambda: arrived(page))
+    assert found(page) == ["The Lantern Keeper"] and page.model.get("foundTitle") == "From hianime"
+    hianime_down(ctx)
+    page.set_query("neon", now=True)
+    assert pump(lambda: arrived(page))
+    assert found(page) == ["Neon Courier"] and page.model.get("foundTitle") == "From Miruro"
+
+
+def test_nothing_reachable_says_so_and_offers_to_check_the_connection(ctx, page, monkeypatch):
+    anilist_down(ctx)
+    hianime_down(ctx)
+    ctx.catalog.miruro.down = True
+    opened = []
+    page.setupRequested.connect(lambda: opened.append(True))
+    page.set_query("lantern", now=True)
+    assert pump(lambda: page.model.get("message"))
+    assert page.model.get("message") == UNREACHABLE_MESSAGE and page.model.get("fix")
+    assert found(page) == [] and page.model.get("pending") == 0
+    page.model.fixConnection()
+    assert opened == [True]
+
+    def nonsense(_query):
+        raise RuntimeError("AniList returned nonsense")
+    monkeypatch.setattr(ctx.catalog, "search", nonsense)                 # a failure with no VPN advice
+    page.set_query("lantern keeper", now=True)
+    assert pump(lambda: arrived(page))
+    assert page.model.get("message") == "Search failed: AniList returned nonsense" and not page.model.get("fix")
+
+
+def test_hide_18_plus_hides_results_and_says_so_until_its_turned_off(ctx, page):
+    page.set_query("pocket", now=True)
+    assert pump(lambda: arrived(page))
+    assert found(page) == []
+    assert page.model.get("message") == "Every result for “pocket” is 18+, and your setting hides those."
+    ctx.set_pref("hide_mature", False)
+    page.apply_content_filter()
+    assert found(page) == ["Pocket Dungeon Diaries"] and page.found.items[0].mature
+    assert page.model.get("message") == ""
+
+
+def test_your_own_18_plus_show_stays_listed_with_its_picture_blurred(ctx, page):
+    ctx.store.set_maturity(500, True, ("Nudity",))
+    page.refresh_local()
+    page.set_query("starfall")
+    card = page.mine.items[0]
+    assert card.title == "Starfall Academy" and card.mature and card.blur
+    assert page.mine.role(card, "picture").endswith("-blur")
+
+
+def test_nothing_found_says_what_to_try(ctx, page):
+    page.set_query("zzqx", now=True)
+    assert pump(lambda: arrived(page))
+    assert page.model.get("message") == "No results for “zzqx”. Try the Japanese title or fewer words."
+
+
+def test_an_empty_box_shows_a_hint_and_no_sections(ctx, page):
+    page.set_query("tide")
+    page.set_query("")
+    assert mine(page) == [] and found(page) == [] and page.model.get("pending") == 0
+    assert page.model.get("hint") == search_view.HINT
+
+
+def test_cards_open_what_they_show(ctx, page):
+    opened = []
+    page.openItem.connect(opened.append)
+    page.set_query("tide", now=True)
+    page.model.open(f"show:{TIDE}")
+    assert isinstance(opened[0], Show) and opened[0].anime_id == TIDE
+    page.set_query("lantern", now=True)
+    assert pump(lambda: found(page))
+    page.model.open("anilist:501")
+    assert isinstance(opened[1], Media) and opened[1].anilist_id == 501
+
+
+def test_return_opens_the_card_the_arrows_are_on_and_typing_lets_go_of_it(ctx, page):
+    opened = []
+    page.openItem.connect(opened.append)
+    page.set_query("a", now=True)                       # four of yours: Tea, Starfall, Paper Crane, Tidecaller
+    page.move("down")
+    page.move("right")
+    assert page.model.get("selected") == page.mine.items[1].key and page.selecting()
+    page.set_query("a", now=True)
+    assert opened == [page.mine.items[1].item]
+    page.set_query("ab")
+    assert page.model.get("selected") == "" and not page.selecting()
+
+
+def test_your_shows_are_read_once_not_on_every_key(ctx, page, monkeypatch):
+    reads = []
+    real = ctx.store.your_shows
+    monkeypatch.setattr(ctx.store, "your_shows", lambda: (reads.append(1), real())[1])
+    for text in ("t", "ti", "tid", "tide"):
+        page.set_query(text)
+    assert reads == []
+    ctx.store.upsert_show(ui_fakes.slug(SHOWS[1][0], 1), SHOWS[1][0])
+    ctx.store.set_in_library(ui_fakes.slug(SHOWS[1][0], 1), True)
+    page.set_query("lantern")
+    assert mine(page) == []
+    page.refresh_local()                                # (the window calls it when your shows change)
+    assert reads == [1] and mine(page) == [("The Lantern Keeper", "Saved")]
+
+
+def test_nothing_draws_while_nothing_changes(ctx, page):
+    page.set_query("an", now=True)
+    assert pump(lambda: arrived(page))
+    assert mine(page) == [("Paper Crane Requiem", "Saved"), ("Tidecaller", "Watching · Episode 12")]   # (Shiomaneki)
+    assert found(page) == ["The Lantern Keeper"]
+    frames = []
+    page.quickWindow().afterRendering.connect(lambda: frames.append(1))
+    pump(timeout=1.0)                                                   # pictures land, fades end
+    frames.clear()
+    pump(timeout=1.0)
+    assert frames == []
+    page.move("down")                                                   # a change draws
+    assert pump(lambda: frames)

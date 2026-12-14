@@ -5,6 +5,7 @@ All methods block on the network; call them from worker threads (core/tasks.py).
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
@@ -371,6 +372,17 @@ class Catalog:
             return Media.from_dict(data) if data else None
         except (TypeError, KeyError):
             return None
+
+    def kept_media_many(self, anilist_ids) -> dict[int, Media]:
+        """kept_media for many shows in one query: the ones with details on disk."""
+        raw = self.store.cache_get_many([f"kept:media:{i}" for i in set(anilist_ids) if i])
+        kept = {}
+        for key, value in raw.items():
+            try:
+                kept[int(key.rsplit(":", 1)[1])] = Media.from_dict(json.loads(value))
+            except (TypeError, KeyError, ValueError):
+                continue
+        return kept
 
     def related(self, anilist_id: int) -> tuple[list[Related], list[Media]]:
         """AniList's related shows and recommendations, keeping what it found."""
