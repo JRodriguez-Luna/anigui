@@ -206,6 +206,8 @@ def ctx(tmp_path):
     ctx = ui_fakes.fake_context(tmp_path)
     ctx.store.set_rating(STARFALL, 6)                  # (watched only, it wouldn't be in your Library)
     yield ctx
+    ctx.runner.wait(2000)
+    ctx.images.runner.wait(2000)
     ctx.shutdown()
 
 
@@ -243,6 +245,7 @@ def page(ctx):
     page.refresh()
     yield page
     page.close()
+    page.deleteLater()
 
 
 def shown(page) -> list[str]:
@@ -306,6 +309,7 @@ def test_sort_is_remembered_and_starts_on_recently_watched(ctx, page):
     again = QuickLibraryPage(ctx)                         # (a new page, as after a relaunch)
     again.refresh()
     assert again.model.get("sortLabel") == "Title"
+    again.deleteLater()
 
 
 def test_the_filter_menu_ticks_values_and_clears_them(ctx, page):
@@ -383,6 +387,9 @@ def test_empty_library_saved_and_list(tmp_path, list_id, empty):
     page.show_overview() if list_id is None else page.show_list(list_id)
     assert shown(page) == [] and page.model.get("empty") == empty and not page.model.get("clearable")
     assert page.model.get("count") == "0 shows"
+    page.deleteLater()
+    ctx.runner.wait(2000)
+    ctx.images.runner.wait(2000)
     ctx.shutdown()
 
 
