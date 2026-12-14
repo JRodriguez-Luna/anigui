@@ -17,11 +17,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtQuick import QQuickItem  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 
-from core.anilist import GENRES, AniListError, Media  # noqa: E402
+from core.anilist import GENRES, AniListError, Media, current_season  # noqa: E402
 import ui_fakes  # noqa: E402
-from test_step4 import pump  # noqa: E402
+from test_new_look import front, new_look  # noqa: E402
+from test_step4 import pump, win  # noqa: E402,F401
 from ui.browse_view import (ALL_HIDDEN, GENRE_CHIPS, NOTHING, PLACEHOLDERS, UNREACHABLE, BrowseQuery,  # noqa: E402
                             Failed, Loading, QuickBrowsePage, Shown, answered, browse_view, origin, picker_labels)
 from ui.home_view import SEE_ALL  # noqa: E402
@@ -339,3 +342,101 @@ def test_a_card_opens_its_show_and_home_asks_to_go_back(ctx, page):
     assert [m.display_title for m in opened] == ["Ashen Blade"] and isinstance(opened[0], Media)
     page.model.back()
     assert back == [1]
+
+
+# -- the window ----------------------------------------------------------------------------------------
+
+def on_browse(win) -> bool:
+    return win.built("browse") is not None and win.stack.currentWidget() is win.browse
+
+
+def test_launch_doesnt_make_browse(tmp_path):
+    from ui.main_window import MainWindow
+    ctx = ui_fakes.fake_context(tmp_path)
+    ctx.set_pref("new_look", True)
+    w = MainWindow(ctx)
+    w.show()
+    assert pump(lambda: w.built("quick_home") is not None)
+    assert w.built("browse") is None
+    w.close()
+    ctx.shutdown()
+    w.deleteLater()
+
+
+def test_see_all_with_new_look_on_opens_browse_titled_after_its_row(win):
+    new_look(win)
+    assert win.built("browse") is None
+    win.quick_home.seeAllRequested.emit("trending")
+    assert on_browse(win) and win.browse.model.get("title") == "Trending"
+    assert win.topbar.model.get("current") == "home"                     # Browse.png: Home underlined
+    assert pump(lambda: titles(win.browse)[:1] == ["Starfall Academy"])
+    assert win.built("search") is None                                   # today's Search isn't made
+    win.back()
+    win.quick_home.seeAllRequested.emit("season")
+    assert on_browse(win) and win.browse.model.get("title") == "This season"
+    season = [SHOWS[i][0] for i in sorted(ui_fakes.SEASON) if i != ui_fakes.MATURE]
+    assert pump(lambda: titles(win.browse) == season)
+    assert win.browse.model.get("hiddenNote") == "1 result hidden by your 18+ setting"
+    assert win.browse.errors() == []
+
+
+def test_see_all_with_new_look_off_opens_todays_search_filters_as_before(win):
+    win._see_all("trending")
+    assert win.stack.currentWidget() is win.search
+    assert win.search.filter_bar.filters().sort == "TRENDING_DESC"
+    win._see_all("season")
+    filters = win.search.filter_bar.filters()
+    assert (filters.season, filters.year) == current_season()
+    assert win.built("browse") is None and win.topbar is None
+
+
+def test_see_all_starts_from_its_rows_choices_each_time(win):
+    new_look(win)
+    win.quick_home.seeAllRequested.emit("trending")
+    win.browse.model.toggleGenre("Comedy")
+    win.back()
+    win.quick_home.seeAllRequested.emit("trending")
+    assert win.browse.model.get("genres") == [] and win.browse.model.get("sortLabel") == "Sort: Trending"
+
+
+def test_home_breadcrumb_back_and_esc_return_home(win):
+    new_look(win)
+    home = win.quick_home
+    for leave in (lambda: win.browse.model.back(),                       # ‹ Home
+                  lambda: win.go_actions["Back"].trigger(),              # ⌘[
+                  lambda: (front(win), QTest.keyClick(win, Qt.Key.Key_Escape))):
+        home.seeAllRequested.emit("trending")
+        assert on_browse(win)
+        leave()
+        assert pump(lambda: win.stack.currentWidget() is home)
+        assert win.topbar.model.get("current") == "home"
+
+
+def test_a_card_opens_the_show_page_and_back_returns_to_browse(win):
+    new_look(win)
+    win.quick_home.seeAllRequested.emit("trending")
+    assert pump(lambda: titles(win.browse))
+    win.browse.model.open("anilist:501")
+    assert pump(lambda: win.stack.currentWidget() is win.quick)
+    win.back()
+    assert on_browse(win) and titles(win.browse)
+    win.back()
+    assert win.stack.currentWidget() is win.quick_home
+
+
+def test_browse_takes_the_holiday_look(win):
+    new_look(win)
+    win.quick_home.seeAllRequested.emit("trending")
+    plain = win.browse.model.get("tokens")["accent"]
+    win.ctx.set_pref("holiday_theme", "auto")
+    win.apply_holiday(today=dt.date(2026, 12, 11), animate=False)
+    assert win.holiday_pkg is not None
+    assert win.browse.model.get("tokens")["accent"] != plain
+
+
+def test_turning_new_look_off_on_browse_goes_to_todays_home(win):
+    new_look(win)
+    win.quick_home.seeAllRequested.emit("trending")
+    new_look(win, False)
+    assert pump(lambda: win.stack.currentWidget() is win.home)
+    assert win.sidebar.isVisible()
