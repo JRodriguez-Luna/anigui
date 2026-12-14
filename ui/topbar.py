@@ -21,6 +21,7 @@ class TopBarModel(ViewState):
 
     tabOpened = Signal(str)
     searched = Signal(str, bool)          # what's in the search box; True: Return (search now)
+    moved = Signal(str)                   # an arrow key in the box on Search: "up", "down", "left", "right"
     escaped = Signal()
     settingsOpened = Signal()
     holidayOpened = Signal()
@@ -31,6 +32,7 @@ class TopBarModel(ViewState):
     searchText, searchTextChanged = _prop("searchText", str, "")
     holidayLabel, holidayLabelChanged = _prop("holidayLabel", str, "")   # "" hides the button
     privateOn, privateOnChanged = _prop("privateOn", bool, False)
+    selecting, selectingChanged = _prop("selecting", bool, False)    # a result is selected: ← → move it, not the cursor
     tokens, tokensChanged = _prop("tokens", "QVariantMap", theme_tokens(None, "#FF7A3D"))   # Theme.apply
 
     @Property("QVariantList", constant=True)
@@ -44,6 +46,10 @@ class TopBarModel(ViewState):
     @Slot(str, bool)
     def search(self, text: str, now: bool) -> None:
         self.searched.emit(text, now)
+
+    @Slot(str)
+    def move(self, direction: str) -> None:
+        self.moved.emit(direction)
 
     @Slot()
     def escape(self) -> None:

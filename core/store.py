@@ -273,6 +273,17 @@ class ContinueItem:
     last: Progress  # most recently touched episode; the catalog decides what plays next
 
 
+@dataclass(frozen=True)
+class YourShow:
+    """A show that's yours, as 3.0's Search lists it: where you are with it and where you keep it."""
+    show: Show
+    last: Progress | None        # the episode you touched last
+    rewatch: str | None          # the episode up next while you're rewatching it
+    first_list: str | None       # the first of your lists it's in, in their order (Saved and locked lists aside)
+    mature: bool                 # 18+, as far as it's been looked up
+    allowed: bool                # "Don't ask again for this show"
+
+
 class Store:
     def __init__(self, path: str | Path | None = None) -> None:
         self.path = Path(path) if path else paths.database_path()
@@ -882,6 +893,39 @@ class Store:
         ).fetchall()
         return [ContinueItem(_show(r), _progress(r)) for r in rows]
 
+    def your_shows(self) -> list[YourShow]:
+        """Every show that's yours: watched, saved, in one of your lists, rated, tagged, noted or
+        queued. Newest first: the last time you watched, saved, listed, noted or queued it. A show
+        that's yours only through a locked list isn't here, and a locked list is never named."""
+        rows = self._conn().execute(
+            """WITH last AS (
+                   SELECT *, ROW_NUMBER() OVER (PARTITION BY anime_id ORDER BY updated_at DESC) AS rn FROM progress),
+               listed AS (
+                   SELECT i.anime_id, MAX(l.locked = 0) AS open, MAX(CASE WHEN l.locked = 0 THEN i.added_at END) AS at
+                   FROM list_items i JOIN lists l USING (list_id) GROUP BY i.anime_id)
+               SELECT s.*, p.episode AS p_episode, p.position AS p_position, p.duration AS p_duration,
+                      p.completed AS p_completed, p.source AS p_source, p.updated_at AS p_at, r.episode AS rewatch,
+                      (SELECT l.name FROM list_items i JOIN lists l USING (list_id)
+                       WHERE i.anime_id = s.anime_id AND l.locked = 0 ORDER BY l.position, l.list_id LIMIT 1) AS first_list,
+                      m.mature, m.allowed,
+                      MAX(COALESCE(p.updated_at, 0), COALESCE(s.library_added_at, 0), COALESCE(li.at, 0),
+                          COALESCE(n.updated_at, 0), COALESCE(q.added_at, 0)) AS at
+               FROM shows s
+               LEFT JOIN last p ON p.anime_id = s.anime_id AND p.rn = 1
+               LEFT JOIN rewatch r ON r.anime_id = s.anime_id AND r.episode != ''
+               LEFT JOIN listed li ON li.anime_id = s.anime_id
+               LEFT JOIN show_notes n ON n.anime_id = s.anime_id
+               LEFT JOIN queue q ON q.anime_id = s.anime_id
+               LEFT JOIN mature_flags m ON m.anilist_id = s.anilist_id
+               WHERE p.anime_id IS NOT NULL OR s.in_library = 1 OR li.open = 1
+                  OR ((n.anime_id IS NOT NULL OR q.anime_id IS NOT NULL) AND li.anime_id IS NULL)
+               ORDER BY at DESC""").fetchall()
+        return [YourShow(
+            _show(r),
+            Progress(r["anime_id"], r["p_episode"], r["p_position"], r["p_duration"], bool(r["p_completed"]),
+                     r["p_source"], r["p_at"]) if r["p_episode"] is not None else None,
+            r["rewatch"], r["first_list"], bool(r["mature"]), bool(r["allowed"])) for r in rows]
+
     def forget_show_progress(self, anime_id: str, history: str | Path | None = None) -> None:
         """Remove a show from Continue Watching and drop its episode progress."""
         hidden = [(a, e) for e, a, _t in self._ani_cli_entries(history) if a == anime_id]
@@ -1061,6 +1105,13 @@ class Store:
             "SELECT value FROM cache WHERE key = ? AND expires_at > ?", (key, time.time())
         ).fetchone()
         return row["value"] if row else None
+
+    def cache_get_many(self, keys: list[str]) -> dict[str, str]:
+        """cache_get for many keys in one query; keys missing or expired are left out."""
+        rows = self._conn().execute(
+            f"SELECT key, value FROM cache WHERE expires_at > ? AND key IN ({','.join('?' * len(keys))})",
+            (time.time(), *keys)).fetchall()
+        return {r["key"]: r["value"] for r in rows}
 
     def cache_put(self, key: str, value: str, ttl: float) -> None:
         with self._tx() as c:

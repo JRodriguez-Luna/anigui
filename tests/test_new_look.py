@@ -136,7 +136,7 @@ def test_the_underline_follows_every_way_of_getting_around(win):
     win.back()
     assert pump(lambda: open_tab(win) == ["Stats"])
     win.go_actions["Search"].trigger()                                  # Search: the box, no tab
-    assert pump(lambda: win.stack.currentWidget() is win.search and open_tab(win) == [])
+    assert pump(lambda: win.stack.currentWidget() is win.quick_search and open_tab(win) == [])
 
 
 def test_cmd_k_puts_the_cursor_in_the_box_and_typing_searches(win):
@@ -146,36 +146,39 @@ def test_cmd_k_puts_the_cursor_in_the_box_and_typing_searches(win):
     assert pump(lambda: QApplication.focusWidget() is win.topbar)
     assert win.stack.currentWidget() is win.quick_home
     QTest.keyClicks(QApplication.focusWidget(), "neon")
-    assert pump(lambda: win.stack.currentWidget() is win.search)                   # typing opens Search
-    assert win.search.box.text() == "neon" and not win.search.box.isVisible()      # one field: the bar's
-    cards = win.search.grid.cards
-    assert pump(lambda: cards.cards() and not cards.is_loading(), 3)
-    assert [c.title for c in cards.cards()] == ["Neon Courier"]
+    assert pump(lambda: win.stack.currentWidget() is win.quick_search)             # typing opens the 3.0 Search
+    assert win.quick_search.query() == "neon" and win.built("search") is None      # one field: the bar's
+    assert pump(lambda: win.quick_search.found.items, 3)
+    assert [c.title for c in win.quick_search.found.items] == ["Neon Courier"]
 
 
 def test_cmd_f_and_cmd_2_put_the_cursor_in_the_bar(win):
     new_look(win)
     front(win)
-    win.search.set_query("frieren")
+    win.quick_search.set_query("frieren")
     for go_there in (win.go_actions["Search"].trigger, lambda: QTest.keyClick(win, Qt.Key.Key_F,
                                                                               Qt.KeyboardModifier.ControlModifier)):
-        win.go(win.home)
+        win.go(win.quick_home)
         if QApplication.focusWidget() is not None:
             QApplication.focusWidget().clearFocus()
         go_there()
-        assert pump(lambda: win.stack.currentWidget() is win.search and QApplication.focusWidget() is win.topbar)
+        assert pump(lambda: win.stack.currentWidget() is win.quick_search and QApplication.focusWidget() is win.topbar)
         QTest.keyClicks(win.topbar, "x")                                # what was there is selected: typed over
-        assert pump(lambda: win.search.box.text() == "x")
-        win.search.set_query("frieren")
+        assert pump(lambda: win.quick_search.query() == "x")
+        win.quick_search.set_query("frieren")
 
 
-def test_esc_in_the_box_goes_back_to_where_you_were(win):
+def test_esc_in_the_box_empties_it_then_goes_back_to_where_you_were(win):
     new_look(win)
     front(win)
     win.go(win.stats)
     QTest.keyClick(win, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier)
     QTest.keyClicks(win.topbar, "ne")
-    assert pump(lambda: win.stack.currentWidget() is win.search)
+    assert pump(lambda: win.stack.currentWidget() is win.quick_search)
+    QTest.keyClick(win.topbar, Qt.Key.Key_Escape)
+    assert pump(lambda: win.quick_search.query() == "")
+    assert win.stack.currentWidget() is win.quick_search and QApplication.focusWidget() is win.topbar
+    assert win.quick_search.mine.items == [] and win.quick_search.found.items == []
     QTest.keyClick(win.topbar, Qt.Key.Key_Escape)
     assert pump(lambda: win.stack.currentWidget() is win.stats)
     assert QApplication.focusWidget() is not win.topbar
@@ -288,8 +291,8 @@ def test_every_show_opens_in_the_new_page_with_it_on(win):
     new_look(win)
     win.home.openItem.emit(win.ctx.store.get_show(STARFALL))                   # Continue Watching
     assert showing(win, STARFALL) is win.quick
-    win.go(win.search)
-    win.search.openItem.emit(Media.from_json(ui_fakes.media_json(1)))          # an AniList result
+    win.go(win.quick_search)
+    win.quick_search.openItem.emit(Media.from_json(ui_fakes.media_json(1)))    # an AniList result
     assert showing(win, LANTERN) is win.quick
     win.go(win.library)
     win.library.openItem.emit(win.ctx.store.get_show(STARFALL))

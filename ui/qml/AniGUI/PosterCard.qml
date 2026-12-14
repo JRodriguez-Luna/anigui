@@ -12,6 +12,7 @@ Item {
     property bool mature: false
     property size request: Qt.size(150, 225)       // the picture's size asked for: keep it steady
     property int textGap: 8
+    property color subtitleColor: Theme.textMuted
     property bool instant: false                    // Picture.instant
     signal activated()
     signal menuRequested()
@@ -77,7 +78,7 @@ Item {
         y: name.y + name.height + 2
         width: card.width
         text: card.subtitle
-        color: Theme.textMuted
+        color: card.subtitleColor
         font.family: Theme.font
         font.pixelSize: Theme.size12
         elide: Text.ElideRight

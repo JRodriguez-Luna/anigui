@@ -21,8 +21,8 @@ from test_step4 import STARFALL, pump  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
 from ui import motion  # noqa: E402
 
-PAGES = ("home", "quick_home", "search", "library", "stats", "calendar", "detail", "quick", "holidays",
-         "privacy_page", "wrapped_page")
+PAGES = ("home", "quick_home", "search", "quick_search", "library", "stats", "calendar", "detail", "quick",
+         "holidays", "privacy_page", "wrapped_page")
 HOMES = {"2.x": "home", "3.0": "quick_home"}
 DEC11 = dt.date(2026, 12, 11)
 
@@ -114,12 +114,14 @@ def test_updates_before_a_page_is_made_leave_it_unmade(launched, slot_errors):
 def test_each_tab_is_made_for_the_look_it_opens_in(launched, slot_errors):
     w = launched
     on = bool(w.ctx.pref("new_look"))
-    for label, key in (("Search", "search"), ("Library", "library"), ("Stats", "stats"), ("Calendar", "calendar")):
+    for label, key in (("Search", "quick_search" if on else "search"), ("Library", "library"), ("Stats", "stats"),
+                       ("Calendar", "calendar")):
         w.go_actions[label].trigger()
         assert w.stack.currentWidget() is w.built(key), label
     w.go_actions["Home"].trigger()
     assert w.stack.currentWidget() is w.built(home_key(w))            # Home is the Home on show, in either look
     assert w.built(HOMES["2.x" if on else "3.0"]) is None
+    assert w.built("search" if on else "quick_search") is None        # and Search is the one on show
     assert w.search.box.isVisibleTo(w.search) is not on                 # New look: the top bar's box instead
     assert w.library.lists_btn.isVisibleTo(w.library) is on             # (with the sidebar, lists are in it)
     w.go_actions["Library"].trigger()
@@ -159,5 +161,5 @@ def test_new_look_on_and_off_while_open(launched, slot_errors):
         assert w.library.lists_btn.isVisibleTo(w.library) is on
         w.go_actions["Home"].trigger()
         assert w.stack.currentWidget() is w.built(home_key(w))
-    assert set(made(w)) == {"home", "quick_home", "search", "library"}
+    assert set(made(w)) == {"home", "quick_home", "search", "library"} | ({"quick_search"} if started_on else set())
     assert slot_errors == []

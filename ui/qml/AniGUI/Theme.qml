@@ -141,4 +141,21 @@ QtObject {
     readonly property int wideColumns: 5                  // Continue watching
     readonly property int posterColumns: 8                // Trending and the rows under it
     readonly property color progressTrack: Qt.rgba(1, 1, 1, 0.15)
+
+    // -- Search (Search.html; the page's padding is pageTop and pagePad) -----------------------------
+    readonly property int searchGap: 24                   // between your shows and AniList's
+    readonly property int searchTitleGap: 10              // a section's title to its cards
+    readonly property int libraryColumns: 3
+    readonly property int libraryGap: 12
+    readonly property int libraryCardPad: 10
+    readonly property int libraryCardRadius: 12
+    readonly property color libraryCardFill: "#15161B"
+    readonly property int libraryCoverWidth: 48
+    readonly property int libraryCoverHeight: 72
+    readonly property int libraryCoverGap: 14             // the cover to the title
+    readonly property int posterTextGap: 6                // AniList's posters to their titles
+    readonly property color skeleton: "#17181D"           // a card's place while AniList answers
+    readonly property int skeletonGap: 8
+    readonly property int skeletonBarRadius: 4
+    readonly property int focusRing: 2                    // around the card the arrow keys are on
 }
