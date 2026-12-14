@@ -78,7 +78,8 @@ def spread(values: list[float]) -> list[str]:
 
 
 def fill(ctx, count: int) -> None:
-    """Your shows: one in five each watched part way, watched, saved, in one of your lists, rated."""
+    """Your shows: one in five each watched part way, watched (its episodes saved, as a show page
+    saves them, so its line can say "Up next"), saved, in one of your lists, rated. One in seven is 18+."""
     from core.anilist import Media
     store = ctx.store
     lists = [store.create_list(name) for name in ("Plan to watch", "On hold", "Favourites")]
@@ -98,12 +99,15 @@ def fill(ctx, count: int) -> None:
             store.record_progress(anime_id, str(1 + i % 12), 600, 1400)
         elif kind == 1:
             store.mark_watched(anime_id, str(1 + i % 12))
+            store.save_episodes(anime_id, [(str(n), f"{anime_id}-{n}", None) for n in range(1, 13 + i % 13)])
         elif kind == 2:
             store.set_in_library(anime_id, True)
         elif kind == 3:
             store.add_to_list(lists[i % len(lists)], anime_id)
         else:
             store.set_rating(anime_id, 1 + i % 10)
+        if i % 7 == 0:
+            store.set_maturity(anilist_id, True, ("Nudity",))
 
 
 def window():
@@ -148,25 +152,28 @@ def cpu_seconds() -> float:
 
 def index_build(ctx, page) -> None:
     from ui.mature import hiding
-    from ui.search_view import mine_index
+    from ui.search_view import mine_index, up_next_ids
     conn = ctx.store._conn()
     statements: list[str] = []
     conn.set_trace_callback(statements.append)
     page.refresh_local()
     conn.set_trace_callback(None)
     parts: dict[str, list[float]] = {"your shows (SQL)": [], "kept AniList details (SQL + JSON)": [],
-                                     "matching index (Python)": [], "refresh_local, all of it": []}
+                                     "episode lists, for Up next (SQL + JSON)": [], "matching index (Python)": [],
+                                     "refresh_local, all of it": []}
     for _ in range(20):
         t0 = time.perf_counter()
         shows = ctx.store.your_shows()
         t1 = time.perf_counter()
         kept = ctx.catalog.kept_media_many(s.show.anilist_id for s in shows)
         t2 = time.perf_counter()
-        index = mine_index(shows, kept, hiding(ctx))
+        saved = ctx.catalog.saved_episodes_many(up_next_ids(shows))
         t3 = time.perf_counter()
-        page.refresh_local()
+        index = mine_index(shows, kept, hiding(ctx), saved)
         t4 = time.perf_counter()
-        for name, ms in zip(parts, ((t1 - t0), (t2 - t1), (t3 - t2), (t4 - t3))):
+        page.refresh_local()
+        t5 = time.perf_counter()
+        for name, ms in zip(parts, ((t1 - t0), (t2 - t1), (t3 - t2), (t4 - t3), (t5 - t4))):
             parts[name].append(ms * 1000)
     print(f"\nSearch's index of your shows: {len(index)} shows, {len(kept)} with AniList's details, "
           f"{len(statements)} SQL statements, 20 runs (ms)\n")
