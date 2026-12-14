@@ -54,7 +54,7 @@ def reopen(win):
 
 
 LEAVE = {                                                     # how you leave, how you come back
-    "a tab": (lambda win: win.nav_buttons[win.library].click(), lambda win: win.back()),
+    "a tab": (lambda win: win.nav_buttons["library"].click(), lambda win: win.back()),
     "the player's Back": (lambda win: win.player_host.controls.action.emit("back"), reopen),
     "Go → Back": (lambda win: win.go_actions["Back"].trigger(), reopen),
     "the Go menu": (lambda win: win.go_actions["Search"].trigger(), lambda win: win.go_actions["Back"].trigger()),

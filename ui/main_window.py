@@ -57,8 +57,31 @@ from .whats_new import WhatsNewDialog
 from .widgets import Toast
 
 
+class Page:
+    """A page of the window (win.home, win.detail): made the first time something asks for it."""
+
+    def __set_name__(self, owner, name: str) -> None:
+        self.key = name
+
+    def __get__(self, win, owner=None):
+        return self if win is None else win.page(self.key)
+
 
 class MainWindow(QMainWindow):
+    # Launch makes only the Home on show. Ask for a page to open it (it's made then); to update
+    # one only if it's there, use built().
+    home = Page()             # today's Home
+    search = Page()
+    library = Page()
+    stats = Page()
+    calendar = Page()
+    detail = Page()           # today's show page (the built-in player plays in it)
+    holidays = Page()         # in the sidebar while the holiday theme is on
+    privacy_page = Page()     # What leaves your Mac (2.0)
+    wrapped_page = Page()     # Wrapped (2.0)
+    quick_home = Page()       # New look (3.0 preview): Home
+    quick = Page()            # New look: the show page
+
     def __init__(self, ctx: AppContext) -> None:
         super().__init__()
         self.ctx = ctx
@@ -69,31 +92,14 @@ class MainWindow(QMainWindow):
         self.playback = PlaybackController(ctx, self)
         ctx.downloads = DownloadManager(ctx, self.playback.resolver, self)      # Downloads (2.0)
         self.alerts = AlertsController(ctx, self)
-        self.home = HomePage(ctx)
-        self.search = SearchPage(ctx)
-        self.library = LibraryPage(ctx)
-        self.stats = StatsPage(ctx)
-        self.calendar = CalendarPage(ctx)
-        self.detail = DetailPage(ctx, self.playback)
 
         self.stack = QStackedWidget()
-        self.holidays = HolidaysPage(ctx)          # in the sidebar while the holiday theme is on
-        self.privacy_page = PrivacyPage(ctx)       # What leaves your Mac (2.0)
-        self.privacy_page.backRequested.connect(self.back)
-        self.wrapped_page = WrappedPage(ctx.images)   # Wrapped (2.0)
-        self.wrapped_page.backRequested.connect(self.back)
-        for page in (self.home, self.search, self.library, self.calendar, self.stats, self.detail, self.holidays,
-                     self.privacy_page, self.wrapped_page):
-            self.stack.addWidget(page)
+        self._pages: dict[str, QWidget] = {}    # the pages made so far: each is made the first time it's needed
         self.history: list[QWidget] = []
         self.show_history: list = []   # earlier shows when one show page leads to another
-        # New look (3.0 preview): the top bar's tabs (and Search, which underlines none)
-        self.bar_pages: dict[str, QWidget] = {"home": self.home, "library": self.library, "calendar": self.calendar,
-                                              "stats": self.stats, "search": self.search}
-        self.topbar = None              # made the first time New look is on
-        self.quick = None               # the 3.0 show page (QuickShowPage): made then too
-        self.quick_home = None          # the 3.0 Home (QuickHomePage): and this
+        self.topbar = None              # New look (3.0 preview): made the first time New look is on
         self.holiday_pkg = None         # the holiday package that's on (3.0's look), or None
+        self._holiday_day = None        # the day the holiday theme was worked out for (tests pin it)
         self._started = False           # start() ran: Home loads AniList's rows
         self._loaded_homes: list = []   # the Homes that asked AniList (each does once)
 
@@ -101,8 +107,8 @@ class MainWindow(QMainWindow):
         sidebar = self.sidebar = QWidget(objectName="Sidebar")
         sidebar.setFixedWidth(208)
         self.nav = QButtonGroup(self)
-        self.nav_buttons: dict[QWidget, QPushButton] = {}
-        self.nav_keys: list[tuple[str, QWidget, str]] = []   # for the Go menu
+        self.nav_buttons: dict[str, QPushButton] = {}        # by page key
+        self.nav_keys: list[tuple[str, str, str]] = []       # for the Go menu: label, page key, keys
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(14, 26, 14, 16)
         side.setSpacing(4)
@@ -116,12 +122,12 @@ class MainWindow(QMainWindow):
         self.private_pill.hide()
         side.addWidget(self.private_pill)
         side.addSpacing(4)
-        for label, icon, page, keys in (("Home", "home", self.home, "Ctrl+1"), ("Search", "search", self.search, "Ctrl+2"),
-                                        ("Library", "heart", self.library, "Ctrl+3"),
-                                        ("Holidays", "tree", self.holidays, "Ctrl+6"),
-                                        ("Stats", "stats", self.stats, "Ctrl+4"),
-                                        ("Calendar", "calendar", self.calendar, "Ctrl+5")):
-            if page is self.library:
+        for label, icon, page, keys in (("Home", "home", "home", "Ctrl+1"), ("Search", "search", "search", "Ctrl+2"),
+                                        ("Library", "heart", "library", "Ctrl+3"),
+                                        ("Holidays", "tree", "holidays", "Ctrl+6"),
+                                        ("Stats", "stats", "stats", "Ctrl+4"),
+                                        ("Calendar", "calendar", "calendar", "Ctrl+5")):
+            if page == "library":
                 # My Library (2.0): your lists nest under it
                 self.libnav = LibraryNav(self.nav)
                 self.libnav.set_open(bool(ctx.pref("sidebar_lists_open", True)))
@@ -142,8 +148,8 @@ class MainWindow(QMainWindow):
             # toggled covers VoiceOver and other accessibility presses, which check the
             # button without clicking it; clicked covers clicking the already-checked one
             # (e.g. Home while a show page is open). go() ignores the second call.
-            btn.toggled.connect(lambda on, p=page: on and self.open_page(p))
-            btn.clicked.connect(lambda _c=False, p=page: self.open_page(p))
+            btn.toggled.connect(lambda on, p=page: on and self.open_tab(p))
+            btn.clicked.connect(lambda _c=False, p=page: self.open_tab(p))
             btn.setToolTip(QKeySequence(keys).toString(QKeySequence.SequenceFormat.NativeText))
             self.nav_keys.append((label, page, keys))
             self.nav.addButton(btn)
@@ -205,46 +211,26 @@ class MainWindow(QMainWindow):
         ctx.player.embed = self.player_host.start
         if isinstance(ctx.player, Player):
             ctx.player.embed_available = player_available     # (tests bring their own player)
-        self.detail.theater.slot.moved.connect(self.player_host.place)
-        self.detail.theaterChanged.connect(self.player_host.place)
         self.stack.currentChanged.connect(lambda _i: self._sync_theater())
         self.stack.currentChanged.connect(lambda _i: self._sync_bar())
-        self._update_ambient()
         self.christmas_card = ChristmasCard(central)
         self.fireworks.raise_()
         self.countdown.clicked.connect(self.flurry.play)
         self._midnight = QTimer(self, singleShot=True)       # New Year's Eve, while the app is open
         self.now = dt.datetime.now                            # (tests pin the clock)
         self._midnight.timeout.connect(self._new_year)
-        for w in (self.nav_buttons[self.holidays], self.countdown):
+        for w in (self.nav_buttons["holidays"], self.countdown):
             w.setVisible(False)
 
-        # Wiring
-        for page in (self.home, self.search, self.library, self.calendar, self.stats, self.holidays):
-            page.openItem.connect(self.open_item)
-        self.holidays.playEpisode.connect(lambda media, episode: self.open_item(media, autoplay=episode))
-        self.home.surprise.connect(lambda item, episode: self.open_item(item, autoplay=episode or True))
-        self.calendar.libraryChanged.connect(self._local_changed)
-        self.library.listsChanged.connect(self._lists_changed)
-        self.library.listMenu.connect(self._list_menu)
-        self.library.openMoment.connect(self.play_moment)
-        self.library.playDownload.connect(self.play_download)
-        self.library.openList.connect(self.open_library)
-        self.library.newList.connect(self._new_list)
-        self.search.box.textChanged.connect(lambda _t: self._sync_bar())
+        # Wiring (each page's own is in its _make_ method)
         dl = ctx.downloads
         dl.changed.connect(self._downloads_changed)
         dl.finished.connect(self._download_done)
         dl.failed.connect(lambda _aid, ep, msg: self.toast.show_message(f"Couldn't download episode {ep}: {msg}",
                                                                         error=True))
         self.playback.progressSaved.connect(lambda _a, _e: self._check_goal())
-        self.player_host.momentSaved.connect(lambda: self.stack.currentWidget() is self.library and self.library.refresh())
-        self.stats.wrappedRequested.connect(lambda: self.open_wrapped())
+        self.player_host.momentSaved.connect(lambda: self._showing("library") and self.library.refresh())
         self._lists_changed()
-        self.calendar.toast.connect(lambda text, err: self.toast.show_message(text, error=err))
-        self.home.playItem.connect(lambda media: self.open_item(media, autoplay=True))
-        self.search.setupRequested.connect(self.open_setup)
-        self._wire_show_page(self.detail)
         self.playback.started.connect(lambda *_: self._local_changed())
         self.playback.started.connect(self._on_play_started)
         self.playback.episodeChanged.connect(self._episode_changed)
@@ -252,7 +238,7 @@ class MainWindow(QMainWindow):
         self.playback.episodeChanged.connect(lambda *_: self._local_changed())
         self.playback.notice.connect(lambda text, err: self.toast.show_message(text, error=err))
 
-        QShortcut(QKeySequence.StandardKey.Find, self, activated=lambda: self.open_page(self.search))
+        QShortcut(QKeySequence.StandardKey.Find, self, activated=lambda: self.open_tab("search"))
         self.search_key = QShortcut(QKeySequence("Ctrl+K"), self, activated=lambda: self.topbar.focus_search())
         self.search_key.setEnabled(False)       # (New look only: the top bar's search box)
         QShortcut(QKeySequence("Esc"), self, activated=self._escape)
@@ -265,7 +251,6 @@ class MainWindow(QMainWindow):
         self.gate = Gate(parent=self)
         self.lock_screen = LockScreen(self.centralWidget())
         self.lock_screen.unlockRequested.connect(self.unlock_app)
-        self.library.hidden = self._hidden_ids
         if ctx.pref("lock_app"):
             self.lock_screen.cover()
             QTimer.singleShot(500, self.unlock_app)
@@ -284,25 +269,142 @@ class MainWindow(QMainWindow):
             self.apply_yours()          # (Make it yours)
         self._holiday_timer = QTimer(self, interval=60 * 60 * 1000)   # the date can change while open
         self._holiday_timer.timeout.connect(lambda: self.apply_holiday())
-        self.home.holidayAnswered.connect(self._holiday_answer)
 
-        self.nav_buttons[self.home].setChecked(True)
+        self.nav_buttons["home"].blockSignals(True)     # (its toggled handler opens Home: made below)
+        self.nav_buttons["home"].setChecked(True)
+        self.nav_buttons["home"].blockSignals(False)
         self._build_menus()
         self._settings: SettingsDialog | None = None
         self._ani_cli_version: str | None = None
         if ctx.pref("new_look"):
             self.apply_new_look()
+        self.stack.setCurrentWidget(self._home())     # the only page made at launch
+        self._update_ambient()
+
+    # -- pages ---------------------------------------------------------------------------
+
+    def page(self, key: str) -> QWidget:
+        """The page, made now if nothing has asked for it before."""
+        page = self._pages.get(key)
+        if page is None:
+            page = getattr(self, f"_make_{key}")()
+            self._pages[key] = page
+            self.stack.addWidget(page)
+        return page
+
+    def built(self, key: str) -> QWidget | None:
+        """The page if it has been made, else None (nothing to update: it's up to date when made)."""
+        return self._pages.get(key)
+
+    def _showing(self, key: str) -> bool:
+        page = self._pages.get(key)
+        return page is not None and self.stack.currentWidget() is page
+
+    def _key(self, page) -> str | None:
+        return next((k for k, p in self._pages.items() if p is page), None)
+
+    def _make_home(self) -> HomePage:
+        page = HomePage(self.ctx)
+        page.openItem.connect(self.open_item)
+        page.playItem.connect(lambda media: self.open_item(media, autoplay=True))
+        page.surprise.connect(lambda item, episode: self.open_item(item, autoplay=episode or True))
+        page.holidayAnswered.connect(self._holiday_answer)
+        page.historyChanged.connect(self._history_changed)
+        return page
+
+    def _make_quick_home(self):
+        from .home_view import QuickHomePage
+        page = QuickHomePage(self.ctx, self.playback)
+        page.openItem.connect(self.open_item)
+        page.playItem.connect(lambda item: self.open_item(item, autoplay=True))
+        page.seeAllRequested.connect(self._see_all)
+        page.libraryChanged.connect(self._local_changed)
+        page.toast.connect(lambda text, err: self.toast.show_message(text, error=err))
+        page.historyChanged.connect(self._history_changed)
+        return page
+
+    def _make_search(self) -> SearchPage:
+        page = SearchPage(self.ctx)
+        page.openItem.connect(self.open_item)
+        page.box.textChanged.connect(lambda _t: self._sync_bar())
+        page.setupRequested.connect(self.open_setup)
+        page.box.setVisible(not self.ctx.pref("new_look"))     # New look: the top bar's box is the search field
+        return page
+
+    def _make_library(self) -> LibraryPage:
+        page = LibraryPage(self.ctx)
+        page.openItem.connect(self.open_item)
+        page.listsChanged.connect(self._lists_changed)
+        page.listMenu.connect(self._list_menu)
+        page.openMoment.connect(self.play_moment)
+        page.playDownload.connect(self.play_download)
+        page.openList.connect(self.open_library)
+        page.newList.connect(self._new_list)
+        page.hidden = self._hidden_ids
+        page.lists_btn.setVisible(bool(self.ctx.pref("new_look")))    # (with the sidebar, your lists are in it)
+        return page
+
+    def _make_calendar(self) -> CalendarPage:
+        page = CalendarPage(self.ctx)
+        page.openItem.connect(self.open_item)
+        page.libraryChanged.connect(self._local_changed)
+        page.toast.connect(lambda text, err: self.toast.show_message(text, error=err))
+        return page
+
+    def _make_stats(self) -> StatsPage:
+        page = StatsPage(self.ctx)
+        page.openItem.connect(self.open_item)
+        page.wrappedRequested.connect(lambda: self.open_wrapped())
+        page.set_holiday(theme.HOLIDAY)
+        return page
+
+    def _make_holidays(self) -> HolidaysPage:
+        page = HolidaysPage(self.ctx)
+        page.openItem.connect(self.open_item)
+        page.playEpisode.connect(lambda media, episode: self.open_item(media, autoplay=episode))
+        page.today = self._holiday_day
+        return page
+
+    def _make_detail(self) -> DetailPage:
+        page = DetailPage(self.ctx, self.playback)
+        self._wire_show_page(page)
+        page.theater.slot.moved.connect(self.player_host.place)
+        page.theaterChanged.connect(self.player_host.place)
+        return page
+
+    def _make_quick(self):
+        from .show_view import QuickShowPage
+        page = QuickShowPage(self.ctx, self.playback)
+        self._wire_show_page(page)
+        page.set_holiday(self.holiday_pkg)
+        return page
+
+    def _make_privacy_page(self) -> PrivacyPage:
+        page = PrivacyPage(self.ctx)
+        page.backRequested.connect(self.back)
+        return page
+
+    def _make_wrapped_page(self) -> WrappedPage:
+        page = WrappedPage(self.ctx.images)
+        page.backRequested.connect(self.back)
+        return page
 
     # -- navigation ---------------------------------------------------------------------
+
+    def open_tab(self, key: str) -> None:
+        """A tab by its key: the sidebar's, the top bar's, the Go menu's. Home is the Home on show."""
+        self.open_page(self._home() if key == "home" else self.page(key))
 
     def open_page(self, page: QWidget) -> None:
         """You asked for this page (the sidebar, the Go menu or its key). Search puts the cursor
         in its box; Back to Search doesn't, so Space can't type over your search."""
         self.go(page)
-        if page is self.search and self._bar_on():
+        if self._key(page) != "search":
+            return
+        if self._bar_on():
             self.topbar.focus_search()
-        elif page is self.search:
-            self.search.focus_search()
+        else:
+            page.focus_search()
 
     def go(self, page: QWidget, remember: bool = True) -> None:
         current = self.stack.currentWidget()
@@ -316,19 +418,16 @@ class MainWindow(QMainWindow):
             del self.history[:-30]
         crossfade(self.stack, slide_in=page)       # the old page fades out as the new one rises in
         self.stack.setCurrentWidget(page)
-        if page in self.nav_buttons:
-            btn = self.nav_buttons[page]
+        key = self._key(page)
+        if key in self.nav_buttons:
+            btn = self.nav_buttons[key]
             btn.blockSignals(True)            # (its own toggled handler would navigate again)
             btn.setChecked(True)
             btn.blockSignals(False)
-        if page is self.home or page is self.quick_home:
+        if key in ("home", "quick_home"):
             page.refresh_local()
-        elif page is self.library:
-            self.library.refresh()
-        elif page is self.stats:
-            self.stats.refresh()
-        elif page is self.calendar:
-            self.calendar.refresh()
+        elif key in ("library", "stats", "calendar"):
+            page.refresh()
 
     def back(self) -> None:
         if self._is_show_page(self.stack.currentWidget()) and self.show_history:
@@ -373,7 +472,7 @@ class MainWindow(QMainWindow):
     def _show_page_for(self, item) -> QWidget:
         """Which page a show opens in: New look's 3.0 page, except for the show the built-in
         player is playing, whose theater is on the 2.x page."""
-        if self.quick is None or not self.ctx.pref("new_look"):
+        if not self.ctx.pref("new_look"):
             return self.detail
         if isinstance(item, tuple):
             anime_id = item[0]
@@ -386,10 +485,10 @@ class MainWindow(QMainWindow):
         return self.detail if playing is not None and playing == anime_id else self.quick
 
     def _is_show_page(self, page) -> bool:
-        return page is self.detail or page is self.quick
+        return page is not None and self._key(page) in ("detail", "quick")
 
     def _show_pages(self) -> list:
-        return [self.detail] + ([self.quick] if self.quick is not None else [])
+        return [p for p in (self.built("detail"), self.built("quick")) if p is not None]
 
     def _wire_show_page(self, page) -> None:
         page.backRequested.connect(self.back)
@@ -398,11 +497,18 @@ class MainWindow(QMainWindow):
         page.libraryChanged.connect(self._local_changed)
         page.toast.connect(lambda text, err: self.toast.show_message(text, error=err))
         page.bound.connect(lambda _aid: self._sync_theater())
-        self.home.historyChanged.connect(page.refresh_if_showing)
+
+    def _history_changed(self) -> None:
+        """A Home cleared or changed your watch history: the show page on show catches up."""
+        for page in self._show_pages():
+            page.refresh_if_showing()
+
+    def _home_key(self) -> str:
+        return "quick_home" if self.ctx.pref("new_look") else "home"
 
     def _home(self):
         """The Home on show: the 3.0 one with New look on, else today's."""
-        return self.quick_home if self.quick_home is not None and self.ctx.pref("new_look") else self.home
+        return self.page(self._home_key())
 
     def _local_changed(self) -> None:
         self._home().refresh_local()
@@ -416,7 +522,7 @@ class MainWindow(QMainWindow):
             self.gate.require(f"list:{list_id}", f"open your list “{sl.name}”",
                               lambda: self._open_library_now(list_id),
                               otherwise=lambda: self.libnav.select(self.library.list_id
-                                                                   if self.stack.currentWidget() is self.library else None))
+                                                                   if self._showing("library") else None))
             return
         self._open_library_now(list_id)
 
@@ -430,7 +536,7 @@ class MainWindow(QMainWindow):
 
     def _lists_changed(self) -> None:
         self.libnav.set_lists(self.ctx.store.lists())
-        if self.stack.currentWidget() is self.library:
+        if self._showing("library"):
             self.library.refresh()
             self.libnav.select(self.library.list_id)
 
@@ -473,7 +579,7 @@ class MainWindow(QMainWindow):
             self.ctx.store.set_list_locked(list_id, locked)
             if locked:
                 self.gate.unlocked.discard(f"list:{list_id}")
-                if self.stack.currentWidget() is self.library and self.library.list_id == list_id:
+                if self._showing("library") and self.library.list_id == list_id:
                     self.open_library(None)
             self._lists_changed()
         if locked:
@@ -506,7 +612,7 @@ class MainWindow(QMainWindow):
         if goals.episodes_this_week(self.ctx.store) >= goal:
             self.ctx.set_pref("goal_met_week", week)
             self.toast.show_message(("🎄 " if theme.HOLIDAY else "🎉 ") + f"Weekly goal reached: {goal} episodes!")
-            self.home.update_greeting()
+            self._update_greeting()
 
     def play_moment(self, m) -> None:
         """Back to a saved frame: the show's page, playing from that second."""
@@ -531,8 +637,7 @@ class MainWindow(QMainWindow):
     def _downloads_changed(self) -> None:
         for page in self._show_pages():
             page.refresh_downloads()
-        if self.stack.currentWidget() is self.library and self.library.list_id is None \
-                and self.library.tab == "downloads":
+        if self._showing("library") and self.library.list_id is None and self.library.tab == "downloads":
             self.library.refresh_downloads()
 
     def open_wrapped(self, year: int | None = None) -> None:
@@ -556,11 +661,11 @@ class MainWindow(QMainWindow):
         self._lists_changed()
         for page in self._show_pages():
             page.refresh_if_showing()
-        if self.detail.anime_id:
-            self.detail.yours.load(self.detail.anime_id, save=False)
-        if self.quick is not None:
-            self.quick.reload_yours()
-        if self.stack.currentWidget() is self.stats:
+        if (detail := self.built("detail")) is not None and detail.anime_id:
+            detail.yours.load(detail.anime_id, save=False)
+        if (quick := self.built("quick")) is not None:
+            quick.reload_yours()
+        if self._showing("stats"):
             self.stats.refresh()
 
     # -- privacy (2.0) ------------------------------------------------------------------
@@ -585,11 +690,11 @@ class MainWindow(QMainWindow):
 
     def lock_now(self) -> None:
         self.gate.lock_all()
-        if self.stack.currentWidget() is self.library and self.library.list_id is not None:
+        if self._showing("library") and self.library.list_id is not None:
             sl = self.ctx.store.get_list(self.library.list_id)
             if sl and sl.locked:
                 self.open_library(None)
-        elif self.stack.currentWidget() is self.library:
+        elif self._showing("library"):
             self.library.refresh()
         if self.ctx.pref("lock_app") and self.gate.available():
             if self.player_host.active:
@@ -619,7 +724,7 @@ class MainWindow(QMainWindow):
         box.exec()
         if box.clickedButton() is not keep:
             self.ctx.store.delete_list(list_id)
-            if self.library.list_id == list_id:
+            if (library := self.built("library")) is not None and library.list_id == list_id:
                 self.open_library(None)
             self._lists_changed()
 
@@ -644,9 +749,9 @@ class MainWindow(QMainWindow):
 
         go = bar.addMenu("Go")
         self.go_actions: dict[str, QAction] = {}
-        for label, page, keys in self.nav_keys:
+        for label, key, keys in self.nav_keys:
             action = QAction(label, self, shortcut=QKeySequence(keys))
-            action.triggered.connect(lambda _c=False, p=page: self.open_page(p))
+            action.triggered.connect(lambda _c=False, k=key: self.open_tab(k))
             go.addAction(action)
             self.go_actions[label] = action
         go.addSeparator()
@@ -758,10 +863,8 @@ class MainWindow(QMainWindow):
         elif key == "spoiler_shield":
             for page in self._show_pages():
                 page.refresh_if_showing()
-        elif key == "weekly_goal":
-            self.home.update_greeting()
-        elif key == "your_name":
-            self.home.update_greeting()
+        elif key in ("weekly_goal", "your_name"):
+            self._update_greeting()
         elif key in ("sub_size", "sub_color", "sub_box", "sharper"):
             self.playback.restyle()
         elif key == "home_rows":
@@ -772,19 +875,27 @@ class MainWindow(QMainWindow):
             self._import_terminal_history()
         elif key == "maturity_found":          # saved shows just got their 18+ status
             self._home().refresh_local()
-            self.library.refresh()
+            if (library := self.built("library")) is not None:
+                library.refresh()
         elif key == "holiday_theme":
             self.apply_holiday()
         elif key == "new_look":
             self.apply_new_look()
         elif key == "hide_mature":
             self._home().apply_content_filter()
-            self.search.apply_content_filter()
-            self.library.refresh()
-            if self.stack.currentWidget() is self.calendar:
+            if (search := self.built("search")) is not None:
+                search.apply_content_filter()
+            if (library := self.built("library")) is not None:
+                library.refresh()
+            if self._showing("calendar"):
                 self.calendar.refresh()
             for page in self._show_pages():
                 page.apply_content_filter()
+
+    def _update_greeting(self) -> None:
+        """Today's Home greets you by name, with your weekly goal (the 3.0 Home has no greeting)."""
+        if (home := self.built("home")) is not None:
+            home.update_greeting()
 
     # -- the built-in player -------------------------------------------------------------
 
@@ -800,7 +911,7 @@ class MainWindow(QMainWindow):
     def _on_play_started(self, anime_id: str, episode: str, kind: str) -> None:
         if kind == "anigui" and self.playback.session is not None:
             self.player_host.attach(self.playback.session)
-            quick = self.quick
+            quick = self.built("quick")
             if quick is not None and self.stack.currentWidget() is quick and quick.anime_id == anime_id:
                 # Play on the 3.0 page: the player plays in the 2.x page's theater, as before
                 self._reopen(self.ctx.store.get_show(anime_id), checked=True)
@@ -827,7 +938,8 @@ class MainWindow(QMainWindow):
 
     def _sync_theater(self) -> None:
         playing = self._playing_show()
-        self.detail.set_theater(playing is not None and self.detail.anime_id == playing)
+        if (detail := self.built("detail")) is not None:
+            detail.set_theater(playing is not None and detail.anime_id == playing)
         self.player_host.place()
         self._update_ambient()
 
@@ -836,23 +948,24 @@ class MainWindow(QMainWindow):
         page = self.stack.currentWidget()
         body = page.widget() if isinstance(page, QScrollArea) else None
         self.ambient.set_page(body)
-        if page is self.home:
-            self.ambient.follow(self.home.hero, "band")
-        elif page is self.detail:
-            self.ambient.follow(self.detail.header, "glow" if self.detail.theater_on else "band")
+        key = self._key(page)
+        if key == "home":
+            self.ambient.follow(page.hero, "band")
+        elif key == "detail":
+            self.ambient.follow(page.header, "glow" if page.theater_on else "band")
         else:
             self.ambient.follow(None)
 
     def _player_slot(self):
         """Where the video goes: the playing show's page, while it's the page on screen."""
-        d = self.detail
-        if self.stack.currentWidget() is not d or not d.theater_on or not self.player_host.active:
+        d = self.built("detail")
+        if d is None or self.stack.currentWidget() is not d or not d.theater_on or not self.player_host.active:
             return None
         return d.theater.slot
 
     def _player_back(self) -> None:
         """The player's Back: leave the show page (the episode pauses and waits there)."""
-        if self.stack.currentWidget() is self.detail:
+        if self._showing("detail"):
             self.back()
 
     # -- holiday theme --------------------------------------------------------------------
@@ -873,26 +986,28 @@ class MainWindow(QMainWindow):
         self.brand.refresh()
         self._set_footer()
         self.holiday_pkg = holiday_package.active(str(self.ctx.pref("holiday_theme", "auto")), today) if on else None
+        self._holiday_day = today
         self._home_holiday(today)
-        if self.quick is not None:
-            self.quick.set_holiday(self.holiday_pkg)
+        if (quick := self.built("quick")) is not None:
+            quick.set_holiday(self.holiday_pkg)
         self._sidebar_lights()
         self.countdown.setVisible(on)
         self.countdown.refresh(today)
-        holidays_btn = self.nav_buttons[self.holidays]
-        holidays_btn.setVisible(on)
+        self.nav_buttons["holidays"].setVisible(on)
         self.go_actions["Holidays"].setVisible(on)
-        if not on and self.stack.currentWidget() is self.holidays:
+        if not on and self._showing("holidays"):
             self.go(self._home(), remember=False)
-        self.holidays.today = today
-        self.stats.set_holiday(on)
+        if (holidays := self.built("holidays")) is not None:
+            holidays.today = today
+        if (stats := self.built("stats")) is not None:
+            stats.set_holiday(on)
         self._sync_bar()
         if on:
             self._big_days(today)
 
     def _home_holiday(self, today=None) -> None:
         """The holiday to the Home on show (the other one loads nothing for it)."""
-        if self._home() is self.quick_home:
+        if self._home_key() == "quick_home":
             self.quick_home.set_holiday(self.holiday_pkg)
         else:
             self.home.set_holiday(theme.HOLIDAY, today)
@@ -903,7 +1018,7 @@ class MainWindow(QMainWindow):
         today = today or holiday.current_day()
         if self.ctx.pref("sleigh_day", "") != today.isoformat() and not reduce_motion():
             self.ctx.set_pref("sleigh_day", today.isoformat())
-            QTimer.singleShot(2500, lambda: self.stack.currentWidget() is self.home and self.home.sleigh.play())
+            QTimer.singleShot(2500, lambda: self._showing("home") and self.home.sleigh.play())
         year = str(holiday.season_year(today))
         if (holiday.holidays_open(today) and str(self.ctx.pref("holidays_remind", "")) == year
                 and str(self.ctx.pref("holidays_reminded", "")) != year):
@@ -957,23 +1072,16 @@ class MainWindow(QMainWindow):
             from .topbar import TopBar
             self.topbar = TopBar(self)
             bar = self.topbar.model
-            bar.tabOpened.connect(lambda key: self.open_page(self.bar_pages[key]))
+            bar.tabOpened.connect(self.open_tab)
             bar.searched.connect(self._bar_search)
             bar.escaped.connect(self._bar_escape)
             bar.settingsOpened.connect(lambda: self.open_settings())
             bar.holidayOpened.connect(self._bar_holiday)
             bar.privateOff.connect(lambda: self.set_private(False))
             self.content_col.insertWidget(0, self.topbar)
-            from .show_view import QuickShowPage
-            self.quick = QuickShowPage(self.ctx, self.playback)
-            self.stack.addWidget(self.quick)
-            self._wire_show_page(self.quick)
-            self.quick.set_holiday(self.holiday_pkg)
-            self._make_quick_home()
         if self.topbar is not None:
             self.topbar.setVisible(on)
-        was_home = self.stack.currentWidget() in (self.home, self.quick_home)
-        self.bar_pages["home"] = self._home()
+        was_home = self._showing("home") or self._showing("quick_home")
         if self._started:
             self._load_home()
         self._home_holiday()
@@ -984,8 +1092,10 @@ class MainWindow(QMainWindow):
                 self.stack.setCurrentWidget(self._home())
         self.sidebar.setVisible(not on)
         self._sidebar_lights()
-        self.search.box.setVisible(not on)          # the top bar's box is the search field
-        self.library.lists_btn.setVisible(on)       # (your lists were in the sidebar)
+        if (search := self.built("search")) is not None:
+            search.box.setVisible(not on)           # the top bar's box is the search field
+        if (library := self.built("library")) is not None:
+            library.lists_btn.setVisible(on)        # (your lists were in the sidebar)
         self.search_key.setEnabled(on)
         self.ambient.sidebar_width = 0 if on else self.sidebar.width()
         self.ambient.update()
@@ -994,18 +1104,6 @@ class MainWindow(QMainWindow):
                 and self._show_page_for(shown.current_item) is not shown:
             self._reopen(shown.current_item, checked=True)      # the same show, on the other page
         self._sync_bar()
-
-    def _make_quick_home(self) -> None:
-        from .home_view import QuickHomePage
-        home = self.quick_home = QuickHomePage(self.ctx, self.playback)
-        self.stack.addWidget(home)
-        home.openItem.connect(self.open_item)
-        home.playItem.connect(lambda item: self.open_item(item, autoplay=True))
-        home.seeAllRequested.connect(self._see_all)
-        home.libraryChanged.connect(self._local_changed)
-        home.toast.connect(lambda text, err: self.toast.show_message(text, error=err))
-        for page in self._show_pages():
-            home.historyChanged.connect(page.refresh_if_showing)
 
     def _load_home(self) -> None:
         """The Home on show: AniList's rows (each Home once), and your shows."""
@@ -1038,7 +1136,8 @@ class MainWindow(QMainWindow):
         you searched for, Private mode, the holiday countdown and the accent."""
         if self.topbar is None:
             return
-        current = next((key for key, page in self.bar_pages.items() if page is self.stack.currentWidget()), "")
+        key = self._key(self.stack.currentWidget())
+        current = "home" if key == "quick_home" else key if key in ("library", "calendar", "stats", "search") else ""
         countdown = self.countdown.text() if not self.countdown.isHidden() else ""
         emoji, _, words = countdown.partition(" ")          # the bar draws its own tree
         bar = self.topbar.model
@@ -1056,13 +1155,13 @@ class MainWindow(QMainWindow):
 
     def _bar_escape(self) -> None:
         """Esc in the top bar's search box: back where you were before searching."""
-        if self.stack.currentWidget() is self.search:
+        if self._showing("search"):
             self.back()
         self.topbar.clearFocus()
 
     def _bar_holiday(self) -> None:
         """The holiday button opens the Holidays page; on it, a snow flurry (the 2.x chip's)."""
-        if self.stack.currentWidget() is self.holidays:
+        if self._showing("holidays"):
             self.flurry.play()
         else:
             self.open_page(self.holidays)
@@ -1099,7 +1198,7 @@ class MainWindow(QMainWindow):
         self._holiday_timer.start()
         self._started = True
         self._load_home()
-        if self._home() is self.home:
+        if self._home_key() == "home":
             self.home.warm_posters()
         self.alerts.start()
         if self.ctx.settings.value("import_history") is None and self.ctx.pref("setup_done", False):
@@ -1173,7 +1272,7 @@ class MainWindow(QMainWindow):
         dlg = WelcomeDialog(self.ctx, self)
         dlg.importAniList.connect(self.data.import_anilist)
         dlg.importMal.connect(lambda: self.data.import_mal())
-        dlg.finished.connect(lambda _r: self.home.update_greeting())
+        dlg.finished.connect(lambda _r: self._update_greeting())
         dlg.open()
         self._welcome = dlg
         return dlg

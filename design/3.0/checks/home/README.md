@@ -45,23 +45,26 @@ is `tools/bench_home.py`. It uses fixture data in a new temporary folder.
 
 `bench_home.py launch --runs 7`. Each launch is a new process running `main.main()` with a Home
 snapshot and every picture already on disk. The two looks take turns, after one untimed launch each.
-Load average 1.3 on 14 cores.
+Run on 13 December 2026, load average 2.8 on 14 cores.
 
 | Look | Home's first paint (ms) | Every picture on screen drawn (ms) | Window made (ms) |
 | --- | --- | --- | --- |
-| 2.x | 745 (704 to 753) | 959 (926 to 971) | 592 (556 to 602) |
-| 3.0 | 906 (897 to 917) | 906 (897 to 917) | 772 (763 to 774) |
+| 2.x | 579 (555 to 618) | 789 (761 to 823) | 416 (398 to 438) |
+| 3.0 | 685 (668 to 700) | 685 (668 to 700) | 552 (541 to 569) |
 
 Medians of 7 runs, with the range. The 3.0 Home has its snapshot rows and all 12 pictures on screen
-in its first paint. The 2.x Home paints 210 ms before its last picture.
+in its first paint. The 2.x Home paints 210 ms before its last picture. The target is 800 ms.
 
-What limits the 3.0 number. The window takes 180 ms longer to make with New look on. The top bar
-is the first Qt Quick view, and making it took 110 ms in a profile of one launch. Measured on its
-own, that is mostly the Inter font (28 ms), the QML engine with the AniGUI module (42 ms) and the
-Qt Quick modules (26 ms). The 2.x Home is still built and never shown, 68 ms in the same profile. From the window's `show()` to its first paint
-takes 134 ms for 3.0 and 150 ms for 2.x, so the gap is in making the window. The target is
-800 ms, missed by about 100 ms. Not building today's Home and its pages while New look is on is the
-next lever.
+Launch makes only the Home on show. Every other page is made the first time it opens. Before that
+change, the same tool measured 908 ms for 3.0 and 741 ms for 2.x's first paint. The pages that were
+made and never shown cost 144 ms with New look on (the 2.x Home alone was 69 ms) and 69 ms in 2.x.
+
+What limits the 3.0 number now. Making the window takes 214 ms of `MainWindow.__init__`. The top bar
+is the first Qt Quick view, at 116 ms. Of that, 80 ms is Qt Quick setting up OpenGL for the window.
+Without a native window that cost moves to the first frame instead, so it isn't saved by moving it.
+The Inter font takes 22 ms, and the top bar's QML takes 9 ms. The 3.0 Home's view takes 47 ms.
+Loading the font on a thread during the imports would save at most 22 ms. It would mean creating the
+`QApplication` before importing the window, so it wasn't done.
 
 ### Idle CPU on Home
 

@@ -242,7 +242,7 @@ def test_the_preview_pauses_when_you_leave_and_waits_in_place(win):
     pump(lambda: False, 0.2)
     assert host.mode == "theater" and host.parentWidget() is win.detail.theater.slot and pause not in mpv.commands
     sb.setValue(0)
-    win.nav_buttons[win.library].click()                                      # leave: it pauses, hidden
+    win.nav_buttons["library"].click()                                      # leave: it pauses, hidden
     assert pump(lambda: host.mode == "away" and not host.isVisible() and pause in mpv.commands)
     mpv.set_prop("pause", True)
     assert pump(lambda: host.controls.paused)
