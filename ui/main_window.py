@@ -1191,7 +1191,7 @@ class MainWindow(QMainWindow):
     def _bar_move(self, direction: str) -> None:
         """An arrow key in the top bar's box on the 3.0 Search: over its results."""
         if self._showing("quick_search"):
-            self.quick_search.move(direction)
+            self.quick_search.move_selection(direction)
 
     def _bar_escape(self) -> None:
         """Esc in the top bar's empty search box: back where you were before searching."""

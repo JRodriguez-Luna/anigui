@@ -31,10 +31,8 @@ from ui.search_view import (Failed, Found, Idle, QuickSearchPage, Waiting, answe
                             mine_index, state_line, step, typed)
 
 SHOWS = ui_fakes.SHOWS
-STARFALL = ui_fakes.slug(SHOWS[0][0], 0)       # 24 eps, episode 4 half watched
 TEA = ui_fakes.slug(SHOWS[4][0], 4)            # episode 7 watched, saved
 TIDE = ui_fakes.slug(SHOWS[9][0], 9)           # episode 12 watched
-PAPER = ui_fakes.slug(SHOWS[10][0], 10)        # saved, never watched
 
 
 def your(title: str, anilist_id: int | None = None, last: tuple[str, bool] | None = None, rewatch: str | None = None,
@@ -236,6 +234,9 @@ def test_a_show_already_in_your_library_isnt_listed_again(ctx, page):
     assert mine(page) == [("Starfall Academy", "Watching · Episode 4")]
     assert found(page) == [] and page.model.get("message") == ""          # AniList's only answer: yours
     anilist_down(ctx)
+    page.set_query("starfall ac", now=True)                              # hianime's, by its show id: yours too
+    assert pump(lambda: arrived(page))
+    assert page.model.get("foundTitle") == "From hianime" and found(page) == []
     hianime_down(ctx)
     page.set_query("starfall academy", now=True)                         # Miruro's "anilist:500": yours too
     assert pump(lambda: arrived(page))
@@ -323,8 +324,8 @@ def test_return_opens_the_card_the_arrows_are_on_and_typing_lets_go_of_it(ctx, p
     opened = []
     page.openItem.connect(opened.append)
     page.set_query("a", now=True)                       # four of yours: Tea, Starfall, Paper Crane, Tidecaller
-    page.move("down")
-    page.move("right")
+    page.move_selection("down")
+    page.move_selection("right")
     assert page.model.get("selected") == page.mine.items[1].key and page.selecting()
     page.set_query("a", now=True)
     assert opened == [page.mine.items[1].item]
@@ -358,8 +359,26 @@ def test_nothing_draws_while_nothing_changes(ctx, page):
     frames.clear()
     pump(timeout=1.0)
     assert frames == []
-    page.move("down")                                                   # a change draws
+    page.move_selection("down")                                                   # a change draws
     assert pump(lambda: frames)
+
+
+def test_a_key_that_changes_nothing_on_screen_draws_nothing(ctx, monkeypatch):
+    monkeypatch.setattr(search_view, "DEBOUNCE_MS", 60_000)            # (AniList isn't asked meanwhile)
+    page = QuickSearchPage(ctx)
+    page.resize(1280, 744)
+    page.show()
+    page.set_query("ti")
+    pump(timeout=1.0)                                                   # its cards and pictures in
+    frames = []
+    page.quickWindow().afterRendering.connect(lambda: frames.append(1))
+    page.set_query("tid")                                               # the same card, still waiting
+    pump(timeout=0.3)
+    assert frames == []
+    page.set_query("t")                                                 # more cards: a frame
+    assert pump(lambda: frames)
+    page.close()
+    page.deleteLater()
 
 
 # -- in the window ----------------------------------------------------------------------------------------

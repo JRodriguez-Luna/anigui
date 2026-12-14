@@ -13,6 +13,7 @@ Three layers, as on Home (ui/home_view.py):
 
 from __future__ import annotations
 
+import math
 import unicodedata
 from dataclasses import dataclass
 from typing import Callable, Iterable, Literal, Mapping, Sequence
@@ -40,6 +41,7 @@ MIN_REMOTE = 2              # letters before AniList is asked
 SKELETONS = 8               # placeholders while AniList answers: one row
 MINE_COLUMNS, FOUND_COLUMNS = 3, 8
 HINT = "Find any show: English and Japanese titles both work."
+ANILIST = "From AniList"
 
 
 # -- your shows, pure ------------------------------------------------------------------------------
@@ -171,15 +173,15 @@ class SearchView:
 def search_view(query: str, mine: Sequence[Mine], remote: Remote, hide_mature: bool,
                 is_mature: Callable[[object], bool]) -> SearchView:
     if not query.strip():
-        return SearchView((), (), 0, "From AniList", "", False, HINT)
+        return SearchView((), (), 0, ANILIST, "", False, HINT)
     cards = tuple(CardView(f"show:{m.show.anime_id}", m.show.title, m.state, m.cover, m.color, None, m.mature,
                            m.blur, m.show) for m in mine)
     match remote:
         case Waiting():
-            return SearchView(cards, (), SKELETONS, "From AniList", "", False, "")
+            return SearchView(cards, (), SKELETONS, ANILIST, "", False, "")
         case Failed(message=message):
             vpn = "VPN" in message
-            return SearchView(cards, (), 0, "From AniList", message if vpn else f"Search failed: {message}", vpn, "")
+            return SearchView(cards, (), 0, ANILIST, message if vpn else f"Search failed: {message}", vpn, "")
         case Found(query=q, results=results):
             fresh = [(r, is_mature(r)) for r in results if not _listed(r, mine)]
             shown = [_found_card(r, mature) for r, mature in fresh if not (hide_mature and mature)]
@@ -187,7 +189,7 @@ def search_view(query: str, mine: Sequence[Mine], remote: Remote, hide_mature: b
                        f"Every result for “{q}” is 18+, and your setting hides those." if fresh else
                        f"No results for “{q}”. Try the Japanese title or fewer words.")
             return SearchView(cards, tuple(shown), 0, _source(results), message, False, "")
-    return SearchView(cards, (), 0, "From AniList", "", False, "")
+    return SearchView(cards, (), 0, ANILIST, "", False, "")
 
 
 def _listed(result: Media | SearchResult, mine: Sequence[Mine]) -> bool:
@@ -212,7 +214,7 @@ def _source(results: Sequence[Media | SearchResult]) -> str:
     first = results[0] if results else None
     if isinstance(first, SearchResult):
         return "From Miruro" if anilist_id_of(first.anime_id) else "From hianime"
-    return "From AniList"
+    return ANILIST
 
 
 Direction = Literal["up", "down", "left", "right"]
@@ -227,17 +229,21 @@ def step(at: int | None, direction: Direction, mine: int, found: int) -> int | N
     if direction in ("left", "right"):
         return max(0, min(total - 1, at + (1 if direction == "right" else -1)))
     if at < mine:
-        col = at % MINE_COLUMNS
         if direction == "up":
             return at - MINE_COLUMNS if at >= MINE_COLUMNS else None
         if at // MINE_COLUMNS < (mine - 1) // MINE_COLUMNS:
             return min(at + MINE_COLUMNS, mine - 1)
-        return mine + min(-(-col * FOUND_COLUMNS // MINE_COLUMNS), found - 1) if found else at
+        if not found:
+            return at
+        return mine + min(math.ceil(at % MINE_COLUMNS * FOUND_COLUMNS / MINE_COLUMNS), found - 1)
     k = at - mine
     if direction == "up":
         if k >= FOUND_COLUMNS:
             return at - FOUND_COLUMNS
-        return min((mine - 1) // MINE_COLUMNS * MINE_COLUMNS + k * MINE_COLUMNS // FOUND_COLUMNS, mine - 1) if mine else None
+        if not mine:
+            return None
+        last_row = (mine - 1) // MINE_COLUMNS * MINE_COLUMNS
+        return min(last_row + k * MINE_COLUMNS // FOUND_COLUMNS, mine - 1)
     if k // FOUND_COLUMNS < (found - 1) // FOUND_COLUMNS:
         return mine + min(k + FOUND_COLUMNS, found - 1)
     return at
@@ -257,7 +263,7 @@ class SearchModel(ViewState):
     message, messageChanged = _prop("message", str, "")
     fix, fixChanged = _prop("fix", bool, False)
     pending, pendingChanged = _prop("pending", int, 0)
-    foundTitle, foundTitleChanged = _prop("foundTitle", str, "From AniList")
+    foundTitle, foundTitleChanged = _prop("foundTitle", str, ANILIST)
     tokens, tokensChanged = _prop("tokens", "QVariantMap", theme_tokens(None, "#FF7A3D"))
 
     def __init__(self, ctx, mine: HomeCardsModel, found: HomeCardsModel, parent=None) -> None:
@@ -359,7 +365,7 @@ class SearchModel(ViewState):
 # -- the page ------------------------------------------------------------------------------------------
 
 class QuickSearchPage(QQuickWidget):
-    """The 3.0 Search. The window types into it from the top bar (set_query, move) and opens
+    """The 3.0 Search. The window types into it from the top bar (set_query, move_selection) and opens
     what it asks for (openItem, setupRequested)."""
 
     openItem = Signal(object)
@@ -391,9 +397,9 @@ class QuickSearchPage(QQuickWidget):
         self.model.set_query(text, now)
 
     def query(self) -> str:
-        return self.model.get("query")
+        return self.model.get("query", "")
 
-    def move(self, direction: Direction) -> None:
+    def move_selection(self, direction: Direction) -> None:
         self.model.move(direction)
 
     def selecting(self) -> bool:
