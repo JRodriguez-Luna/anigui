@@ -203,7 +203,9 @@ def test_watch_from_a_door_plays_that_episode(win, plain_theme, fake_advent):
 def test_twelve_days_and_your_christmas_episodes(win, plain_theme, fake_advent):
     festive(win)
     page = win.holidays
-    page.today = dt.date(2026, 12, 20)
+    # The sample history is stamped "now", so a 12 Days window this year would count it from
+    # Dec 14 to 25 (on CI's UTC clock from 4 p.m. Pacific on the 13th). Pick a December it can't be in.
+    page.today = dt.date(2099, 12, 20)
     win.ctx.store.set_anilist_match(STARFALL, 500, 1.0)
     win.go(page)
     assert "0 of 12" in page.bar_text.text()
