@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from . import paths
 
@@ -1045,6 +1045,22 @@ class Store:
             return [(str(n), str(i), t) for n, i, t in json.loads(row["episodes"])], row["fetched_at"]
         except (ValueError, TypeError):
             return None
+
+    def saved_episodes_many(self, anime_ids: Iterable[str]) -> dict[str, list[tuple[str, str, str | None]]]:
+        """saved_episodes for many shows in one query (without when they were fetched); a show with
+        none, or damaged ones, is left out."""
+        ids = list(dict.fromkeys(anime_ids))
+        if not ids:
+            return {}
+        rows = self._conn().execute(
+            f"SELECT anime_id, episodes FROM episodes WHERE anime_id IN ({','.join('?' * len(ids))})", ids).fetchall()
+        saved = {}
+        for r in rows:
+            try:
+                saved[r["anime_id"]] = [(str(n), str(i), t) for n, i, t in json.loads(r["episodes"])]
+            except (ValueError, TypeError):
+                continue
+        return saved
 
     # -- ani-cli history -----------------------------------------------------------
 

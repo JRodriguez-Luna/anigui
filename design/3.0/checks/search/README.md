@@ -12,6 +12,12 @@ generated pictures, no network):
 | `Search-typing.png` | "er" typed: your shows in at once, AniList's places held while it answers |
 | `Search-finished.png` | the same search once AniList answered |
 | `Search-keyboard.png` | ↓ ↓ → : the accent ring on the second AniList result (Return opens it) |
+| `Search-hidden-note.png` | "et": AniList found 2 shows not yours, one of them 18+, so its section says "1 result hidden by your 18+ setting · Show them" |
+| `Search-your-shows.png` | "a": two shows whose last episode is finished say "Up next · Episode N"; the 18+ show you saved has its badge |
+
+For the last two, the run went: "et" typed, then "Show them" (Hide 18+ shows turned off); Pocket
+Dungeon Diaries saved from its show page; Tea House on Cloud Street and Tidecaller opened, so their
+episode lists were saved, as any visit to a show page saves them.
 
 ## Differences from the wireframe
 
@@ -33,6 +39,18 @@ generated pictures, no network):
 - The card the arrow keys are on gets an accent ring. The wireframe has no selected state.
 - AniList's results get the messages today's Search has: no results, every result hidden by the
   18+ setting, and couldn't search (with "Check the connection" when it's the VPN).
+- When some of AniList's results are 18+ and Hide 18+ shows is on, a line under "From AniList" says
+  how many, with "Show them", as today's Search does. "Show them" turns Hide 18+ shows off. When
+  every result is hidden, the line shows above the message that says so. The wireframe has neither.
+- A show whose last episode you finished, with more after it, says "Up next · Episode 13". The next
+  episode is the one Continue Watching would play. It needs the show's episode list, which is saved
+  when its show page opens; until then the card says "Watching · Episode 12".
+- Your 18+ shows have the 18+ badge in the corner of their small cover, as on poster cards. The
+  wireframe has no 18+ show of yours.
+- A show of yours not linked to AniList yet isn't listed again in AniList's section when one of
+  AniList's titles (English, romaji or Japanese) is exactly one of its titles, case, accents and
+  punctuation aside. Only whole titles count, so a season 2 never hides behind its season 1. A
+  linked show is matched only by its AniList id, so a remake with the same name stays listed.
 - The fixture's pictures have the show's name printed on them. Real covers don't.
 
 ## Measurements
@@ -40,7 +58,32 @@ generated pictures, no network):
 Run on the developer's Mac, a 120 Hz screen, with the window in front, on 13 December 2026. The tool
 is `tools/bench_search.py`. It uses 500 generated shows of yours in a new temporary folder.
 
-### Typing
+### After the follow-ups (14 December 2026)
+
+The bench's shows changed: the 100 watched ones now have their episode lists saved (so their line is
+worked out with "Up next"), and one show in 7 is 18+ (so its card has the badge). The same bench
+ran on `origin/v3` and on this branch, taking turns, 8 runs of `v3` and 4 of the branch with the
+final code (the badge made only on 18+ cards):
+
+| Search painted into the window (ms) | Median of each run | p95 of each run |
+| --- | --- | --- |
+| `v3` | 8.4, 8.9, 8.8, 8.9, 8.4, 8.9, 9.0, 8.8 | 12.6, 10.6, 11.0, 11.7, 12.3, 11.0, 10.0, 14.1 |
+| this branch | 8.7, 8.8, 9.2, 8.7 | 13.5, 10.5, 10.5, 11.0 |
+
+No difference shows: the branch's medians are inside `v3`'s spread from one run to the next. A first
+version made the badge (a rectangle and a text) on every library card, hidden when not 18+: 8.7,
+8.8, 9.3 and 9.0 ms. It now makes it only on an 18+ card. One run of that first version showed the
+wrong text in the box for every key and timed nothing, as the keys never reached the box; the
+other 8 runs of the branch and all 8 of `v3`'s were clean.
+
+Reading your shows into Search's index: 11.2 to 11.7 ms for 500 shows, against 9.8 to 10.4 on `v3`.
+It is now 3 SQL statements, the third reading the episode lists of the shows whose last episode is
+finished (100 here): 0.9 ms. Search now reads it each time it comes into view (as Home does), so an episode list a
+show page just saved is used; it still never happens per key.
+
+### PR #25 (13 December 2026)
+
+#### Typing
 
 `bench_search.py typing --shows 500`: 5 words typed one key every 150 ms, 4 timed passes. 48 keys
 changed what Search shows; 115 didn't (no frame needed). Every frame was checked to show the right
@@ -63,7 +106,7 @@ about 1 ms.
 Reading your shows into Search's index takes 10.2 ms (p95 13.4) for 500 shows: 2 SQL statements and
 2.2 ms of Python. It happens when Search opens and when your shows change, never per key.
 
-### Idle CPU on Search
+#### Idle CPU on Search
 
 `bench_search.py idle --seconds 10`, Search open on "lantern" with results.
 
@@ -74,7 +117,7 @@ Reading your shows into Search's index takes 10.2 ms (p95 13.4) for 500 shows: 2
 
 The top bar's frames are its text cursor blinking, which was there before Search.
 
-### Launch
+#### Launch
 
 Search is made the first time it opens: `tests/test_lazy_pages.py` checks it isn't made at launch.
 `bench_home.py launch --runs 3`, origin/v3 and this branch taking turns, 6 runs each, New look on,

@@ -437,7 +437,7 @@ class MainWindow(QMainWindow):
             btn.blockSignals(True)            # (its own toggled handler would navigate again)
             btn.setChecked(True)
             btn.blockSignals(False)
-        if key in ("home", "quick_home"):
+        if key in ("home", "quick_home", "quick_search"):   # (Search: e.g. a show page saved its episodes)
             page.refresh_local()
         elif key in ("library", "stats", "calendar"):
             page.refresh()

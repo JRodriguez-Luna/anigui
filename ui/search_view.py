@@ -23,9 +23,9 @@ from PySide6.QtGui import QColor
 from PySide6.QtQuickWidgets import QQuickWidget
 
 from core.anilist import Media
-from core.catalog import anilist_id_of
-from core.hianime import SearchResult
-from core.store import Show, YourShow, episode_key
+from core.catalog import Catalog, anilist_id_of
+from core.hianime import Episode, SearchResult
+from core.store import ContinueItem, Show, YourShow, episode_key
 
 from . import theme
 from .cards import format_label
@@ -52,19 +52,26 @@ class Mine:
     show: Show
     state: str                     # "Watching · Episode 6"
     haystack: str                  # its titles folded, each after a newline
+    titles: frozenset[str]         # the same titles, whole
     color: str | None              # AniList's cover colour
     cover: str | None
     mature: bool
     blur: bool                     # 18+ and Hide 18+ shows is on
 
 
-def state_line(s: YourShow, episodes: int | None) -> str:
-    """Where you are with a show (`episodes`: how many it has, when AniList's details are kept)."""
+def state_line(s: YourShow, episodes: int | None, saved: Sequence[Episode] = ()) -> str:
+    """Where you are with a show (`episodes`: how many it has, when AniList's details are kept;
+    `saved`: its episode list as last fetched). A finished episode with more after it names the
+    next one, as Continue Watching picks it (Catalog.next_episode)."""
     last = s.last
     if s.rewatch:
         return f"Rewatching · Episode {s.rewatch}"
     if last is not None and last.completed and episodes and episode_key(last.episode) >= episodes:
         return "Completed"
+    if last is not None and last.completed and saved:
+        nxt = Catalog.next_episode(ContinueItem(s.show, last), list(saved))
+        if nxt is not None:
+            return f"Up next · Episode {nxt.number}"
     if last is not None:
         return f"Watching · Episode {last.episode}"
     if s.first_list:
@@ -80,18 +87,30 @@ def fold(text: str) -> str:
                             if not unicodedata.combining(ch) and ch not in "'’").split())
 
 
-def mine_index(shows: Iterable[YourShow], kept: Mapping[int, Media], hide_mature: bool) -> tuple[Mine, ...]:
+def up_next_ids(shows: Iterable[YourShow]) -> list[str]:
+    """The shows whose line may name the next episode: the last one you touched is finished."""
+    return [s.show.anime_id for s in shows if s.last is not None and s.last.completed and not s.rewatch]
+
+
+def mine_index(shows: Iterable[YourShow], kept: Mapping[int, Media], hide_mature: bool,
+               saved: Mapping[str, Sequence[Episode]] | None = None) -> tuple[Mine, ...]:
     """Your shows ready to match, in the store's order (newest first). `kept`: AniList's details
-    on disk, by AniList id; their titles match too."""
+    on disk, by AniList id; their titles match too. `saved`: episode lists on disk, by show id
+    (for "Up next")."""
+    saved = saved or {}
     index = []
     for s in shows:
         media = kept.get(s.show.anilist_id or -1)
-        titles = (s.show.title,) + ((media.title_english, media.title_romaji, media.title_native) if media else ())
-        haystack = "".join(f"\n{t}" for t in dict.fromkeys(fold(t) for t in titles if t) if t)
-        index.append(Mine(s.show, state_line(s, media.episodes if media else None), haystack,
+        titles = tuple(dict.fromkeys(t for t in map(fold, (s.show.title,) + (media_titles(media) if media else ())) if t))
+        index.append(Mine(s.show, state_line(s, media.episodes if media else None, saved.get(s.show.anime_id, ())),
+                          "".join(f"\n{t}" for t in titles), frozenset(titles),
                           media.cover_color if media else None, s.show.poster or (media.cover if media else None),
                           s.mature, s.mature and hide_mature and not s.allowed))
     return tuple(index)
+
+
+def media_titles(media: Media) -> tuple[str, ...]:
+    return tuple(t for t in (media.title_english, media.title_romaji, media.title_native) if t)
 
 
 def match(index: Sequence[Mine], query: str, limit: int = MINE_LIMIT) -> tuple[Mine, ...]:
@@ -168,6 +187,7 @@ class SearchView:
     message: str
     fix: bool                      # the message offers "Check the connection" (Setup)
     hint: str                      # nothing typed yet
+    hidden: int = 0                # AniList's results 18+ and hidden by your setting
 
 
 def search_view(query: str, mine: Sequence[Mine], remote: Remote, hide_mature: bool,
@@ -188,17 +208,29 @@ def search_view(query: str, mine: Sequence[Mine], remote: Remote, hide_mature: b
             message = ("" if shown or (results and not fresh) else
                        f"Every result for “{q}” is 18+, and your setting hides those." if fresh else
                        f"No results for “{q}”. Try the Japanese title or fewer words.")
-            return SearchView(cards, tuple(shown), 0, _source(results), message, False, "")
+            return SearchView(cards, tuple(shown), 0, _source(results), message, False, "", len(fresh) - len(shown))
     return SearchView(cards, (), 0, ANILIST, "", False, "")
 
 
 def _listed(result: Media | SearchResult, mine: Sequence[Mine]) -> bool:
     """Already in the library section: a Media by its AniList id, a show by its id (Miruro's
-    are "anilist:<id>")."""
+    are "anilist:<id>"), or a show of yours not linked to AniList yet by a whole title. Only whole
+    titles: "Frieren Season 2" is a show of its own, not more of "Frieren"."""
     if isinstance(result, Media):
-        return any(m.show.anilist_id == result.anilist_id for m in mine)
-    anilist_id = anilist_id_of(result.anime_id)
-    return any(m.show.anime_id == result.anime_id or (anilist_id and m.show.anilist_id == anilist_id) for m in mine)
+        anilist_id, titles = result.anilist_id, media_titles(result)
+        if any(m.show.anilist_id == anilist_id for m in mine):
+            return True
+    else:
+        anilist_id, titles = anilist_id_of(result.anime_id), (result.title,)
+        if any(m.show.anime_id == result.anime_id or (anilist_id and m.show.anilist_id == anilist_id) for m in mine):
+            return True
+    unlinked = [m for m in mine if m.show.anilist_id is None]
+    return bool(unlinked) and any(fold(t) in m.titles for t in titles for m in unlinked)
+
+
+def hidden_note(count: int) -> str:
+    """Over AniList's results when some are 18+ and hidden (today's Search says the same)."""
+    return f"{count} result{'s' if count != 1 else ''} hidden by your 18+ setting" if count else ""
 
 
 def _found_card(result: Media | SearchResult, mature: bool) -> CardView:
@@ -264,6 +296,7 @@ class SearchModel(ViewState):
     fix, fixChanged = _prop("fix", bool, False)
     pending, pendingChanged = _prop("pending", int, 0)
     foundTitle, foundTitleChanged = _prop("foundTitle", str, ANILIST)
+    hiddenNote, hiddenNoteChanged = _prop("hiddenNote", str, "")   # "2 results hidden by your 18+ setting"
     tokens, tokensChanged = _prop("tokens", "QVariantMap", theme_tokens(None, "#FF7A3D"))
 
     def __init__(self, ctx, mine: HomeCardsModel, found: HomeCardsModel, parent=None) -> None:
@@ -282,7 +315,8 @@ class SearchModel(ViewState):
         """Your shows from the store again (they changed, or 18+ hiding did)."""
         shows = self.ctx.store.your_shows()
         kept = self.ctx.catalog.kept_media_many(s.show.anilist_id for s in shows)
-        self.index = mine_index(shows, kept, hiding(self.ctx))
+        saved = self.ctx.catalog.saved_episodes_many(up_next_ids(shows))
+        self.index = mine_index(shows, kept, hiding(self.ctx), saved)
         self._render()
 
     def set_query(self, text: str, now: bool = False) -> None:
@@ -320,7 +354,7 @@ class SearchModel(ViewState):
         self.mine.set_items(list(view.mine))
         self.found.set_items(list(view.found))
         for name, value in (("pending", view.pending), ("foundTitle", view.found_title), ("message", view.message),
-                            ("fix", view.fix), ("hint", view.hint)):
+                            ("fix", view.fix), ("hint", view.hint), ("hiddenNote", hidden_note(view.hidden))):
             self.set(name, value)
         if self.get("selected", "") and self.get("selected") not in self._keys():
             self.set("selected", "")
@@ -349,6 +383,11 @@ class SearchModel(ViewState):
     @Slot()
     def fixConnection(self) -> None:
         self.setupRequested.emit()
+
+    @Slot()
+    def showHidden(self) -> None:
+        """The 18+ note's "Show them": Hide 18+ shows off, as on today's Search."""
+        self.ctx.set_pref("hide_mature", False)
 
     def set_holiday(self, package: HolidayPackage | None) -> None:
         self.package = package
