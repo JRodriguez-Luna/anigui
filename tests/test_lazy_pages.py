@@ -21,8 +21,8 @@ from test_step4 import STARFALL, pump  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
 from ui import motion  # noqa: E402
 
-PAGES = ("home", "quick_home", "search", "quick_search", "library", "stats", "calendar", "detail", "quick",
-         "holidays", "privacy_page", "wrapped_page")
+PAGES = ("home", "quick_home", "search", "quick_search", "library", "quick_library", "stats", "calendar", "detail",
+         "quick", "holidays", "privacy_page", "wrapped_page")
 HOMES = {"2.x": "home", "3.0": "quick_home"}
 DEC11 = dt.date(2026, 12, 11)
 
@@ -114,8 +114,8 @@ def test_updates_before_a_page_is_made_leave_it_unmade(launched, slot_errors):
 def test_each_tab_is_made_for_the_look_it_opens_in(launched, slot_errors):
     w = launched
     on = bool(w.ctx.pref("new_look"))
-    for label, key in (("Search", "quick_search" if on else "search"), ("Library", "library"), ("Stats", "stats"),
-                       ("Calendar", "calendar")):
+    for label, key in (("Search", "quick_search" if on else "search"), ("Library", "quick_library" if on else "library"),
+                       ("Stats", "stats"), ("Calendar", "calendar")):
         w.go_actions[label].trigger()
         assert w.stack.currentWidget() is w.built(key), label
     w.go_actions["Home"].trigger()
@@ -123,13 +123,14 @@ def test_each_tab_is_made_for_the_look_it_opens_in(launched, slot_errors):
     assert w.built(HOMES["2.x" if on else "3.0"]) is None
     assert w.built("search" if on else "quick_search") is None        # and Search is the one on show
     assert w.search.box.isVisibleTo(w.search) is not on                 # New look: the top bar's box instead
-    assert w.library.lists_btn.isVisibleTo(w.library) is on             # (with the sidebar, lists are in it)
+    assert w.built("library" if on else "quick_library") is None       # and Library is the one on show
+    library = w.built("quick_library" if on else "library")
     w.go_actions["Library"].trigger()
-    w.library.openItem.emit(w.ctx.store.get_show(STARFALL))           # a page made late is wired like the rest
+    library.openItem.emit(w.ctx.store.get_show(STARFALL))             # a page made late is wired like the rest
     assert pump(lambda: w.stack.currentWidget() is w.built("quick" if on else "detail"))
     assert w.built("detail" if on else "quick") is None
     w.back()
-    assert w.stack.currentWidget() is w.library
+    assert w.stack.currentWidget() is library
     assert slot_errors == []
 
 
@@ -158,8 +159,9 @@ def test_new_look_on_and_off_while_open(launched, slot_errors):
         assert (w.topbar is not None and w.topbar.isVisible()) is on
         assert w.search.box.isVisibleTo(w.search) is not on
         w.go_actions["Library"].trigger()                             # made in whichever look is on now
-        assert w.library.lists_btn.isVisibleTo(w.library) is on
+        assert w.stack.currentWidget() is w.built("quick_library" if on else "library")
         w.go_actions["Home"].trigger()
         assert w.stack.currentWidget() is w.built(home_key(w))
-    assert set(made(w)) == {"home", "quick_home", "search", "library"} | ({"quick_search"} if started_on else set())
+    assert set(made(w)) == {"home", "quick_home", "search", "library", "quick_library"} | (
+        {"quick_search"} if started_on else set())
     assert slot_errors == []

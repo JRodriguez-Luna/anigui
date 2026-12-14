@@ -1,5 +1,6 @@
-// A show's poster with its title under it (Related, You might also like): the cover colour at
-// once, the cover fading in; a badge ("SEQUEL", "★ 88") and 18+ in the corners.
+// A show's poster with its title under it (Related, You might also like, Library): the cover colour
+// at once, the cover fading in; a badge ("SEQUEL", "★ 88") and 18+ in the corners; your progress
+// along the bottom when `progress` is set (Library.html).
 import QtQuick
 
 Item {
@@ -10,8 +11,10 @@ Item {
     property string color: ""
     property string badge: ""
     property bool mature: false
+    property real progress: -1                      // 0..1; below 0: no bar
     property size request: Qt.size(150, 225)       // the picture's size asked for: keep it steady
     property int textGap: 8
+    property int lineGap: 2                         // the title to the line under it
     property color subtitleColor: Theme.textMuted
     property bool instant: false                    // Picture.instant
     signal activated()
@@ -34,6 +37,20 @@ Item {
         scale: area.containsMouse ? 1.03 : 1
         Behavior on scale { NumberAnimation { duration: Theme.hoverMs; easing.type: Theme.easing } }
 
+        // the bar sits inside the rounded corners (as on WideCard)
+        Rectangle {
+            visible: card.progress >= 0
+            x: Theme.radiusM / 2
+            width: parent.width - Theme.radiusM
+            anchors.bottom: parent.bottom
+            height: 3
+            color: Theme.progressTrack
+            Rectangle {
+                width: parent.width * Math.max(0, Math.min(1, card.progress))
+                height: parent.height
+                color: Theme.accent
+            }
+        }
         Pill {
             visible: card.badge !== ""
             x: 8
@@ -75,7 +92,7 @@ Item {
         textFormat: Text.PlainText
     }
     Text {
-        y: name.y + name.height + 2
+        y: name.y + name.height + card.lineGap
         width: card.width
         text: card.subtitle
         color: card.subtitleColor

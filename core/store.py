@@ -284,6 +284,18 @@ class YourShow:
     allowed: bool                # "Don't ask again for this show"
 
 
+@dataclass(frozen=True)
+class OwnedShow:
+    """A show in your Library, as 3.0's Library lists it."""
+    show: Show
+    added: float                 # when it became yours: saved, listed, rated, tagged or noted, the latest
+    watched_at: float | None     # the last time you watched any of it
+    watched: int                 # episodes finished
+    rating: int | None           # 1..10 half stars
+    mature: bool                 # 18+, as far as it's been looked up
+    allowed: bool                # "Don't ask again for this show"
+
+
 class Store:
     def __init__(self, path: str | Path | None = None) -> None:
         self.path = Path(path) if path else paths.database_path()
@@ -488,6 +500,34 @@ class Store:
                   OR EXISTS (SELECT 1 FROM show_notes n WHERE n.anime_id = s.anime_id)
                ORDER BY mine DESC""").fetchall()
         return [_show(r) for r in rows]
+
+    def owned_shows(self) -> list[OwnedShow]:
+        """library_all's shows with what 3.0's Library shows and sorts by, in one query."""
+        rows = self._conn().execute(
+            """WITH done AS (SELECT anime_id, SUM(completed) AS n, MAX(updated_at) AS at FROM progress GROUP BY anime_id),
+                    listed AS (SELECT anime_id, MAX(added_at) AS at FROM list_items GROUP BY anime_id)
+               SELECT s.*, d.n AS watched, d.at AS watched_at, n.rating, m.mature, m.allowed,
+                      MAX(COALESCE(s.library_added_at, 0), COALESCE(li.at, 0), COALESCE(n.updated_at, 0)) AS mine
+               FROM shows s
+               LEFT JOIN done d ON d.anime_id = s.anime_id
+               LEFT JOIN listed li ON li.anime_id = s.anime_id
+               LEFT JOIN show_notes n ON n.anime_id = s.anime_id
+               LEFT JOIN mature_flags m ON m.anilist_id = s.anilist_id
+               WHERE s.in_library = 1 OR li.anime_id IS NOT NULL OR n.anime_id IS NOT NULL
+               ORDER BY mine DESC""").fetchall()
+        return [OwnedShow(_show(r), r["mine"], r["watched_at"], r["watched"] or 0, r["rating"], bool(r["mature"]),
+                          bool(r["allowed"])) for r in rows]
+
+    def list_members(self) -> dict[int, dict[str, float]]:
+        """Every list's shows with when each was added (Saved's too), newest first."""
+        c = self._conn()
+        members: dict[int, dict[str, float]] = {SAVED: {}}
+        for r in c.execute("SELECT anime_id, library_added_at FROM shows WHERE in_library = 1 "
+                           "ORDER BY library_added_at DESC"):
+            members[SAVED][r[0]] = r[1] or 0.0
+        for r in c.execute("SELECT list_id, anime_id, added_at FROM list_items ORDER BY added_at DESC"):
+            members.setdefault(r[0], {})[r[1]] = r[2]
+        return members
 
     def get_list(self, list_id: int) -> "ShowList | None":
         return next((sl for sl in self.lists() if sl.list_id == list_id), None)
@@ -1045,6 +1085,17 @@ class Store:
             return [(str(n), str(i), t) for n, i, t in json.loads(row["episodes"])], row["fetched_at"]
         except (ValueError, TypeError):
             return None
+
+    def saved_episode_counts(self, anime_ids: Iterable[str]) -> dict[str, int]:
+        """How many episodes each show's saved list has (3.0 Library's total when AniList's isn't
+        kept), counted by SQLite without reading the lists; a show with none, or a damaged one, is left out."""
+        ids = list(dict.fromkeys(anime_ids))
+        if not ids:
+            return {}
+        rows = self._conn().execute(
+            f"""SELECT anime_id, json_array_length(episodes) FROM episodes
+                WHERE anime_id IN ({','.join('?' * len(ids))}) AND json_valid(episodes)""", ids).fetchall()
+        return {r[0]: r[1] for r in rows if r[1]}
 
     def saved_episodes_many(self, anime_ids: Iterable[str]) -> dict[str, list[tuple[str, str, str | None]]]:
         """saved_episodes for many shows in one query (without when they were fetched); a show with

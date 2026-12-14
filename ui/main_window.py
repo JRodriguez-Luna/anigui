@@ -57,6 +57,7 @@ from .whats_new import WhatsNewDialog
 from .widgets import Toast
 
 SEARCHES = ("search", "quick_search")       # today's Search page and the 3.0 one
+LIBRARIES = ("library", "quick_library")     # today's Library and the 3.0 one
 
 
 class Page:
@@ -84,6 +85,7 @@ class MainWindow(QMainWindow):
     quick_home = Page()       # New look (3.0 preview): Home
     quick = Page()            # New look: the show page
     quick_search = Page()     # New look: Search
+    quick_library = Page()    # New look: Library
 
     def __init__(self, ctx: AppContext) -> None:
         super().__init__()
@@ -356,6 +358,17 @@ class MainWindow(QMainWindow):
         page.lists_btn.setVisible(bool(self.ctx.pref("new_look")))    # (with the sidebar, your lists are in it)
         return page
 
+    def _make_quick_library(self):
+        from .library_view import QuickLibraryPage
+        page = QuickLibraryPage(self.ctx)
+        page.openItem.connect(self.open_item)
+        page.openList.connect(self.open_library)
+        page.listMenu.connect(self._list_menu)
+        page.listsChanged.connect(self._lists_changed)
+        page.hidden = self._hidden_ids
+        page.set_holiday(self.holiday_pkg)
+        return page
+
     def _make_calendar(self) -> CalendarPage:
         page = CalendarPage(self.ctx)
         page.openItem.connect(self.open_item)
@@ -406,7 +419,8 @@ class MainWindow(QMainWindow):
     def open_tab(self, key: str) -> None:
         """A tab by its key: the sidebar's, the top bar's, the Go menu's. Home and Search are the
         ones on show."""
-        self.open_page(self._home() if key == "home" else self._search() if key == "search" else self.page(key))
+        self.open_page(self._home() if key == "home" else self._search() if key == "search"
+                       else self._library() if key == "library" else self.page(key))
 
     def open_page(self, page: QWidget) -> None:
         """You asked for this page (the sidebar, the Go menu or its key). Search puts the cursor
@@ -439,7 +453,7 @@ class MainWindow(QMainWindow):
             btn.blockSignals(False)
         if key in ("home", "quick_home", "quick_search"):   # (Search: e.g. a show page saved its episodes)
             page.refresh_local()
-        elif key in ("library", "stats", "calendar"):
+        elif key in ("library", "quick_library", "stats", "calendar"):
             page.refresh()
 
     def back(self) -> None:
@@ -527,6 +541,14 @@ class MainWindow(QMainWindow):
         """The Search on show: the 3.0 one with New look on, else today's."""
         return self.page("quick_search" if self.ctx.pref("new_look") else "search")
 
+    def _library(self):
+        """The Library on show: the 3.0 one with New look on, else today's."""
+        return self.page("quick_library" if self.ctx.pref("new_look") else "library")
+
+    def _shown_library(self):
+        """Either Library, if it's the page on show."""
+        return next((self._pages[k] for k in LIBRARIES if self._showing(k)), None)
+
     def _local_changed(self) -> None:
         self._home().refresh_local()
         self._lists_changed()
@@ -538,17 +560,18 @@ class MainWindow(QMainWindow):
         if sl is not None and sl.locked and not self.gate.is_open(f"list:{list_id}"):
             self.gate.require(f"list:{list_id}", f"open your list “{sl.name}”",
                               lambda: self._open_library_now(list_id),
-                              otherwise=lambda: self.libnav.select(self.library.list_id
-                                                                   if self._showing("library") else None))
+                              otherwise=lambda: self.libnav.select(shown.list_id
+                                                                   if (shown := self._shown_library()) else None))
             return
         self._open_library_now(list_id)
 
     def _open_library_now(self, list_id: int | None = None) -> None:
+        page = self._library()
         if list_id is None:
-            self.library.show_overview()
+            page.show_overview()
         else:
-            self.library.show_list(list_id)
-        self.go(self.library)
+            page.show_list(list_id)
+        self.go(page)
         self.libnav.select(list_id)
 
     def _lists_changed(self) -> None:
@@ -556,9 +579,9 @@ class MainWindow(QMainWindow):
         self.libnav.set_lists(self.ctx.store.lists())
         if (search := self.built("quick_search")) is not None:
             search.refresh_local()
-        if self._showing("library"):
-            self.library.refresh()
-            self.libnav.select(self.library.list_id)
+        if (shown := self._shown_library()) is not None:
+            shown.refresh()
+            self.libnav.select(shown.list_id)
 
     def _new_list(self) -> None:
         lid = ask_new_list(self.ctx.store, self)
@@ -599,7 +622,7 @@ class MainWindow(QMainWindow):
             self.ctx.store.set_list_locked(list_id, locked)
             if locked:
                 self.gate.unlocked.discard(f"list:{list_id}")
-                if self._showing("library") and self.library.list_id == list_id:
+                if (shown := self._shown_library()) is not None and shown.list_id == list_id:
                     self.open_library(None)
             self._lists_changed()
         if locked:
@@ -710,12 +733,12 @@ class MainWindow(QMainWindow):
 
     def lock_now(self) -> None:
         self.gate.lock_all()
-        if self._showing("library") and self.library.list_id is not None:
-            sl = self.ctx.store.get_list(self.library.list_id)
-            if sl and sl.locked:
-                self.open_library(None)
-        elif self._showing("library"):
-            self.library.refresh()
+        shown = self._shown_library()
+        sl = self.ctx.store.get_list(shown.list_id) if shown is not None and shown.list_id is not None else None
+        if sl is not None and sl.locked:
+            self.open_library(None)
+        elif shown is not None:
+            shown.refresh()
         if self.ctx.pref("lock_app") and self.gate.available():
             if self.player_host.active:
                 self.player_host.close_player()
@@ -744,7 +767,7 @@ class MainWindow(QMainWindow):
         box.exec()
         if box.clickedButton() is not keep:
             self.ctx.store.delete_list(list_id)
-            if (library := self.built("library")) is not None and library.list_id == list_id:
+            if any(page.list_id == list_id for page in filter(None, map(self.built, LIBRARIES))):
                 self.open_library(None)
             self._lists_changed()
 
@@ -897,7 +920,7 @@ class MainWindow(QMainWindow):
             self._home().refresh_local()
             if (search := self.built("quick_search")) is not None:
                 search.refresh_local()
-            if (library := self.built("library")) is not None:
+            for library in filter(None, map(self.built, LIBRARIES)):
                 library.refresh()
         elif key == "holiday_theme":
             self.apply_holiday()
@@ -907,7 +930,7 @@ class MainWindow(QMainWindow):
             self._home().apply_content_filter()
             for search in filter(None, map(self.built, SEARCHES)):
                 search.apply_content_filter()
-            if (library := self.built("library")) is not None:
+            for library in filter(None, map(self.built, LIBRARIES)):
                 library.refresh()
             if self._showing("calendar"):
                 self.calendar.refresh()
@@ -1010,7 +1033,7 @@ class MainWindow(QMainWindow):
         self.holiday_pkg = holiday_package.active(str(self.ctx.pref("holiday_theme", "auto")), today) if on else None
         self._holiday_day = today
         self._home_holiday(today)
-        for page in filter(None, (self.built("quick"), self.built("quick_search"))):
+        for page in filter(None, (self.built("quick"), self.built("quick_search"), self.built("quick_library"))):
             page.set_holiday(self.holiday_pkg)
         self._sidebar_lights()
         self.countdown.setVisible(on)
@@ -1106,6 +1129,7 @@ class MainWindow(QMainWindow):
             self.topbar.setVisible(on)
         was_home = self._showing("home") or self._showing("quick_home")
         searched = self.stack.currentWidget() if self._key(self.stack.currentWidget()) in SEARCHES else None
+        shelved = self._shown_library()
         if self._started:
             self._load_home()
         self._home_holiday()
@@ -1117,6 +1141,8 @@ class MainWindow(QMainWindow):
         if searched is not None and searched is not self._search():
             self._search().set_query(searched.query())  # the same search, on the other page
             self.go(self._search(), remember=False)
+        if shelved is not None and shelved is not self._library():
+            self._open_library_now(shelved.list_id)    # the same list, on the other page
         self.sidebar.setVisible(not on)
         self._sidebar_lights()
         if (search := self.built("search")) is not None:
@@ -1165,7 +1191,7 @@ class MainWindow(QMainWindow):
             return
         shown = self.stack.currentWidget()
         key = self._key(shown)
-        current = {"quick_home": "home", "quick_search": "search"}.get(key, key)
+        current = {"quick_home": "home", "quick_search": "search", "quick_library": "library"}.get(key, key)
         if current not in ("home", "library", "calendar", "stats", "search"):
             current = ""
         countdown = self.countdown.text() if not self.countdown.isHidden() else ""

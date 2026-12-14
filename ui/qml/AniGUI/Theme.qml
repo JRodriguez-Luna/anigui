@@ -158,4 +158,16 @@ QtObject {
     readonly property int skeletonGap: 8
     readonly property int skeletonBarRadius: 4
     readonly property int focusRing: 2                    // around the card the arrow keys are on
+
+    // -- Library (Library.html; the page's padding is pageTop and pagePad, its grid posterColumns) --
+    readonly property int libraryRowGap: 20               // the title, the chips and the grid
+    readonly property int libraryChip: 36                 // a list chip's height
+    readonly property int libraryChipPad: 14
+    readonly property int libraryChipGap: 8
+    readonly property color libraryChipFill: Qt.rgba(1, 1, 1, 0.06)
+    readonly property int libraryTool: 36                 // Sort and Filter
+    readonly property int libraryToolPad: 12
+    readonly property int libraryToolIcon: 16
+    readonly property int libraryCardGap: 20              // between rows of posters (columns: cardGap)
+    readonly property int libraryLineGap: 6               // a poster's title to its progress
 }

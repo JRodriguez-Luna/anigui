@@ -115,7 +115,7 @@ def test_the_bar_replaces_the_sidebar_above_the_banner_and_back(win):
 def test_each_tab_opens_its_page(win):
     new_look(win)
     assert [t["label"] for t in win.topbar.model.tabs] == ["Home", "Library", "Calendar", "Stats"]
-    for name, page in (("Library", win.library), ("Calendar", win.calendar), ("Stats", win.stats),
+    for name, page in (("Library", win.quick_library), ("Calendar", win.calendar), ("Stats", win.stats),
                        ("Home", win.quick_home)):
         click(win, name)
         assert pump(lambda: win.stack.currentWidget() is page), name
@@ -245,20 +245,30 @@ def test_the_bar_takes_the_holiday_and_your_accent(win):
     assert pump(lambda: theme.property("accent").name().lower() == "#3d8dff")
 
 
-def test_your_lists_are_in_the_library_lists_menu(win):
+def test_your_lists_are_chips_on_the_3_0_library(win):
     store = win.ctx.store
     lid = store.create_list("Cozy", "☕")
     new_look(win)
     click(win, "Library")
+    assert pump(lambda: win.built("quick_library") is not None and win.stack.currentWidget() is win.quick_library)
+    chips = [c.label for c in win.quick_library.chips.items]
+    assert chips == ["All", store.get_list(SAVED).name, "☕  Cozy"]
+    win.quick_library.model.choose(f"list:{lid}")
+    assert pump(lambda: win.quick_library.list_id == lid)
+    assert open_tab(win) == ["Library"]
+
+
+def test_todays_library_lists_menu_still_works_where_its_shown(win):
+    store = win.ctx.store
+    store.create_list("Cozy", "☕")
+    new_look(win)
+    win.go(win.library)                                     # (New look's Library tab opens the 3.0 one)
     assert pump(lambda: win.library.lists_btn.isVisible())
     menu = win.library.lists_btn.menu()
     menu.aboutToShow.emit()
     labels = [a.text() for a in menu.actions() if a.text()]
     assert labels[0] == "My Library" and "☕  Cozy" in labels and labels[-1] == "New list…"
     assert any(store.get_list(SAVED).name in label for label in labels)
-    next(a for a in menu.actions() if a.text() == "☕  Cozy").trigger()
-    assert pump(lambda: win.library.list_id == lid and win.library.title.text() == "☕  Cozy")
-    assert open_tab(win) == ["Library"]
 
 
 def test_version_line_is_first_in_settings_updates(win):
