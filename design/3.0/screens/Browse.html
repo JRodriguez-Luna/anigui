@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AniGUI 3.0 Browse, opened by See all</title>
+<meta name="viewport" content="width=1280">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#EDEEF1}a:hover{color:#FFFFFF}
+.ph{background:#1C1E25;border:1px dashed #3A3D47;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8A8E9A;font-size:11px;letter-spacing:.06em;text-transform:uppercase;box-sizing:border-box}
+.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8px;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.chip{height:32px;padding:0 13px;border:1px solid #2A2C34;border-radius:999px;background:transparent;color:#C9CBD2;font:500 13px Inter,sans-serif;cursor:pointer}
+.chip[aria-pressed="true"]{background:#EDEEF1;border-color:#EDEEF1;color:#0E0F13;font-weight:600}
+.seg{height:30px;padding:0 12px;border:0;border-radius:7px;background:transparent;color:#A3A6B0;font:500 13px Inter,sans-serif;cursor:pointer}
+.seg[aria-pressed="true"]{background:#2A2C34;color:#EDEEF1;font-weight:600}
+.pick{display:flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:10px;border:1px solid #2A2C34;background:transparent;color:#C9CBD2;font:500 13px Inter,sans-serif;cursor:pointer}
+.top{display:flex;align-items:center;height:56px;padding:0 14px;box-sizing:border-box;color:#A3A6B0;text-decoration:none;font-size:14px;font-weight:500;border-bottom:2px solid transparent}
+.top:hover{color:#EDEEF1}
+.top[aria-current]{color:#EDEEF1;font-weight:600;border-bottom-color:#FF7A3D}
+.iconbtn{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#A3A6B0;text-decoration:none}
+.iconbtn:hover{background:#1A1C22;color:#EDEEF1}
+</style>
+</head>
+<body>
+<template id="dc">
+<div style="width: 1280px; height: 800px; display: flex; flex-direction: column; background: #0E0F13; color: #EDEEF1; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 20px; padding: 0 20px 0 28px; background: #121318; border-bottom: 1px solid #24262E; position: relative; z-index: 2">
+<div style="font-size: 20px; font-weight: 800; margin-right: 8px">Ani<span style="color: #FF7A3D">GUI</span></div>
+<nav aria-label="Main" style="display: flex; align-self: stretch"><a class="top" href="Main.dc.html" aria-current="page">Home</a><a class="top" href="Library-More.dc.html">Library</a><a class="top" href="Main.dc.html">Calendar</a><a class="top" href="Stats-History.dc.html">Stats</a></nav>
+<div style="flex-grow: 1"></div>
+<a href="Search.dc.html" style="display: flex; align-items: center; gap: 10px; width: 260px; height: 38px; padding: 0 14px; box-sizing: border-box; border-radius: 19px; background: #1A1C22; border: 1px solid #2A2C34; color: #8A8E9A; text-decoration: none; font-size: 13px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span style="flex-grow: 1">Search shows</span><span style="font-size: 12px">⌘K</span></a>
+<a class="iconbtn" href="Main.dc.html" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></a>
+</header>
+<main style="flex-grow: 1; min-width: 0; min-height: 0; box-sizing: border-box; padding: 20px 32px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #A3A6B0; text-decoration: none; align-self: flex-start"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px"><path d="m15 18-6-6 6-6"></path></svg>Home</a>
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<h1 style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em">Trending</h1>
+<span style="font-size: 13px; color: #A3A6B0">From AniList</span>
+</div>
+<div role="group" aria-label="Genre" style="display: flex; gap: 8px; flex-wrap: nowrap; overflow: hidden">
+<button class="chip" aria-pressed="true">Any genre</button><button class="chip" aria-pressed="false">Action</button><button class="chip" aria-pressed="false">Adventure</button><button class="chip" aria-pressed="false">Comedy</button><button class="chip" aria-pressed="false">Drama</button><button class="chip" aria-pressed="false">Fantasy</button><button class="chip" aria-pressed="false">Mystery</button><button class="chip" aria-pressed="false">Romance</button><button class="chip" aria-pressed="false">Sci-Fi</button><button class="chip" aria-pressed="false">Slice of life</button><button class="chip" aria-pressed="false">Sports</button>
+</div>
+<div style="display: flex; align-items: center; gap: 10px">
+<div role="group" aria-label="Season" style="display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #17181D; border: 1px solid #24262E">
+<button class="seg" aria-pressed="true">Any season</button><button class="seg" aria-pressed="false">Winter</button><button class="seg" aria-pressed="false">Spring</button><button class="seg" aria-pressed="false">Summer</button><button class="seg" aria-pressed="false">Fall</button>
+</div>
+<button class="pick">Year: Any<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px"><path d="m6 9 6 6 6-6"></path></svg></button>
+<button class="pick">Format: Any<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px"><path d="m6 9 6 6 6-6"></path></svg></button>
+<div style="flex-grow: 1"></div>
+<button class="pick">Sort: Trending<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px"><path d="m6 9 6 6 6-6"></path></svg></button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 20px 16px">
+<sc-for list="{{ shows }}" as="s" hint-placeholder-count="16">
+<a href="Show.dc.html" style="display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: #EDEEF1">
+<div class="ph" style="aspect-ratio: 2 / 3">Cover</div>
+<div style="font-size: 13px; font-weight: 600">Show title</div>
+<div style="font-size: 12px; color: #A3A6B0">{{ s.sub }}</div>
+</a>
+</sc-for>
+</div>
+</main>
+</div>
+</template>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+const subs = ['TV · 2026', 'TV · 2026', 'Movie · 2026', 'TV · 2025', 'ONA · 2026', 'TV · 2026', 'TV · 2025', 'TV · 2026'];
+return { shows: Array.from({ length: 16 }, (_, i) => ({ sub: subs[i % subs.length] })) };
+}
+}
+</script>
+<script>
+// Fills in the wireframe's sample data ({{ }}, <sc-for>, <sc-if>) the way the design canvas does.
+class DCLogic {}
+(function () {
+  const logic = document.querySelector('script[type="text/x-dc"]');
+  let vals = {};
+  if (logic) { const Component = new Function('DCLogic', logic.textContent + '\nreturn Component;')(DCLogic); vals = new Component().renderVals() || {}; }
+  const ev = (src, scope) => new Function('scope', 'with (scope) { return (' + src + '); }')(scope);
+  const fill = (text, scope) => text.replace(/\{\{\s*([\s\S]+?)\s*\}\}/g, (_, e) => { const v = ev(e, scope); return v == null ? '' : String(v); });
+  const bare = (text) => text.replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, '');
+  function expand(node, scope) {
+    if (node.nodeType === 3) return [document.createTextNode(fill(node.textContent, scope))];
+    if (node.nodeType !== 1) return [];
+    const tag = node.tagName.toLowerCase();
+    const kids = (s) => Array.from(node.childNodes).flatMap((c) => expand(c, s));
+    if (tag === 'sc-for') {
+      const list = ev(bare(node.getAttribute('list')), scope) || [];
+      const as = node.getAttribute('as') || 'item';
+      return list.flatMap((item, i) => kids(Object.assign({}, scope, { [as]: item, index: i })));
+    }
+    if (tag === 'sc-if') return ev(bare(node.getAttribute('value')), scope) ? kids(scope) : [];
+    const el = node.cloneNode(false);
+    for (const a of Array.from(el.attributes)) {
+      if (a.name.startsWith('hint-')) el.removeAttribute(a.name); else el.setAttribute(a.name, fill(a.value, scope));
+    }
+    kids(scope).forEach((k) => el.appendChild(k));
+    return [el];
+  }
+  const tpl = document.getElementById('dc');
+  Array.from(tpl.content.childNodes).flatMap((c) => expand(c, vals)).forEach((n) => document.body.appendChild(n));
+})();
+</script>
+</body>
+</html>

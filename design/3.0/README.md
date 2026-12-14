@@ -20,6 +20,9 @@ changes there, this copy is refreshed.
 | Search | `Search` | Library results instantly, AniList results as they arrive |
 | Library | `Library` | List tabs, sort, filter, poster grid with progress |
 | Loading | `Loading` | How a poster card and the Play button behave moment by moment, and what 3.0 never shows |
+| Library, follow-ups | `Library-More` | Dec 14: the "+" chip for a new list; Filter with Your tags and "Downloaded on this Mac"; cards say the episode Play starts |
+| Stats · History | `Stats-History` | Dec 14: Stats gets a History view, today's Timeline and Moments side by side |
+| Browse | `Browse` | Dec 14: the page Home's "See all" opens: genre chips, season, year, format and sort, from AniList |
 
 ## Reading the wireframes
 
