@@ -15,12 +15,17 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
 from core.anilist import Media  # noqa: E402
 from core.hianime import UNREACHABLE_MESSAGE  # noqa: E402
 from core.store import Progress, Show, YourShow  # noqa: E402
 import ui_fakes  # noqa: E402
 from test_miruro_search import FakeMiruro, hianime_down  # noqa: E402
-from test_step4 import pump  # noqa: E402
+from test_new_look import front, new_look  # noqa: E402
+from test_step4 import pump, win  # noqa: E402,F401
 from ui import search_view  # noqa: E402
 from ui.search_view import (Failed, Found, Idle, QuickSearchPage, Waiting, answered, match,  # noqa: E402
                             mine_index, state_line, step, typed)
@@ -355,3 +360,93 @@ def test_nothing_draws_while_nothing_changes(ctx, page):
     assert frames == []
     page.move("down")                                                   # a change draws
     assert pump(lambda: frames)
+
+
+# -- in the window ----------------------------------------------------------------------------------------
+
+def keys(win, *names) -> None:
+    for name in names:
+        QTest.keyClick(win.topbar, getattr(Qt.Key, f"Key_{name}"))
+
+
+def selected(win) -> str:
+    return win.quick_search.model.get("selected", "")
+
+
+def test_the_bar_types_into_the_3_0_search_and_its_arrows_and_return_open_a_show(win):
+    new_look(win)
+    front(win)
+    QTest.keyClick(win, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClicks(win.topbar, "on")
+    page = win.quick_search
+    assert pump(lambda: win.stack.currentWidget() is page and arrived(page) and len(page.found.items) >= 2)
+    assert mine(page) == [("Tea House on Cloud Street", "Watching · Episode 7")]
+    first, second = (c.key for c in page.found.items[:2])
+    keys(win, "Right")                                          # nothing selected: the text cursor's
+    assert selected(win) == "" and page.query() == "on"
+    keys(win, "Down")
+    assert selected(win) == f"show:{TEA}" and win.topbar.model.get("selecting")
+    keys(win, "Down", "Right")
+    assert selected(win) == second
+    keys(win, "Left")
+    assert selected(win) == first
+    keys(win, "Up", "Up")                                       # past the top: back to typing
+    assert selected(win) == "" and not win.topbar.model.get("selecting")
+    keys(win, "Down", "Down", "Return")
+    assert pump(lambda: win.stack.currentWidget() is win.quick and win.quick.anime_id)
+    assert win.quick.current_item.anilist_id == int(first.split(":")[1])
+    assert QApplication.focusWidget() is not win.topbar         # (Space on the show page can't type a search)
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is page and win.topbar.model.get("searchText") == "on")
+
+
+def test_a_card_opens_its_show_on_the_3_0_show_page(win):
+    new_look(win)
+    win.open_tab("search")
+    win.quick_search.set_query("tide")
+    win.quick_search.model.open(f"show:{TIDE}")
+    assert pump(lambda: win.stack.currentWidget() is win.quick and win.quick.anime_id == TIDE)
+
+
+def test_hide_18_plus_reaches_the_3_0_search(win):
+    new_look(win)
+    win.open_tab("search")
+    page = win.quick_search
+    page.set_query("pocket", now=True)
+    assert pump(lambda: arrived(page))
+    assert found(page) == [] and "18+" in page.model.get("message")
+    win.ctx.set_pref("hide_mature", False)
+    assert found(page) == ["Pocket Dungeon Diaries"]
+
+
+def test_your_shows_changing_reach_the_3_0_search(win):
+    new_look(win)
+    win.open_tab("search")
+    lantern = ui_fakes.slug(SHOWS[1][0], 1)
+    win.ctx.store.upsert_show(lantern, SHOWS[1][0])
+    win.ctx.store.set_in_library(lantern, True)
+    win.quick_home.libraryChanged.emit()                        # (a page saved it)
+    win.quick_search.set_query("lantern")
+    assert mine(win.quick_search) == [("The Lantern Keeper", "Saved")]
+
+
+def test_switching_look_on_search_keeps_the_search_on_the_other_page(win):
+    new_look(win)
+    win.open_tab("search")
+    win.quick_search.set_query("neon")
+    new_look(win, False)
+    assert pump(lambda: win.stack.currentWidget() is win.search and win.search.box.text() == "neon")
+    new_look(win)
+    assert pump(lambda: win.stack.currentWidget() is win.quick_search and win.quick_search.query() == "neon")
+
+
+def test_new_look_off_keeps_todays_search_and_never_makes_the_3_0_one(win):
+    front(win)
+    win.go_actions["Search"].trigger()
+    assert win.stack.currentWidget() is win.search and QApplication.focusWidget() is win.search.box
+    QTest.keyClicks(win.search.box, "neon")
+    assert pump(lambda: win.search.grid.cards.cards() and not win.search.grid.cards.is_loading(), 3)
+    assert [c.title for c in win.search.grid.cards.cards()] == ["Neon Courier"]
+    win.ctx.set_pref("hide_mature", False)
+    win.home.historyChanged.emit()
+    assert win.built("quick_search") is None and win.topbar is None

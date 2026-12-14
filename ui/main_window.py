@@ -56,6 +56,8 @@ from .setup_dialog import SetupDialog
 from .whats_new import WhatsNewDialog
 from .widgets import Toast
 
+SEARCHES = ("search", "quick_search")       # today's Search page and the 3.0 one
+
 
 class Page:
     """A page of the window (win.home, win.detail): made the first time something asks for it."""
@@ -81,6 +83,7 @@ class MainWindow(QMainWindow):
     wrapped_page = Page()     # Wrapped (2.0)
     quick_home = Page()       # New look (3.0 preview): Home
     quick = Page()            # New look: the show page
+    quick_search = Page()     # New look: Search
 
     def __init__(self, ctx: AppContext) -> None:
         super().__init__()
@@ -331,6 +334,15 @@ class MainWindow(QMainWindow):
         page.box.setVisible(not self.ctx.pref("new_look"))     # New look: the top bar's box is the search field
         return page
 
+    def _make_quick_search(self):
+        from .search_view import QuickSearchPage
+        page = QuickSearchPage(self.ctx)
+        page.openItem.connect(self.open_item)
+        page.setupRequested.connect(self.open_setup)
+        page.selectionChanged.connect(self._sync_bar)
+        page.set_holiday(self.holiday_pkg)
+        return page
+
     def _make_library(self) -> LibraryPage:
         page = LibraryPage(self.ctx)
         page.openItem.connect(self.open_item)
@@ -392,14 +404,15 @@ class MainWindow(QMainWindow):
     # -- navigation ---------------------------------------------------------------------
 
     def open_tab(self, key: str) -> None:
-        """A tab by its key: the sidebar's, the top bar's, the Go menu's. Home is the Home on show."""
-        self.open_page(self._home() if key == "home" else self.page(key))
+        """A tab by its key: the sidebar's, the top bar's, the Go menu's. Home and Search are the
+        ones on show."""
+        self.open_page(self._home() if key == "home" else self._search() if key == "search" else self.page(key))
 
     def open_page(self, page: QWidget) -> None:
         """You asked for this page (the sidebar, the Go menu or its key). Search puts the cursor
         in its box; Back to Search doesn't, so Space can't type over your search."""
         self.go(page)
-        if self._key(page) != "search":
+        if self._key(page) not in SEARCHES:
             return
         if self._bar_on():
             self.topbar.focus_search()
@@ -510,6 +523,10 @@ class MainWindow(QMainWindow):
         """The Home on show: the 3.0 one with New look on, else today's."""
         return self.page(self._home_key())
 
+    def _search(self):
+        """The Search on show: the 3.0 one with New look on, else today's."""
+        return self.page("quick_search" if self.ctx.pref("new_look") else "search")
+
     def _local_changed(self) -> None:
         self._home().refresh_local()
         self._lists_changed()
@@ -535,7 +552,10 @@ class MainWindow(QMainWindow):
         self.libnav.select(list_id)
 
     def _lists_changed(self) -> None:
+        """Your shows or your lists changed: the sidebar, Library and the 3.0 Search catch up."""
         self.libnav.set_lists(self.ctx.store.lists())
+        if (search := self.built("quick_search")) is not None:
+            search.refresh_local()
         if self._showing("library"):
             self.library.refresh()
             self.libnav.select(self.library.list_id)
@@ -875,6 +895,8 @@ class MainWindow(QMainWindow):
             self._import_terminal_history()
         elif key == "maturity_found":          # saved shows just got their 18+ status
             self._home().refresh_local()
+            if (search := self.built("quick_search")) is not None:
+                search.refresh_local()
             if (library := self.built("library")) is not None:
                 library.refresh()
         elif key == "holiday_theme":
@@ -883,7 +905,7 @@ class MainWindow(QMainWindow):
             self.apply_new_look()
         elif key == "hide_mature":
             self._home().apply_content_filter()
-            if (search := self.built("search")) is not None:
+            for search in filter(None, map(self.built, SEARCHES)):
                 search.apply_content_filter()
             if (library := self.built("library")) is not None:
                 library.refresh()
@@ -988,8 +1010,8 @@ class MainWindow(QMainWindow):
         self.holiday_pkg = holiday_package.active(str(self.ctx.pref("holiday_theme", "auto")), today) if on else None
         self._holiday_day = today
         self._home_holiday(today)
-        if (quick := self.built("quick")) is not None:
-            quick.set_holiday(self.holiday_pkg)
+        for page in filter(None, (self.built("quick"), self.built("quick_search"))):
+            page.set_holiday(self.holiday_pkg)
         self._sidebar_lights()
         self.countdown.setVisible(on)
         self.countdown.refresh(today)
@@ -1074,6 +1096,7 @@ class MainWindow(QMainWindow):
             bar = self.topbar.model
             bar.tabOpened.connect(self.open_tab)
             bar.searched.connect(self._bar_search)
+            bar.moved.connect(self._bar_move)
             bar.escaped.connect(self._bar_escape)
             bar.settingsOpened.connect(lambda: self.open_settings())
             bar.holidayOpened.connect(self._bar_holiday)
@@ -1082,6 +1105,7 @@ class MainWindow(QMainWindow):
         if self.topbar is not None:
             self.topbar.setVisible(on)
         was_home = self._showing("home") or self._showing("quick_home")
+        searched = self.stack.currentWidget() if self._key(self.stack.currentWidget()) in SEARCHES else None
         if self._started:
             self._load_home()
         self._home_holiday()
@@ -1090,6 +1114,9 @@ class MainWindow(QMainWindow):
                 self.go(self._home(), remember=False)
             else:                                       # (at launch: no fade, start() fills it)
                 self.stack.setCurrentWidget(self._home())
+        if searched is not None and searched is not self._search():
+            self._search().set_query(searched.query())  # the same search, on the other page
+            self.go(self._search(), remember=False)
         self.sidebar.setVisible(not on)
         self._sidebar_lights()
         if (search := self.built("search")) is not None:
@@ -1136,26 +1163,39 @@ class MainWindow(QMainWindow):
         you searched for, Private mode, the holiday countdown and the accent."""
         if self.topbar is None:
             return
-        key = self._key(self.stack.currentWidget())
-        current = "home" if key == "quick_home" else key if key in ("library", "calendar", "stats", "search") else ""
+        shown = self.stack.currentWidget()
+        key = self._key(shown)
+        current = {"quick_home": "home", "quick_search": "search"}.get(key, key)
+        if current not in ("home", "library", "calendar", "stats", "search"):
+            current = ""
         countdown = self.countdown.text() if not self.countdown.isHidden() else ""
         emoji, _, words = countdown.partition(" ")          # the bar draws its own tree
         bar = self.topbar.model
         bar.set("current", current)
-        bar.set("searchText", self.search.box.text() if current == "search" else "")
+        bar.set("searchText", shown.query() if current == "search" else "")
+        bar.set("selecting", key == "quick_search" and shown.selecting())
         bar.set("privateOn", bool(self.ctx.store.private))
         bar.set("holidayLabel", words if words and not any(c.isalnum() for c in emoji) else countdown)
         bar.set("tokens", holiday_package.theme_tokens(self.holiday_pkg, theme.user_accent()))
 
     def _bar_search(self, text: str, now: bool) -> None:
-        """Typing in the top bar searches on the Search page, which opens for it."""
-        self.search.set_query(text, now)
+        """Typing in the top bar searches on the Search page, which opens for it. Return with a
+        result selected opens that show, and the cursor leaves the box."""
+        page = self._search()
         if text.strip():
-            self.go(self.search)
+            self.go(page)
+        page.set_query(text, now)
+        if now and self.stack.currentWidget() is not page:
+            self.topbar.clearFocus()
+
+    def _bar_move(self, direction: str) -> None:
+        """An arrow key in the top bar's box on the 3.0 Search: over its results."""
+        if self._showing("quick_search"):
+            self.quick_search.move(direction)
 
     def _bar_escape(self) -> None:
-        """Esc in the top bar's search box: back where you were before searching."""
-        if self._showing("search"):
+        """Esc in the top bar's empty search box: back where you were before searching."""
+        if self._key(self.stack.currentWidget()) in SEARCHES:
             self.back()
         self.topbar.clearFocus()
 

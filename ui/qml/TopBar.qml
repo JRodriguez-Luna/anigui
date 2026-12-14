@@ -10,6 +10,12 @@ Rectangle {
     color: Theme.bg2
     readonly property bool searching: bar.current === "search"
 
+    function arrow(event, direction, results) {
+        event.accepted = results
+        if (results)
+            bar.move(direction)
+    }
+
     Component.onCompleted: Theme.apply(bar.tokens)
     Connections {
         target: bar
@@ -177,7 +183,20 @@ Rectangle {
                 onTextEdited: bar.search(text, false)
                 onAccepted: bar.search(text, true)
                 Keys.onShortcutOverride: (event) => event.accepted = event.key === Qt.Key_Escape
-                Keys.onEscapePressed: { root.forceActiveFocus(); bar.escape() }
+                Keys.onEscapePressed: {
+                    if (text !== "") {              // first Esc: the box empties; the next leaves Search
+                        clear()
+                        bar.search("", false)
+                    } else {
+                        root.forceActiveFocus()
+                        bar.escape()
+                    }
+                }
+                // on Search, the arrow keys go over the results (← → only once one is selected)
+                Keys.onUpPressed: (event) => root.arrow(event, "up", root.searching)
+                Keys.onDownPressed: (event) => root.arrow(event, "down", root.searching)
+                Keys.onLeftPressed: (event) => root.arrow(event, "left", bar.selecting)
+                Keys.onRightPressed: (event) => root.arrow(event, "right", bar.selecting)
             }
             Icon {
                 x: 14
