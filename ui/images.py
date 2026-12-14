@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QImage, QPixmap
@@ -23,6 +24,11 @@ Key = tuple[str, int, int]
 def load_cropped(covers: CoverCache, url: str, w: int, h: int, dpr: float) -> QImage:
     """Worker-thread safe: QImage (unlike QPixmap) can be used off the UI thread."""
     return _crop(covers.get(url), url, w, h, dpr)
+
+
+def load_cropped_file(path: str | Path, w: int, h: int, dpr: float) -> QImage:
+    """load_cropped for a picture AniGUI keeps on this Mac (a moment's frame): never fetched."""
+    return _crop(path, str(path), w, h, dpr)
 
 
 def _from_disk(covers: CoverCache, url: str, w: int, h: int, dpr: float) -> QImage | None:

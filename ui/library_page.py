@@ -246,24 +246,28 @@ class MomentsView(QListView):
         index = self.indexAt(e.pos())
         if not index.isValid():
             return
-        m = index.data(ROLE)
-        menu = QMenu(self)
-        menu.addAction("Add a note…").triggered.connect(lambda: self._note(m))
-        menu.addAction("Delete this moment").triggered.connect(lambda: self._delete(m))
-        menu.exec(e.globalPos())
+        moment_menu(self, self.store, index.data(ROLE), self.changed.emit).exec(e.globalPos())
 
-    def _note(self, m) -> None:
+
+def moment_menu(parent, store, m, changed) -> QMenu:
+    """A moment's right-click menu (here and in 3.0's Stats › History): a note, or delete it.
+    `changed` is called once either is done."""
+    def note() -> None:
         from PySide6.QtWidgets import QInputDialog
-        text, ok = QInputDialog.getText(self, "Moment", "A note for this moment:", text=m.note)
+        text, ok = QInputDialog.getText(parent, "Moment", "A note for this moment:", text=m.note)
         if ok:
-            self.store.set_moment_note(m.moment_id, text)
-            self.changed.emit()
+            store.set_moment_note(m.moment_id, text)
+            changed()
 
-    def _delete(self, m) -> None:
-        path = self.store.delete_moment(m.moment_id)
+    def delete() -> None:
+        path = store.delete_moment(m.moment_id)
         if path:
             Path(path).unlink(missing_ok=True)
-        self.changed.emit()
+        changed()
+    menu = QMenu(parent)
+    menu.addAction("Add a note…").triggered.connect(note)
+    menu.addAction("Delete this moment").triggered.connect(delete)
+    return menu
 
 
 class LibraryPage(QWidget):

@@ -47,7 +47,7 @@ from .detail_page import QUALITIES
 from .episodes import (EpisodeItem, PER_PAGE, add_download_actions, coming_soon, find_episode, has_title,
                        page_ranges)
 from .hero import airing_note
-from .images import ImageLoader, load_cropped, soften
+from .images import ImageLoader, load_cropped, load_cropped_file, soften
 from .holiday_package import HolidayPackage, theme_tokens
 from .library import ListsMenu, lists_text
 from .listmodel import KeyedListModel
@@ -268,6 +268,7 @@ class ShowPictures(QObject):
         self.runner = images.runner          # the picture threads (AppContext.shutdown stops them)
         self.dir = images.covers.dir / "show"
         self._sources: dict[str, tuple[str, bool]] = {}    # key -> (url, blur)
+        self._local: set[str] = set()                        # keys of pictures on this Mac (source_file)
         self._pending: set[Path] = set()
         self._failed: set[str] = set()                       # URLs
         self.runner.submit(_sweep, self.dir, time.time() - KEEP_PICTURES_S)
@@ -277,6 +278,15 @@ class ShowPictures(QObject):
             return ""
         key = hashlib.sha1(url.encode("utf-8")).hexdigest()[:20] + ("-blur" if blur else "")
         self._sources[key] = (url, blur)
+        return key
+
+    def source_file(self, path: str | None) -> str:
+        """source() for a picture AniGUI keeps on this Mac (a moment's frame): read, never fetched."""
+        if not path:
+            return ""
+        key = hashlib.sha1(path.encode("utf-8")).hexdigest()[:20] + "-file"
+        self._sources[key] = (path, False)
+        self._local.add(key)
         return key
 
     @Slot(str, int, int, int, result=str)
@@ -289,7 +299,7 @@ class ShowPictures(QObject):
             return path.as_uri()
         if path not in self._pending:
             self._pending.add(path)
-            self.runner.submit(_prepare, self.covers, url, path, w, h, blur, radius,
+            self.runner.submit(_prepare, self.covers, url, path, w, h, blur, radius, key in self._local,
                                on_done=lambda _none: self._finished(key, path),
                                on_error=lambda _msg: self._finished(key, path, failed=url))
         return ""
@@ -302,10 +312,10 @@ class ShowPictures(QObject):
             self.ready.emit(key)
 
 
-def _prepare(covers, url: str, path: Path, w: int, h: int, blur: bool, radius: int) -> None:
+def _prepare(covers, url: str, path: Path, w: int, h: int, blur: bool, radius: int, local: bool = False) -> None:
     """The file ShowPictures.file serves (a picture thread). Written under another name and
-    renamed into place, so Qt never reads half a file."""
-    img = load_cropped(covers, url, w, h, 1.0)
+    renamed into place, so Qt never reads half a file. `local`: `url` is a file on this Mac."""
+    img = load_cropped_file(url, w, h, 1.0) if local else load_cropped(covers, url, w, h, 1.0)
     if blur:
         img = soften(img)
     if radius:
