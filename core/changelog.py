@@ -30,6 +30,11 @@ class Release:
 
 
 RELEASES: tuple[Release, ...] = (
+    Release("2.3.0", "December 13, 2026", (
+        Change("No more mini-player", "Leaving a show now pauses the episode, and it waits for you when you "
+                                      "come back. Close the player from the ⚙ menu."),
+        Change("Minor fixes", "Small fixes and improvements."),
+    )),
     Release("2.2.1", "December 11, 2026", (
         Change("Simpler player", "The pop-out window and the episode list inside the player are gone; "
                                  "the show page still lists every episode."),
