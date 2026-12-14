@@ -34,7 +34,7 @@ START_TIMEOUT_S = 45      # loading the stream and starting to play
 SETTLE_S = 2              # after it starts, before counting
 
 FEATURES = {
-    "anigui": [(True, "Theater, mini-player, full screen"), (True, "Moments, sleep timer, your queue"),
+    "anigui": [(True, "Theater, full screen"), (True, "Moments, sleep timer, your queue"),
                (True, "Sharper picture (uses more)"), (True, "Media keys and Now Playing")],
     "iina": [(False, "Its own window and controls"), (False, "No moments, sleep timer or queue"),
              (False, "No Sharper picture"), (True, "Media keys (IINA's own)")],
@@ -723,7 +723,6 @@ class BatteryHint(QFrame):
     def __init__(self, ctx, parent: QWidget) -> None:
         super().__init__(parent, objectName="BatteryHint")
         self.ctx = ctx
-        self.setFixedWidth(400)
         icon = QLabel("🔋", objectName="BatteryIcon")
         self.title = QLabel("On battery", objectName="SettingTitle")
         self.text = QLabel("", objectName="Muted", wordWrap=True)
@@ -732,7 +731,7 @@ class BatteryHint(QFrame):
         self.keep = QPushButton("Keep this", cursor=Qt.CursorShape.PointingHandCursor)
         self.use_iina.clicked.connect(self._switch)
         self.keep.clicked.connect(self.hide)
-        buttons = QHBoxLayout()
+        self.buttons = buttons = QHBoxLayout()
         buttons.setSpacing(8)
         buttons.addWidget(self.use_iina)
         buttons.addWidget(self.keep)
@@ -771,10 +770,11 @@ class BatteryHint(QFrame):
                 else "IINA usually uses much less power than the AniGUI player.")
         self.text.setText(f"{lead} You'd lose moments and the sleep timer.")
         self.ctx.set_pref("battery_hint_done", True)
-        self.text.setFixedWidth(self.width() - 14 * 2 - 12 - 26)      # (the text wraps: its own width)
+        # The text wraps at its own width: as wide as the buttons need, so they show whole
+        self.text.setFixedWidth(max(330, self.buttons.sizeHint().width()))
         self.text.setFixedHeight(self.text.heightForWidth(self.text.width()))
         self.layout().activate()
-        self.setFixedHeight(self.layout().sizeHint().height())
+        self.setFixedSize(self.sizeHint())      # (with its border)
         self.place()
         self.show()
         self.raise_()

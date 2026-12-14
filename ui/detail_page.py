@@ -72,6 +72,7 @@ class DetailPage(QScrollArea):
     libraryChanged = Signal()
     toast = Signal(str, bool)  # message, is_error
     bound = Signal(str)        # now showing this hianime id
+    theaterChanged = Signal()  # the video slot came or went
 
     def __init__(self, ctx: AppContext, playback: PlaybackController, parent=None) -> None:
         super().__init__(parent)
@@ -426,7 +427,7 @@ class DetailPage(QScrollArea):
         room = bar.height() if self._bar_room else 0
         top = self.verticalScrollBar().value() - room          # what's at the top of the window
         if self.theater_on:
-            # Watching: once the video has scrolled away (it's in the corner now), the bar
+            # Watching: once the video has scrolled away (still playing, up the page), the bar
             # keeps Back in reach and takes you back to the video
             slot = self.theater.slot
             scrolled_past = top > slot.geometry().bottom() * 0.65
@@ -973,6 +974,7 @@ class DetailPage(QScrollArea):
             self.refresh_theater()
             self.verticalScrollBar().setValue(0)
         self._update_sticky()
+        self.theaterChanged.emit()
 
     def refresh_theater(self) -> None:
         if not self.theater_on:
