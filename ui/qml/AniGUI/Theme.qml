@@ -189,4 +189,17 @@ QtObject {
     readonly property color accentTint: Qt.rgba(accent.r, accent.g, accent.b, 0.14)
     readonly property color accentTintLight: Qt.rgba(accent.r, accent.g, accent.b, 0.10)
     readonly property color accentLink: Qt.tint(accent, Qt.rgba(1, 1, 1, 0.1))
+
+    // -- Stats › History (Stats-History.html; the header above it is ui/stats_view.py's) ------------
+    readonly property int historyGap: 32                  // the timeline to Moments
+    readonly property int historyHeadGap: 10              // a column's heading to what's under it
+    readonly property int momentsWidth: 500
+    readonly property int momentsGap: 14
+    readonly property int historyRowPadX: 10              // a timeline row (Stats-History.html .row)
+    readonly property int historyRowPadY: 8
+    readonly property int historyRowGap: 2
+    readonly property int historyCoverWidth: 32
+    readonly property int historyCoverHeight: 46
+    readonly property color historyDay: "#C9CBD2"
+    readonly property color rowHover: "#17181D"
 }

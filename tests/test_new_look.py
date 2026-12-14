@@ -115,7 +115,7 @@ def test_the_bar_replaces_the_sidebar_above_the_banner_and_back(win):
 def test_each_tab_opens_its_page(win):
     new_look(win)
     assert [t["label"] for t in win.topbar.model.tabs] == ["Home", "Library", "Calendar", "Stats"]
-    for name, page in (("Library", win.quick_library), ("Calendar", win.calendar), ("Stats", win.stats),
+    for name, page in (("Library", win.quick_library), ("Calendar", win.calendar), ("Stats", win.quick_stats),
                        ("Home", win.quick_home)):
         click(win, name)
         assert pump(lambda: win.stack.currentWidget() is page), name

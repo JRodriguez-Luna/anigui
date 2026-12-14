@@ -58,6 +58,7 @@ from .widgets import Toast
 
 SEARCHES = ("search", "quick_search")       # today's Search page and the 3.0 one
 LIBRARIES = ("library", "quick_library")     # today's Library and the 3.0 one
+STATS = ("stats", "quick_stats")             # today's Stats and the 3.0 one (Numbers | History)
 
 
 class Page:
@@ -86,6 +87,7 @@ class MainWindow(QMainWindow):
     quick = Page()            # New look: the show page
     quick_search = Page()     # New look: Search
     quick_library = Page()    # New look: Library
+    quick_stats = Page()      # New look: Stats (Numbers | History)
 
     def __init__(self, ctx: AppContext) -> None:
         super().__init__()
@@ -234,7 +236,7 @@ class MainWindow(QMainWindow):
         dl.failed.connect(lambda _aid, ep, msg: self.toast.show_message(f"Couldn't download episode {ep}: {msg}",
                                                                         error=True))
         self.playback.progressSaved.connect(lambda _a, _e: self._check_goal())
-        self.player_host.momentSaved.connect(lambda: self._showing("library") and self.library.refresh())
+        self.player_host.momentSaved.connect(self._moment_saved)
         self._lists_changed()
         self.playback.started.connect(lambda *_: self._local_changed())
         self.playback.started.connect(self._on_play_started)
@@ -384,6 +386,15 @@ class MainWindow(QMainWindow):
         page.set_holiday(theme.HOLIDAY)
         return page
 
+    def _make_quick_stats(self):
+        from .stats_view import QuickStatsPage
+        page = QuickStatsPage(self.ctx, make_numbers=self._make_stats)    # Numbers: today's Stats, wired as today
+        page.openItem.connect(self.open_item)
+        page.playMoment.connect(self.play_moment)
+        page.hidden = self._hidden_ids
+        page.set_holiday(self.holiday_pkg, theme.HOLIDAY)
+        return page
+
     def _make_holidays(self) -> HolidaysPage:
         page = HolidaysPage(self.ctx)
         page.openItem.connect(self.open_item)
@@ -421,7 +432,8 @@ class MainWindow(QMainWindow):
         """A tab by its key: the sidebar's, the top bar's, the Go menu's. Home and Search are the
         ones on show."""
         self.open_page(self._home() if key == "home" else self._search() if key == "search"
-                       else self._library() if key == "library" else self.page(key))
+                       else self._library() if key == "library" else self._stats() if key == "stats"
+                       else self.page(key))
 
     def open_page(self, page: QWidget) -> None:
         """You asked for this page (the sidebar, the Go menu or its key). Search puts the cursor
@@ -454,7 +466,7 @@ class MainWindow(QMainWindow):
             btn.blockSignals(False)
         if key in ("home", "quick_home", "quick_search"):   # (Search: e.g. a show page saved its episodes)
             page.refresh_local()
-        elif key in ("library", "quick_library", "stats", "calendar"):
+        elif key in ("library", "quick_library", "stats", "quick_stats", "calendar"):
             page.refresh()
 
     def back(self) -> None:
@@ -545,6 +557,17 @@ class MainWindow(QMainWindow):
     def _library(self):
         """The Library on show: the 3.0 one with New look on, else today's."""
         return self.page("quick_library" if self.ctx.pref("new_look") else "library")
+
+    def _stats(self):
+        """The Stats on show: the 3.0 one (Numbers | History) with New look on, else today's."""
+        return self.page("quick_stats" if self.ctx.pref("new_look") else "stats")
+
+    def open_stats(self, view: str | None = None) -> None:
+        """Stats; with New look on, `view` ("numbers" or "history") picks what it shows."""
+        page = self._stats()
+        if self._key(page) == "quick_stats" and view is not None:
+            page.show_view(view, refresh=page is self.stack.currentWidget())
+        self.go(page)
 
     def _shown_library(self):
         """Either Library, if it's the page on show."""
@@ -658,6 +681,13 @@ class MainWindow(QMainWindow):
             self.toast.show_message(("🎄 " if theme.HOLIDAY else "🎉 ") + f"Weekly goal reached: {goal} episodes!")
             self._update_greeting()
 
+    def _moment_saved(self) -> None:
+        """A moment was kept: where moments are listed catches up if it's on show."""
+        if self._showing("library"):
+            self.library.refresh()
+        if self._showing("quick_stats"):
+            self.quick_stats.refresh_history()
+
     def play_moment(self, m) -> None:
         """Back to a saved frame: the show's page, playing from that second."""
         show = self.ctx.store.get_show(m.anime_id)
@@ -711,8 +741,8 @@ class MainWindow(QMainWindow):
             detail.yours.load(detail.anime_id, save=False)
         if (quick := self.built("quick")) is not None:
             quick.reload_yours()
-        if self._showing("stats"):
-            self.stats.refresh()
+        if (shown := next((self._pages[k] for k in STATS if self._showing(k)), None)) is not None:
+            shown.refresh()
 
     # -- privacy (2.0) ------------------------------------------------------------------
 
@@ -1051,6 +1081,8 @@ class MainWindow(QMainWindow):
             holidays.today = today
         if (stats := self.built("stats")) is not None:
             stats.set_holiday(on)
+        if (quick_stats := self.built("quick_stats")) is not None:
+            quick_stats.set_holiday(self.holiday_pkg, on)
         self._sync_bar()
         if on:
             self._big_days(today)
@@ -1135,6 +1167,7 @@ class MainWindow(QMainWindow):
         was_home = self._showing("home") or self._showing("quick_home")
         searched = self.stack.currentWidget() if self._key(self.stack.currentWidget()) in SEARCHES else None
         shelved = self._shown_library()
+        stats_shown = any(self._showing(k) for k in STATS)
         if self._started:
             self._load_home()
         self._home_holiday()
@@ -1148,6 +1181,8 @@ class MainWindow(QMainWindow):
             self.go(self._search(), remember=False)
         if shelved is not None and shelved is not self._library():
             self._open_library_now(shelved.list_id)    # the same list, on the other page
+        if stats_shown and self.stack.currentWidget() is not self._stats():
+            self.go(self._stats(), remember=False)
         self.sidebar.setVisible(not on)
         self._sidebar_lights()
         if (search := self.built("search")) is not None:
@@ -1196,7 +1231,8 @@ class MainWindow(QMainWindow):
             return
         shown = self.stack.currentWidget()
         key = self._key(shown)
-        current = {"quick_home": "home", "quick_search": "search", "quick_library": "library"}.get(key, key)
+        current = {"quick_home": "home", "quick_search": "search", "quick_library": "library",
+                   "quick_stats": "stats"}.get(key, key)
         if current not in ("home", "library", "calendar", "stats", "search"):
             current = ""
         countdown = self.countdown.text() if not self.countdown.isHidden() else ""
