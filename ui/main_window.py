@@ -365,6 +365,7 @@ class MainWindow(QMainWindow):
         page.openList.connect(self.open_library)
         page.listMenu.connect(self._list_menu)
         page.listsChanged.connect(self._lists_changed)
+        page.newList.connect(self._new_list)
         page.hidden = self._hidden_ids
         page.set_holiday(self.holiday_pkg)
         return page
@@ -682,6 +683,8 @@ class MainWindow(QMainWindow):
             page.refresh_downloads()
         if self._showing("library") and self.library.list_id is None and self.library.tab == "downloads":
             self.library.refresh_downloads()
+        if self._showing("quick_library") and self.quick_library.downloaded_only:
+            self.quick_library.refresh()        # (New look: "Downloaded on this Mac" is where downloads are)
 
     def open_wrapped(self, year: int | None = None) -> None:
         """Your year in anime (worked out in the background: genres may need AniList's cache)."""
@@ -952,6 +955,8 @@ class MainWindow(QMainWindow):
             host._up_next(False)
         elif self._is_show_page(self.stack.currentWidget()):
             self.back()
+        elif self._showing("quick_library"):
+            self.quick_library.close_filter()
 
     def _on_play_started(self, anime_id: str, episode: str, kind: str) -> None:
         if kind == "anigui" and self.playback.session is not None:

@@ -629,7 +629,48 @@ def test_deleting_the_open_list_goes_back_to_all(win, monkeypatch):
     win._delete_list(lid)
     assert win.ctx.store.get_list(lid) is None
     assert win.quick_library.model.get("chip") == "all"
-    assert [c.label for c in win.quick_library.chips.items] == ["All", "Saved"]
+    assert [c.label for c in win.quick_library.chips.items] == ["All", "Saved", "New list"]
+
+
+def test_the_plus_chip_opens_todays_new_list_window_then_the_new_list(win, monkeypatch):
+    from ui import library
+    asked = []
+
+    def get_text(_parent, title, label):
+        asked.append((title, label))
+        return "🍿 Movie night", True
+    monkeypatch.setattr(library.QInputDialog, "getText", get_text)
+    new_look(win)
+    win.open_tab("library")
+    page = win.quick_library
+    page.model.choose("new")
+    assert asked == [("New list", "Name your list (start with an emoji if you like):")]
+    made = next(sl for sl in win.ctx.store.lists() if sl.name == "Movie night")
+    assert made.emoji == "🍿" and page.model.get("chip") == f"list:{made.list_id}"
+    assert [c.label for c in page.chips.items][-2:] == ["🍿  Movie night", "New list"]
+
+
+def test_esc_closes_the_filter_panel(win):
+    new_look(win)
+    win.open_tab("library")
+    model = win.quick_library.model
+    model.toggleFilter()
+    assert model.get("panelOpen")
+    win._escape()
+    assert not model.get("panelOpen") and win.stack.currentWidget() is win.quick_library
+
+
+def test_a_download_changing_updates_library_while_downloaded_is_ticked(win, tmp_path):
+    new_look(win)
+    win.open_tab("library")
+    page = win.quick_library
+    page.model.setDownloaded(True)
+    assert shown(page) == []
+    video = tmp_path / "tea-1.mp4"
+    video.write_bytes(b"\0")
+    win.ctx.store.add_download(TEA, "1", str(video), None, None, 1)
+    win.ctx.downloads.changed.emit()
+    assert shown(page) == ["Tea House on Cloud Street"]
 
 
 def test_turning_new_look_on_or_off_keeps_the_list_youre_on(win):
