@@ -90,6 +90,7 @@ Rectangle {
                             required title
                             required subtitle
                             required color
+                            required mature
                             width: root.mineWidth
                             cover: picture
                             selected: search.selected === key
@@ -103,12 +104,40 @@ Rectangle {
             Column {
                 objectName: "found"
                 width: parent.width
-                visible: foundCards.count > 0 || search.pending > 0 || search.message !== ""
+                visible: foundCards.count > 0 || search.pending > 0 || search.message !== "" || search.hiddenNote !== ""
                 spacing: Theme.searchTitleGap
                 Accessible.role: Accessible.Grouping
                 Accessible.name: search.foundTitle
 
                 SectionTitle { text: search.foundTitle }
+                // some of AniList's results are 18+ and hidden: say so, and offer to show them
+                Row {
+                    objectName: "hiddenNote"
+                    visible: search.hiddenNote !== ""
+                    Text {
+                        text: search.hiddenNote + " · "
+                        color: Theme.textSecondary
+                        font { family: Theme.font; pixelSize: Theme.size13 }
+                        textFormat: Text.PlainText
+                    }
+                    Text {
+                        text: "Show them"
+                        color: showArea.containsMouse ? Theme.text : Theme.accent
+                        font { family: Theme.font; pixelSize: Theme.size13; weight: Font.DemiBold }
+                        textFormat: Text.PlainText
+                        Accessible.role: Accessible.Link
+                        Accessible.name: "Show 18+ results"
+                        Accessible.onPressAction: search.showHidden()
+                        MouseArea {
+                            id: showArea
+                            anchors.fill: parent
+                            anchors.margins: -6
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: search.showHidden()
+                        }
+                    }
+                }
                 Grid {
                     columns: Theme.posterColumns
                     spacing: Theme.cardGap

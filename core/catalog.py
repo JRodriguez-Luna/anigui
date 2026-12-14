@@ -480,6 +480,10 @@ class Catalog:
         saved = self.store.saved_episodes(anime_id)
         return [Episode(n, i, t) for n, i, t in saved[0]] if saved else []
 
+    def saved_episodes_many(self, anime_ids) -> dict[str, list[Episode]]:
+        """saved_episodes for many shows in one query: the ones with episodes on disk."""
+        return {a: [Episode(n, i, t) for n, i, t in eps] for a, eps in self.store.saved_episodes_many(anime_ids).items()}
+
     def miruro_show(self, anime_id: str):
         """The Miruro show for one of ours, by its AniList id (None if it has none)."""
         show = self.store.get_show(anime_id)

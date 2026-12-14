@@ -15,12 +15,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QObject, Qt  # noqa: E402
+from PySide6.QtQuick import QQuickItem  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from core.anilist import Media  # noqa: E402
-from core.hianime import UNREACHABLE_MESSAGE  # noqa: E402
+from core.hianime import UNREACHABLE_MESSAGE, Episode, SearchResult  # noqa: E402
 from core.store import Progress, Show, YourShow  # noqa: E402
 import ui_fakes  # noqa: E402
 from test_miruro_search import FakeMiruro, hianime_down  # noqa: E402
@@ -28,7 +29,7 @@ from test_new_look import front, new_look  # noqa: E402
 from test_step4 import pump, win  # noqa: E402,F401
 from ui import search_view  # noqa: E402
 from ui.search_view import (Failed, Found, Idle, QuickSearchPage, Waiting, answered, match,  # noqa: E402
-                            mine_index, state_line, step, typed)
+                            mine_index, search_view as view_of, state_line, step, typed)
 
 SHOWS = ui_fakes.SHOWS
 TEA = ui_fakes.slug(SHOWS[4][0], 4)            # episode 7 watched, saved
@@ -64,6 +65,34 @@ def test_each_card_says_where_you_are_with_the_show(show, episodes, line):
     assert state_line(show, episodes) == line
 
 
+def episodes(*numbers: str) -> list[Episode]:
+    return [Episode(n, f"ep-{n}", None) for n in numbers]
+
+
+TWENTY_FIVE = episodes(*map(str, range(1, 26)))
+
+
+@pytest.mark.parametrize("show, count, saved, line", [
+    (your("A", last=("12", True)), 25, TWENTY_FIVE, "Up next · Episode 13"),
+    (your("A", last=("12", True)), None, TWENTY_FIVE, "Up next · Episode 13"),        # AniList's count not kept
+    (your("A", last=("12", True)), None, episodes("12", "12.5", "13"), "Up next · Episode 12.5"),   # a special
+    (your("A", last=("12", False)), 25, TWENTY_FIVE, "Watching · Episode 12"),       # unfinished: still on it
+    (your("A", last=("12", True)), None, TWENTY_FIVE[:12], "Watching · Episode 12"), # none after it yet
+    (your("A", last=("25", True)), 25, TWENTY_FIVE, "Completed"),
+    (your("A", last=("12", True), rewatch="3"), 25, TWENTY_FIVE, "Rewatching · Episode 3"),
+])
+def test_a_finished_episode_with_more_after_it_names_the_next_one(show, count, saved, line):
+    assert state_line(show, count, saved) == line
+
+
+def test_up_next_picks_the_episode_continue_watching_would():
+    from core.catalog import Catalog
+    from core.store import ContinueItem
+    for show in (your("A", last=("12", True)), your("A", last=("99", True))):    # 99: not in the list
+        nxt = Catalog.next_episode(ContinueItem(show.show, show.last), TWENTY_FIVE)
+        assert state_line(show, None, TWENTY_FIVE) == f"Up next · Episode {nxt.number}"
+
+
 def test_your_shows_match_any_of_their_titles_whatever_the_case_and_accents():
     index = mine_index([your("Pokémon Horizons", 1), your("Frieren: Beyond Journey's End", 2)],
                        {2: media(2, "Frieren: Beyond Journey's End", "Sousou no Frieren", "葬送のフリーレン")}, False)
@@ -88,6 +117,60 @@ def test_your_18_plus_shows_stay_with_their_pictures_blurred_while_hiding():
     shows = [your("Night Club", mature=True), your("Day Club")]
     assert [(m.mature, m.blur) for m in mine_index(shows, {}, True)] == [(True, True), (False, False)]
     assert [(m.mature, m.blur) for m in mine_index(shows, {}, False)] == [(True, False), (False, False)]
+
+
+def found_titles(query: str, shows: list[YourShow], results: list[Media | SearchResult]) -> list[str]:
+    """AniList's section for `results`, beside your `shows` that match `query`."""
+    index = mine_index(shows, {}, False)
+    view = view_of(query, match(index, query), Found(query, tuple(results)), False, lambda _r: False)
+    return [c.title for c in view.found]
+
+
+FRIEREN = media(2, "Frieren: Beyond Journey's End", "Sousou no Frieren", "葬送のフリーレン")
+SEQUEL = media(3, "Frieren: Beyond Journey's End Season 2", "Sousou no Frieren 2nd Season", "葬送のフリーレン 第2期")
+
+
+def test_a_show_not_linked_to_anilist_isnt_listed_twice_when_a_whole_title_matches():
+    shows = [your("FRIEREN - Beyond Journey’s End")]                      # case and punctuation aside
+    assert found_titles("frieren", shows, [FRIEREN]) == []
+
+
+def test_a_sequels_longer_title_never_folds_into_its_first_season():
+    shows = [your("Frieren: Beyond Journey's End")]
+    assert found_titles("frieren", shows, [FRIEREN, SEQUEL]) == [SEQUEL.display_title]
+    shows = [your("Sousou no Frieren 2nd Season")]                         # nor the other way round
+    assert found_titles("frieren", shows, [FRIEREN, SEQUEL]) == [FRIEREN.display_title]
+
+
+@pytest.mark.parametrize("title", ["Sousou no Frieren", "葬送のフリーレン", "Frieren: Beyond Journey's End"])
+def test_any_of_anilists_titles_japanese_or_english_counts(title):
+    assert found_titles(title.split()[-1] if " " in title else title, [your(title)], [FRIEREN]) == []
+
+
+def test_titles_only_count_for_a_show_not_linked_yet():
+    remake = media(100, "Hunter x Hunter")
+    assert found_titles("hunter", [your("Hunter x Hunter", anilist_id=99)], [remake]) == ["Hunter x Hunter"]
+    assert found_titles("hunter", [your("Hunter x Hunter")], [remake]) == []
+
+
+def test_hianime_and_miruro_results_match_a_whole_title_too():
+    shows = [your("Sousou no Frieren")]
+    results = [SearchResult(1, "anilist:2", "Sousou no Frieren", None),
+               SearchResult(2, "frieren-2nd-season-1", "Sousou no Frieren 2nd Season", None)]
+    assert found_titles("frieren", shows, results) == ["Sousou no Frieren 2nd Season"]
+
+
+def test_some_results_hidden_by_the_18_plus_setting_are_counted():
+    night, day = media(7, "Night Club"), media(8, "Day Club")
+    def view(results, hide):
+        return view_of("club", (), Found("club", tuple(results)), hide, lambda r: r is night)
+    assert (view([night, day], True).hidden, view([night, day], True).message) == (1, "")
+    assert view([night, day], False).hidden == 0
+    every = view([night], True)
+    assert every.hidden == 1 and every.message == "Every result for “club” is 18+, and your setting hides those."
+    assert search_view.hidden_note(1) == "1 result hidden by your 18+ setting"
+    assert search_view.hidden_note(3) == "3 results hidden by your 18+ setting"
+    assert search_view.hidden_note(0) == ""
 
 
 def test_anilist_is_asked_from_two_letters_after_a_pause_or_at_once_on_return():
@@ -286,6 +369,61 @@ def test_hide_18_plus_hides_results_and_says_so_until_its_turned_off(ctx, page):
     assert page.model.get("message") == ""
 
 
+def hidden_line(page):
+    return page.rootObject().findChild(QObject, "hiddenNote")
+
+
+def test_some_results_hidden_by_18_plus_say_so_under_anilists_title_and_show_them_turns_it_off(ctx, page):
+    page.set_query("et", now=True)                       # Moonlit Detective Club, and Pocket Dungeon Diaries (18+)
+    assert pump(lambda: arrived(page))
+    assert found(page) == ["Moonlit Detective Club"] and page.model.get("message") == ""
+    assert page.model.get("hiddenNote") == "1 result hidden by your 18+ setting"
+    assert hidden_line(page).property("visible")
+    page.model.showHidden()
+    assert ctx.pref("hide_mature") is False
+    page.apply_content_filter()                          # (the window calls it when the setting changes)
+    assert found(page) == ["Moonlit Detective Club", "Pocket Dungeon Diaries"]
+    assert page.model.get("hiddenNote") == "" and not hidden_line(page).property("visible")
+
+
+def test_a_finished_episode_with_more_saved_says_up_next(ctx, page):
+    ctx.store.save_episodes(TIDE, [(str(n), f"tide-{n}", None) for n in range(1, 26)])
+    page.refresh_local()
+    page.set_query("tide")
+    assert mine(page) == [("Tidecaller", "Up next · Episode 13")]
+
+
+def test_a_show_of_yours_not_on_anilist_yet_isnt_listed_twice_by_its_title(ctx, page):
+    lantern = ui_fakes.slug(SHOWS[1][0], 1)                  # saved, not linked to AniList
+    ctx.store.upsert_show(lantern, SHOWS[1][0])
+    ctx.store.set_in_library(lantern, True)
+    page.refresh_local()
+    page.set_query("lantern", now=True)
+    assert pump(lambda: arrived(page))
+    assert mine(page) == [("The Lantern Keeper", "Saved")] and found(page) == []
+
+
+def test_your_18_plus_show_has_the_18_plus_badge_on_its_card(ctx, page):
+    ctx.store.set_maturity(500, True, ("Nudity",))
+    page.refresh_local()
+    page.set_query("starfall")
+    assert pump(lambda: badges(page) == ["18+"])
+    ctx.store.set_maturity(500, False, ())
+    page.refresh_local()
+    assert pump(lambda: badges(page) == [])
+
+
+def badges(page) -> list[str]:
+    """The 18+ badges showing on the library cards (a Repeater's cards are items, not QObject children)."""
+    def items(item):
+        for child in item.childItems():
+            yield child
+            yield from items(child)
+    section = page.rootObject().findChild(QQuickItem, "mine")
+    return [i.property("text") for i in items(section)
+            if i.metaObject().className().startswith("Pill") and i.property("text") == "18+" and i.isVisible()]
+
+
 def test_your_own_18_plus_show_stays_listed_with_its_picture_blurred(ctx, page):
     ctx.store.set_maturity(500, True, ("Nudity",))
     page.refresh_local()
@@ -438,6 +576,39 @@ def test_hide_18_plus_reaches_the_3_0_search(win):
     assert found(page) == ["Pocket Dungeon Diaries"]
 
 
+def test_show_them_on_the_3_0_search_turns_hide_18_plus_off_everywhere(win):
+    new_look(win)
+    win.open_tab("search")
+    page = win.quick_search
+    page.set_query("et", now=True)
+    assert pump(lambda: arrived(page))
+    assert page.model.get("hiddenNote") == "1 result hidden by your 18+ setting"
+    page.model.showHidden()
+    assert pump(lambda: found(page) == ["Moonlit Detective Club", "Pocket Dungeon Diaries"])
+    assert win.ctx.pref("hide_mature") is False and page.model.get("hiddenNote") == ""
+
+
+def settle(win) -> None:
+    """Every lookup started meanwhile finished, and its answer handled."""
+    win.ctx.runner.wait(3000)
+    pump(timeout=0.3)
+
+
+def test_back_on_search_after_a_show_page_saved_its_episodes_says_up_next(win):
+    new_look(win)
+    win.open_tab("search")
+    page = win.quick_search
+    settle(win)                                                             # (Home's 18+ lookups refresh Search too)
+    page.set_query("tide")
+    assert mine(page) == [("Tidecaller", "Watching · Episode 12")]          # its episodes aren't saved yet
+    page.model.open(f"show:{TIDE}")
+    assert pump(lambda: win.stack.currentWidget() is win.quick and win.ctx.store.saved_episodes(TIDE))
+    settle(win)
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is page)
+    assert mine(page) == [("Tidecaller", "Up next · Episode 13")]
+
+
 def test_your_shows_changing_reach_the_3_0_search(win):
     new_look(win)
     win.open_tab("search")
@@ -469,3 +640,13 @@ def test_new_look_off_keeps_todays_search_and_never_makes_the_3_0_one(win):
     win.ctx.set_pref("hide_mature", False)
     win.home.historyChanged.emit()
     assert win.built("quick_search") is None and win.topbar is None
+
+
+def test_new_look_off_keeps_todays_18_plus_note(win):
+    win.go_actions["Search"].trigger()
+    win.search.box.setText("et")
+    assert pump(lambda: win.search.hidden_note.isVisible())
+    assert win.search.hidden_note.text().startswith("1 result hidden by your 18+ setting · ")
+    win.search.hidden_note.linkActivated.emit("#show")
+    assert pump(lambda: not win.search.hidden_note.isVisible())
+    assert win.built("quick_search") is None
