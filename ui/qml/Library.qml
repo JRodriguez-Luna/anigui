@@ -177,12 +177,8 @@ Rectangle {
                                 hoverEnabled: true
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: (mouse) => {
-                                    if (mouse.button === Qt.RightButton)
-                                        library.chipMenu(chip.key)
-                                    else
-                                        library.choose(chip.key)
-                                }
+                                onPressed: (mouse) => { if (mouse.button === Qt.RightButton) library.chipMenu(chip.key) }
+                                onClicked: (mouse) => { if (mouse.button === Qt.LeftButton) library.choose(chip.key) }
                             }
                         }
                     }

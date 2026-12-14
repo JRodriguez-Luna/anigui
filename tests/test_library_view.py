@@ -518,3 +518,20 @@ def test_new_look_off_keeps_todays_library_and_never_makes_the_3_0_one(win):
     assert win.library.list_id == SAVED and win.stack.currentWidget() is win.library
     assert [k for k, _l in LibraryPage.TABS] == ["all", "timeline", "moments", "ratings", "tags", "downloads"]
     assert win.built("quick_library") is None
+
+
+def test_a_right_press_on_a_chip_opens_its_menu_as_macos_menus_open(ctx, page):
+    from PySide6.QtCore import QPoint, QRectF, Qt
+    from PySide6.QtTest import QTest
+    lid = ctx.store.create_list("Plan to watch")
+    page.refresh()
+    asked = []
+    page.listMenu.connect(lambda list_id, _pos: asked.append(list_id))
+    flow = page.rootObject().findChild(QQuickItem, "chips")
+    assert pump(lambda: any(i.property("key") == f"list:{lid}" for i in items(flow)))
+    chip = next(i for i in items(flow) if i.property("key") == f"list:{lid}")
+    center = chip.mapRectToScene(QRectF(0, 0, chip.width(), chip.height())).center().toPoint()
+    QTest.mousePress(page, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, QPoint(center))
+    assert asked == [lid]                                  # on the press, before any release
+    QTest.mouseRelease(page, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, QPoint(center))
+    assert asked == [lid] and page.model.get("chip") == "all"

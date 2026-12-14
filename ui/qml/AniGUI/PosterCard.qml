@@ -107,6 +107,7 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onClicked: (mouse) => mouse.button === Qt.RightButton ? card.menuRequested() : card.activated()
+        onPressed: (mouse) => { if (mouse.button === Qt.RightButton) card.menuRequested() }   // (as macOS menus open)
+        onClicked: (mouse) => { if (mouse.button === Qt.LeftButton) card.activated() }
     }
 }
