@@ -1,0 +1,341 @@
+"""AniGUI 3.0's Browse in Qt Quick (ui/browse_view.py, design/3.0/screens/Browse), behind New look:
+where each See all starts, what each picker asks AniList (the same request as today's Search
+filters), placeholders while it answers, a late answer to older choices never shown, 18+ hidden
+with its note, plain words when AniList can't be reached, and the window's ways in and back out."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from PySide6.QtQuick import QQuickItem  # noqa: E402
+
+from core.anilist import GENRES, AniListError, Media  # noqa: E402
+import ui_fakes  # noqa: E402
+from test_step4 import pump  # noqa: E402
+from ui.browse_view import (ALL_HIDDEN, GENRE_CHIPS, NOTHING, PLACEHOLDERS, UNREACHABLE, BrowseQuery,  # noqa: E402
+                            Failed, Loading, QuickBrowsePage, Shown, answered, browse_view, origin, picker_labels)
+from ui.home_view import SEE_ALL  # noqa: E402
+from ui.search_page import SearchPage  # noqa: E402
+
+SHOWS = ui_fakes.SHOWS
+DEC14 = dt.date(2026, 12, 14)
+
+
+def media(anilist_id: int, fmt: str | None = "TV", year: int | None = 2026, adult: bool = False) -> Media:
+    return Media(anilist_id, None, None, f"Show {anilist_id}", None, (), f"https://img/{anilist_id}.jpg", "#334455",
+                 None, "", 12, None, fmt, (), None, None, year, is_adult=adult)
+
+
+# -- pure ----------------------------------------------------------------------------------------------
+
+def test_trending_and_this_season_open_browse_and_your_own_rows_dont():
+    trending, season = origin("trending", DEC14), origin("season", DEC14)
+    assert (trending.title, trending.query) == ("Trending", BrowseQuery(sort="TRENDING_DESC"))
+    assert (season.title, season.query) == ("This season", BrowseQuery(season="WINTER", year=2027,
+                                                                         sort="POPULARITY_DESC"))
+    assert origin("season", dt.date(2026, 7, 1)).query.season == "SUMMER"
+    assert {where for where in SEE_ALL.values() if origin(where)} == {"trending", "season"}
+    for where in ("library", "saved", "list:3", "holidays"):            # Library and the Holidays page
+        assert origin(where) is None
+
+
+def test_genre_chips_are_the_designs_ten_of_anilists_genres():
+    assert set(GENRE_CHIPS) <= set(GENRES) and len(GENRE_CHIPS) == 10
+
+
+@pytest.mark.parametrize("query, labels", [
+    (BrowseQuery(), ("Year: Any", "Format: Any", "Sort: Trending")),
+    (BrowseQuery(year=2024, format="MOVIE", sort="SCORE_DESC"), ("Year: 2024", "Format: Movie", "Sort: Top rated")),
+    (BrowseQuery(format="TV_SHORT", sort="POPULARITY_DESC"), ("Year: Any", "Format: TV Short", "Sort: Most popular")),
+])
+def test_the_pickers_say_what_is_chosen(query, labels):
+    assert picker_labels(query) == labels
+
+
+def test_a_reply_counts_only_while_its_choices_are_the_ones_on_show():
+    old, new = BrowseQuery(), BrowseQuery(genres=frozenset({"Action"}))
+    waiting = Loading(new)
+    assert answered(waiting, Shown(old, (media(1),))) is waiting
+    assert answered(waiting, Failed(old, "AniList error (HTTP 500)")) is waiting
+    assert answered(waiting, Shown(new, (media(2),))) == Shown(new, (media(2),))
+    shown = Shown(new, (media(2),))
+    assert answered(shown, Shown(new, (media(3),))) is shown                 # (already answered)
+
+
+def test_placeholders_hold_the_grid_while_anilist_answers():
+    view = browse_view(Loading(BrowseQuery()), True)
+    assert (view.cards, view.placeholders, view.message) == ((), PLACEHOLDERS, "")
+    assert PLACEHOLDERS == 16                                                 # Browse.png's two rows of 8
+
+
+def test_results_are_posters_with_format_and_year():
+    view = browse_view(Shown(BrowseQuery(), (media(1), media(2, "MOVIE", 2025), media(3, "ONA", None))), True)
+    assert [(c.key, c.title, c.subtitle) for c in view.cards] == [
+        ("anilist:1", "Show 1", "TV · 2026"), ("anilist:2", "Show 2", "Movie · 2025"), ("anilist:3", "Show 3", "ONA")]
+    assert view.placeholders == 0 and view.message == "" and view.cards[0].item == media(1)
+
+
+def test_18_plus_shows_are_hidden_and_counted_while_the_setting_is_on():
+    results = (media(1), media(2, adult=True), media(3, adult=True))
+    on = browse_view(Shown(BrowseQuery(), results), True)
+    assert [c.key for c in on.cards] == ["anilist:1"] and on.hidden == 2
+    off = browse_view(Shown(BrowseQuery(), results), False)
+    assert [(c.key, c.mature) for c in off.cards] == [("anilist:1", False), ("anilist:2", True), ("anilist:3", True)]
+    assert off.hidden == 0
+    every = browse_view(Shown(BrowseQuery(), results[1:]), True)
+    assert every.cards == () and every.message == ALL_HIDDEN and every.hidden == 2
+
+
+def test_nothing_found_and_failure_say_so_plainly():
+    assert browse_view(Shown(BrowseQuery(), ()), True).message == NOTHING
+    failed = browse_view(Failed(BrowseQuery(), "AniList error (HTTP 500)"), True)
+    assert (failed.message, failed.retry, failed.cards) == (UNREACHABLE, True, ())
+    assert "HTTP" not in UNREACHABLE and "AniList" in UNREACHABLE
+
+
+# -- the page ------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def ctx(tmp_path):
+    c = ui_fakes.fake_context(tmp_path)
+    yield c
+    c.runner.wait(2000)
+    c.images.runner.wait(2000)
+    c.shutdown()
+
+
+@pytest.fixture
+def page(ctx):
+    p = QuickBrowsePage(ctx)
+    p.resize(1280, 744)
+    p.show()
+    p.model.menu_test = True
+    yield p
+    p.close()
+    p.deleteLater()
+    ctx.runner.wait(2000)
+
+
+def asked(ctx) -> list[dict]:
+    """The variables of each browse AniList is sent, from now on (none answered from the cache)."""
+    sent: list[dict] = []
+    transport = ctx.catalog.anilist.transport
+    ctx.catalog.anilist.cache = None
+
+    def anilist(payload):
+        body = json.loads(payload)
+        if "media(type: ANIME, isAdult: false" in body["query"]:
+            sent.append(body["variables"])
+        return transport(payload)
+    ctx.catalog.anilist.transport = anilist
+    return sent
+
+
+def titles(page) -> list[str]:
+    return [c.title for c in page.cards.items]
+
+
+def items(item):
+    for child in item.childItems():
+        yield child
+        yield from items(child)
+
+
+def drawn(page) -> list[str]:
+    """The cards' titles QML draws."""
+    grid = page.rootObject().findChild(QQuickItem, "grid")
+    return sorted(i.property("title") for i in items(grid)
+                  if i.metaObject().className().startswith("PosterCard") and i.isVisible())
+
+
+def placeholders_drawn(page) -> int:
+    """The placeholders QML draws (the message under them is hidden while they're there)."""
+    footer = page.rootObject().findChild(QQuickItem, "placeholders")
+    return 0 if footer is None else sum(1 for i in footer.childItems()
+                                        if i.metaObject().className().startswith("QQuickColumn") and i.isVisible())
+
+
+def choose_from(menu, label: str) -> None:
+    next(a for a in menu.actions() if a.text() == label).trigger()
+
+
+def test_trending_shows_anilists_answer_with_the_title_and_pickers(ctx, page):
+    page.open_origin(origin("trending"))
+    assert page.errors() == []
+    assert pump(lambda: titles(page))
+    model = page.model
+    assert model.get("title") == "Trending" and model.get("sortLabel") == "Sort: Trending"
+    assert (model.get("yearLabel"), model.get("formatLabel"), model.get("season"), model.get("genres")) == (
+        "Year: Any", "Format: Any", "", [])
+    assert titles(page)[:3] == ["Starfall Academy", "The Lantern Keeper", "Ashen Blade"]
+    assert pump(lambda: "Starfall Academy" in drawn(page))
+    assert page.rootObject().findChild(QQuickItem, "title").property("text") == "Trending"
+
+
+def test_each_picker_changes_the_anilist_request(ctx, page):
+    sent = asked(ctx)
+    page.open_origin(origin("trending"))
+    model = page.model
+    model.toggleGenre("Action")
+    model.toggleGenre("Sci-Fi")
+    model.chooseSeason("SPRING")
+    model.yearMenu(0, 0)
+    choose_from(model.last_menu, "2024")
+    model.formatMenu(0, 0)
+    choose_from(model.last_menu, "Movie")
+    model.sortMenu(0, 0)
+    assert [a.text() for a in model.last_menu.actions()] == ["Most popular", "Top rated", "Trending", "Newest"]
+    choose_from(model.last_menu, "Top rated")
+    model.toggleGenre("Action")                                           # off again
+    model.chooseSeason("")                                                # Any season
+    model.anyGenre()
+    page_vars = [{k: v for k, v in s.items() if k not in ("page", "perPage")} for s in sent]
+    assert page_vars == [
+        {"sort": ["TRENDING_DESC"]},
+        {"genres": ["Action"], "sort": ["TRENDING_DESC"]},
+        {"genres": ["Action", "Sci-Fi"], "sort": ["TRENDING_DESC"]},
+        {"genres": ["Action", "Sci-Fi"], "season": "SPRING", "sort": ["TRENDING_DESC"]},
+        {"genres": ["Action", "Sci-Fi"], "season": "SPRING", "year": 2024, "sort": ["TRENDING_DESC"]},
+        {"genres": ["Action", "Sci-Fi"], "season": "SPRING", "year": 2024, "formats": ["MOVIE"],
+         "sort": ["TRENDING_DESC"]},
+        {"genres": ["Action", "Sci-Fi"], "season": "SPRING", "year": 2024, "formats": ["MOVIE"],
+         "sort": ["SCORE_DESC"]},
+        {"genres": ["Sci-Fi"], "season": "SPRING", "year": 2024, "formats": ["MOVIE"], "sort": ["SCORE_DESC"]},
+        {"genres": ["Sci-Fi"], "year": 2024, "formats": ["MOVIE"], "sort": ["SCORE_DESC"]},
+        {"year": 2024, "formats": ["MOVIE"], "sort": ["SCORE_DESC"]},
+    ]
+    assert (model.get("yearLabel"), model.get("formatLabel"), model.get("sortLabel")) == (
+        "Year: 2024", "Format: Movie", "Sort: Top rated")
+    model.sortMenu(0, 0)
+    assert [a.text() for a in model.last_menu.actions() if a.isChecked()] == ["Top rated"]
+    model.yearMenu(0, 0)
+    choose_from(model.last_menu, "Any year")
+    assert sent[-1]["sort"] == ["SCORE_DESC"] and "year" not in sent[-1]
+    assert model.get("yearLabel") == "Year: Any"
+
+
+def test_browse_asks_anilist_exactly_what_todays_search_filters_ask(ctx, page):
+    """The same choices, the same request: Browse reuses AniListClient.browse as Search does."""
+    sent = asked(ctx)
+    page.open_origin(origin("trending"))
+    page.model.toggleGenre("Comedy")
+    page.model.chooseSeason("FALL")
+    page.model.yearMenu(0, 0)
+    choose_from(page.model.last_menu, "2026")
+    page.model.formatMenu(0, 0)
+    choose_from(page.model.last_menu, "TV")
+    assert pump(lambda: page.model.get("placeholders") == 0)
+    browse_asked = sent[-1]
+    search = SearchPage(ctx)
+    bar = search.filter_bar
+    bar.set_values(year=2026, season="FALL", format="TV", sort="TRENDING_DESC")
+    bar.set_genres(["Comedy"])
+    assert pump(lambda: search.grid.cards.cards() and not search.grid.cards.cards()[0].is_skeleton)
+    assert sent[-1] == browse_asked                                       # Search's request is Browse's
+    assert [c.title for c in search.grid.cards.cards()] == titles(page) != []
+    search.deleteLater()
+
+
+class HeldAniList:
+    """AniList answering only when told to, so answers can arrive in any order."""
+
+    def __init__(self, ctx) -> None:
+        self.calls: list[tuple[dict, threading.Event]] = []
+        self.real = ctx.catalog.anilist.browse
+        ctx.catalog.anilist.browse = self.browse
+
+    def browse(self, **kwargs):
+        gate = threading.Event()
+        self.calls.append((kwargs, gate))
+        gate.wait(5)
+        return self.real(**kwargs)
+
+    def release(self, n: int) -> None:
+        self.calls[n][1].set()
+
+
+def test_a_reply_to_older_choices_never_replaces_a_newer_one(ctx, page):
+    held = HeldAniList(ctx)
+    page.open_origin(origin("trending"))
+    assert pump(lambda: len(held.calls) == 1)
+    assert page.model.get("placeholders") == PLACEHOLDERS and titles(page) == []
+    assert pump(lambda: placeholders_drawn(page) == PLACEHOLDERS)
+    page.model.toggleGenre("Drama")                                      # changed while Trending is out
+    assert pump(lambda: len(held.calls) == 2)
+    assert page.model.get("genres") == ["Drama"] and page.model.get("placeholders") == PLACEHOLDERS
+    held.release(1)                                                     # the newer answer first
+    drama = ["The Lantern Keeper", "Iron Orchard", "Spirit Rail", "Paper Crane Requiem"]
+    assert pump(lambda: titles(page) == drama)
+    held.release(0)                                                     # then the older one
+    ctx.runner.wait(2000)
+    pump(timeout=0.3)
+    assert titles(page) == drama and page.model.get("placeholders") == 0
+    assert pump(lambda: drawn(page) == sorted(drama)) and placeholders_drawn(page) == 0
+
+
+def test_choosing_while_shown_brings_placeholders_at_once(ctx, page):
+    page.open_origin(origin("trending"))
+    assert pump(lambda: titles(page))
+    held = HeldAniList(ctx)
+    page.model.formatMenu(0, 0)
+    choose_from(page.model.last_menu, "Movie")
+    assert titles(page) == [] and page.model.get("placeholders") == PLACEHOLDERS
+    assert pump(lambda: placeholders_drawn(page) == PLACEHOLDERS and drawn(page) == [])
+    held.release(0)
+    assert pump(lambda: titles(page) == ["Spirit Rail"])
+
+
+def test_18_plus_shows_are_left_out_with_a_note_that_shows_them(ctx, page):
+    page.open_origin(origin("trending"))
+    assert pump(lambda: titles(page))
+    assert "Pocket Dungeon Diaries" not in titles(page)                  # 18+ (ui_fakes.MATURE)
+    assert page.model.get("hiddenNote") == "1 result hidden by your 18+ setting"
+    note = page.rootObject().findChild(QQuickItem, "hiddenNote")
+    assert pump(lambda: note.isVisible())
+    page.model.showHidden()                                              # "Show them"
+    assert ctx.pref("hide_mature") is False
+    assert "Pocket Dungeon Diaries" in titles(page) and page.model.get("hiddenNote") == ""
+    card = next(c for c in page.cards.items if c.title == "Pocket Dungeon Diaries")
+    assert card.mature                                                   # with its 18+ mark
+    assert pump(lambda: not note.isVisible())
+    ctx.set_pref("hide_mature", True)                                    # (Settings › Content)
+    assert "Pocket Dungeon Diaries" not in titles(page)
+
+
+def test_anilist_unreachable_says_so_plainly_and_try_again_asks_again(ctx, page, monkeypatch):
+    real = ctx.catalog.anilist.browse
+
+    def down(**_kwargs):
+        raise AniListError("AniList error (HTTP 500)")
+    monkeypatch.setattr(ctx.catalog.anilist, "browse", down)
+    page.open_origin(origin("trending"))
+    assert pump(lambda: page.model.get("message") == UNREACHABLE)
+    assert page.model.get("retry") and page.model.get("placeholders") == 0 and titles(page) == []
+    message = page.rootObject().findChild(QQuickItem, "message")
+    assert pump(lambda: message.isVisible())
+    monkeypatch.setattr(ctx.catalog.anilist, "browse", real)
+    page.model.tryAgain()
+    assert page.model.get("placeholders") == PLACEHOLDERS
+    assert pump(lambda: titles(page)) and page.model.get("message") == ""
+
+
+def test_a_card_opens_its_show_and_home_asks_to_go_back(ctx, page):
+    opened, back = [], []
+    page.openItem.connect(opened.append)
+    page.backRequested.connect(lambda: back.append(1))
+    page.open_origin(origin("trending"))
+    assert pump(lambda: titles(page))
+    page.model.open("anilist:502")
+    assert [m.display_title for m in opened] == ["Ashen Blade"] and isinstance(opened[0], Media)
+    page.model.back()
+    assert back == [1]

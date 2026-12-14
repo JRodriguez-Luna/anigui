@@ -170,4 +170,16 @@ QtObject {
     readonly property int libraryToolIcon: 16
     readonly property int libraryCardGap: 20              // between rows of posters (columns: cardGap)
     readonly property int libraryLineGap: 6               // a poster's title to its progress
+
+    // -- Browse (Browse.html; its sides are pagePad, its grid and pickers Library's) ----------------
+    readonly property int browseTop: 20                   // above ‹ Home
+    readonly property int browseGap: 14                   // ‹ Home, the title, the genres, the pickers, the grid
+    readonly property int browseChip: 32                  // a genre
+    readonly property int browseChipPad: 13
+    readonly property int browseSeg: 30                   // a season in the switch
+    readonly property int browseSegPad: 12
+    readonly property int browseSegRadius: 7
+    readonly property int browseSegInset: 3               // the switch's padding around its seasons
+    readonly property color browseSegFill: "#17181D"
+    readonly property int browsePickGap: 10               // the switch, Year and Format
 }
