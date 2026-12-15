@@ -289,6 +289,22 @@ def test_library_and_search_agree_on_whats_yours_with_what_library_sorts_and_fil
     assert set(members[SAVED]) == {TEA, CRANE} and list(members[lid]) == [STARFALL]
 
 
+def test_a_shows_first_list_is_the_first_open_one_in_your_order_never_a_locked_one(ctx):
+    store = ctx.store
+    secret, watching, later = (store.create_list(n) for n in ("Late night", "Watching", "Plan to watch"))
+    for lid in (later, watching, secret):
+        store.add_to_list(lid, TEA)
+    store.add_to_list(secret, CRANE)
+    store.set_list_locked(secret, True)
+    first = {s.show.anime_id: s.first_list for s in store.your_shows(locked=True)}
+    assert first[TEA] == "Watching" and first[CRANE] is None and first[TIDE] is None
+    store.move_list(later, 0)
+    assert {s.show.anime_id: s.first_list for s in store.your_shows()}[TEA] == "Plan to watch"
+    store.set_list_locked(secret, False)
+    store.move_list(secret, 0)
+    assert {s.show.anime_id: s.first_list for s in store.your_shows()}[CRANE] == "Late night"
+
+
 def test_saved_episode_counts_counts_each_saved_list(ctx):
     ctx.store.save_episodes(TIDE, [(str(n), f"tide-{n}", None) for n in range(1, 26)])
     assert ctx.store.saved_episode_counts([TIDE, TEA]) == {TIDE: 25}

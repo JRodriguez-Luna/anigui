@@ -924,12 +924,13 @@ class Store:
                listed AS (
                    SELECT i.anime_id, MAX(l.locked = 0) AS open, MAX(CASE WHEN l.locked = 0 THEN i.added_at END) AS at,
                           MAX(i.added_at) AS any_at
-                   FROM list_items i JOIN lists l USING (list_id) GROUP BY i.anime_id)
+                   FROM list_items i JOIN lists l USING (list_id) GROUP BY i.anime_id),
+               firsts AS (
+                   SELECT i.anime_id, l.name, ROW_NUMBER() OVER (PARTITION BY i.anime_id ORDER BY l.position, l.list_id) AS rn
+                   FROM list_items i JOIN lists l USING (list_id) WHERE l.locked = 0)
                SELECT s.*, p.episode AS p_episode, p.position AS p_position, p.duration AS p_duration,
                       p.completed AS p_completed, p.source AS p_source, p.updated_at AS p_at, r.episode AS rewatch,
-                      (SELECT l.name FROM list_items i JOIN lists l USING (list_id)
-                       WHERE i.anime_id = s.anime_id AND l.locked = 0 ORDER BY l.position, l.list_id LIMIT 1) AS first_list,
-                      m.mature, m.allowed, d.n AS watched, n.rating, n.tags,
+                      f.name AS first_list, m.mature, m.allowed, d.n AS watched, n.rating, n.tags,
                       COALESCE(NULLIF(MAX(COALESCE(s.library_added_at, 0), COALESCE(li.any_at, 0),
                                           COALESCE(n.updated_at, 0), COALESCE(q.added_at, 0)), 0), d.first, 0) AS added,
                       MAX(COALESCE(p.updated_at, 0), COALESCE(s.library_added_at, 0), COALESCE(li.at, 0),
@@ -939,6 +940,7 @@ class Store:
                LEFT JOIN done d ON d.anime_id = s.anime_id
                LEFT JOIN rewatch r ON r.anime_id = s.anime_id AND r.episode != ''
                LEFT JOIN listed li ON li.anime_id = s.anime_id
+               LEFT JOIN firsts f ON f.anime_id = s.anime_id AND f.rn = 1
                LEFT JOIN show_notes n ON n.anime_id = s.anime_id
                LEFT JOIN queue q ON q.anime_id = s.anime_id
                LEFT JOIN mature_flags m ON m.anilist_id = s.anilist_id
