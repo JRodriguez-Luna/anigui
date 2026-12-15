@@ -433,7 +433,7 @@ def run_idle() -> None:
 # -- Stats: Numbers | History ----------------------------------------------------------------------------------
 
 def history_reads(ctx) -> None:
-    from ui.history_view import HistoryState, history_view
+    from ui.history_view import HistoryState, history_view, open_lists
     store = ctx.store
     parts: dict[str, list[float]] = {"timeline (SQL)": [], "moments (SQL)": [], "history_view()": [],
                                      "refresh, all of it": []}
@@ -444,7 +444,7 @@ def history_reads(ctx) -> None:
         t1 = time.perf_counter()
         moments = tuple(store.moments())
         t2 = time.perf_counter()
-        history_view(HistoryState(events, moments, dt.date.today()))
+        history_view(HistoryState(events, moments, dt.date.today(), lists=open_lists(store)))
         t3 = time.perf_counter()
         history.refresh()
         t4 = time.perf_counter()
@@ -455,7 +455,7 @@ def history_reads(ctx) -> None:
 
 
 def run_history() -> None:
-    from ui.history_view import HistoryState, history_view
+    from ui.history_view import HistoryState, history_view, open_lists
     ctx, win = window()
     ctx.win = win
     t0 = time.perf_counter()
@@ -484,7 +484,7 @@ def run_history() -> None:
 
     def history_right() -> bool:
         view = history_view(HistoryState(tuple(ctx.store.timeline()), tuple(ctx.store.moments()), dt.date.today(),
-                                         frozenset(win._hidden_ids())))
+                                         frozenset(win._hidden_ids()), open_lists(ctx.store)))
         return (stats.stack.currentWidget() is history and [r.key for r in history.timeline.items] ==
                 [r.key for r in view.rows] and [c.key for c in history.moments.items] == [c.key for c in view.moments])
 

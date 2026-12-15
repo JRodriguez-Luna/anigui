@@ -56,7 +56,7 @@ MOMENTS = (kept(3, "a", "12", 872), kept(2, "b", "8", 190, "the rooftop"), kept(
 # -- pure ----------------------------------------------------------------------------------------------
 
 def test_the_timeline_is_todays_words_by_day_newest_first():
-    view = history_view(HistoryState(EVENTS, (), TODAY))
+    view = history_view(HistoryState(EVENTS, (), TODAY, lists=frozenset({"watching"})))
     assert [(r.day, r.what, r.title, r.time) for r in view.rows] == [
         ("Today", "Watched episode 8", "A", "9:41 PM"), ("Today", "Rated it ★★★★", "B", "8:02 PM"),
         ("Yesterday", "Saved it", "C", "11:15 PM"), ("Yesterday", "Added to Watching", "D", "6:48 PM")]
@@ -83,11 +83,12 @@ def test_a_show_only_in_locked_lists_you_havent_opened_is_left_out_of_both():
     assert [c.title for c in view.moments] == ["B · Ep 8", "C · Ep 5"] and view.kept == "2 kept"
 
 
-def test_a_locked_list_is_never_named():
-    events = EVENTS + (event("listed", "a", "Late night", at(TODAY, 22, 0)),
-                       event("listed", "b", "late NIGHT", at(TODAY, 22, 1)))
-    view = history_view(HistoryState(events, (), TODAY, locked=frozenset({"late night"})))
-    assert not any("Late night".casefold() in r.what.casefold() for r in view.rows)
+def test_only_a_list_you_can_see_now_is_named():
+    events = EVENTS + (event("listed", "a", "Late night", at(TODAY, 22, 0)),         # locked now
+                       event("listed", "b", "late NIGHT", at(TODAY, 22, 1)),
+                       event("listed", "c", "Guilty pleasures", at(TODAY, 22, 2)))   # renamed or deleted since
+    view = history_view(HistoryState(events, (), TODAY, lists=frozenset({"watching", "misc"})))
+    assert not any("night" in r.what.casefold() or "Guilty" in r.what for r in view.rows)
     assert "Added to Watching" in [r.what for r in view.rows]                      # an open list still is
     assert len(view.rows) == len(EVENTS)
 
@@ -300,6 +301,19 @@ def test_a_locked_list_is_never_named_and_its_only_shows_stay_out(win):
     rows = win.quick_stats.history.timeline.items
     assert rows and not any("Late night" in r.what for r in rows)
     assert all(r.anime_id != LANTERN for r in rows)
+
+
+def test_a_list_renamed_then_locked_is_never_named(win):
+    store = win.ctx.store
+    secret = store.create_list("Guilty pleasures")
+    store.add_to_list(secret, TEA)                                # Tea is saved too
+    store.rename_list(secret, "Misc")
+    store.set_list_locked(secret, True)
+    new_look(win)
+    win.open_stats(view="history")
+    rows = win.quick_stats.history.timeline.items
+    assert any(r.anime_id == TEA for r in rows)
+    assert not any("Guilty pleasures" in r.what or "Misc" in r.what for r in rows)
 
 
 def test_new_look_off_keeps_todays_stats_and_never_makes_the_3_0_one(win):

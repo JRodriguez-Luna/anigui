@@ -11,8 +11,9 @@ Three layers, as on Library (ui/library_view.py):
   header (ui/stats_view.py), and refreshed each time it comes into view.
 
 What stays private: a show that's only in locked lists you haven't opened isn't in the timeline or
-Moments (today's rule), and a locked list's name never appears: "Added to <a locked list>" isn't a
-row at all.
+Moments (today's rule), and a locked list's name never appears. The timeline keeps a list's name as
+it was when the show was added, so "Added to <list>" is a row only while that name is an open list's
+now: a list since locked, renamed or deleted isn't named.
 """
 
 from __future__ import annotations
@@ -70,7 +71,7 @@ class HistoryState:
     moments: tuple[Moment_, ...]                 # Store.moments(): newest first
     today: dt.date
     hidden: frozenset[str] = frozenset()         # shows only in locked lists you haven't opened
-    locked: frozenset[str] = frozenset()         # your locked lists' names, case folded
+    lists: frozenset[str] = frozenset()          # your open lists' names now, case folded
 
 
 @dataclass(frozen=True)
@@ -90,7 +91,7 @@ def clock(seconds: float) -> str:
 
 
 def _private(m: Moment, s: HistoryState) -> bool:
-    return m.anime_id in s.hidden or (m.kind == "listed" and m.detail.casefold() in s.locked)
+    return m.anime_id in s.hidden or (m.kind == "listed" and m.detail.casefold() not in s.lists)
 
 
 def history_view(s: HistoryState) -> HistoryView:
@@ -105,6 +106,11 @@ def history_view(s: HistoryState) -> HistoryView:
 
 
 # -- what QML reads ----------------------------------------------------------------------------------
+
+def open_lists(store) -> frozenset[str]:
+    """HistoryState.lists: your open lists' names now (from the store)."""
+    return frozenset(sl.name.casefold() for sl in store.lists() if not sl.locked)
+
 
 class TimelineModel(KeyedListModel):
     ROLES = ("key", "day", "what", "title", "picture", "time")
@@ -158,7 +164,7 @@ class HistoryModel(ViewState):
         store = self.ctx.store
         view = history_view(HistoryState(
             tuple(store.timeline()), tuple(store.moments()), self.today(), frozenset(self.hidden()),
-            frozenset(sl.name.casefold() for sl in store.lists() if sl.locked)))
+            open_lists(store)))
         self.timeline.set_items(list(view.rows))
         self.moments.set_items(list(view.moments))
         for name, value in (("kept", view.kept), ("timelineEmpty", view.timeline_empty),
