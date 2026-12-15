@@ -33,8 +33,8 @@ changes there, this copy is refreshed.
 | Loading | `Loading` | How a poster card and the Play button behave moment by moment, and what 3.0 never shows |
 | Library, follow-ups | `Library-More` | Dec 14: the "+" chip for a new list; Filter with Your tags and "Downloaded on this Mac"; cards say the episode Play starts |
 | Stats · History | `Stats-History` | Dec 14: Stats gets a History view, today's Timeline and Moments side by side |
-| Browse | `Browse` | Dec 14: the page Home's "See all" opens: genre chips, season, year, format and sort, from AniList |
-| Browse tab | `Browse-Tab` | Dec 15 (proposal): Browse as its own top-bar tab, opened plain. Spec below |
+| Browse, from See all | `Browse` | Dec 15: Browse as Trending's See all leaves it: the same page as the tab, with Sort: Trending picked |
+| Browse tab | `Browse-Tab` | Dec 15: Browse as its own top-bar tab, opened plain: genre chips (with More), season, year, format and sort, from AniList. Spec below |
 
 ## Reading the wireframes
 
@@ -93,14 +93,18 @@ drawn for AniGUI or come from asset packs whose licence allows use in an app.
 
 ## Specs
 
-### Browse tab (`Browse-Tab`, proposal Dec 15)
+### Browse (`Browse-Tab`, `Browse`; Dec 15)
 
-- The top bar reads Home · Browse · Library · Calendar · Stats, with Browse between Home and Library.
+Browse is one page with one title. Two ways open it, and the only difference is which choices
+start picked.
+
+- The top bar reads Home · Browse · Library · Calendar · Stats, with Browse between Home and
+  Library. The Browse tab is underlined whenever the page is open, however it was opened.
 - The Browse tab exists only while New look is on. With New look off, the top bar is unchanged.
-- Opened from the tab: the title is "Browse"; Any genre, Any season, Year: Any, Format: Any;
-  Sort: Most popular; no "← Home" link. The Browse tab is underlined.
-- Opened from a Home row's See all: the title and choices are that row's ("Trending", "This
-  season"), and the "← Home" link shows. The Browse tab is underlined.
-- Clicking the Browse tab while on Browse goes back to the plain state above, at the top.
-- The rest of the page (chips with More, season switch, pickers, grid, messages) is the Browse
-  screen as built; nothing else changes.
+- The title is always "Browse". There is no "← Home" link and no per-row title ("Trending",
+  "This season"); Esc and ⌘[ go back, as they do now.
+- Opened from the tab: Any genre, Any season, Year: Any, Format: Any, Sort: Most popular.
+  Clicking the tab while on Browse goes back to this, at the top.
+- Opened from Home's Trending See all: the same, with Sort: Trending picked (`Browse.png`).
+- Opened from Home's This season See all: the current season and year picked, Sort: Most popular.
+- The rest of the page (chips with More, season switch, pickers, grid, messages) is as built.
