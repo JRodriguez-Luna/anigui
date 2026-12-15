@@ -194,6 +194,15 @@ def test_the_panel_ticks_what_is_on_and_leaves_out_tags_only_on_hidden_shows():
     assert [o.label for o in panel.options["format"]] == ["TV"] and not panel.downloaded
 
 
+def test_a_genre_chip_reads_as_the_design_writes_it_and_still_filters_by_anilists_genre():
+    kept = {**KEPT, 2: media(2, ("Comedy", "Slice of Life"), 2020, "MOVIE", "FINISHED", 1)}
+    panel = library_view(state(kept=kept)).panel
+    assert [(o.value, o.label) for o in panel.options["genre"]] == [
+        ("Action", "Action"), ("Comedy", "Comedy"), ("Drama", "Drama"), ("Slice of Life", "Slice of life")]
+    assert sorted(titles(library_view(state(kept=kept, filters=Filters().toggled("genre", "Slice of Life"))))) == [
+        "Bravo", "delta"]                                                            # (delta has no details: stays in)
+
+
 @pytest.mark.parametrize("show, kept, saved, line", [
     (owned("A"), None, (), "Not started"),
     (owned("A", last=("4", False)), None, (), "Episode 4 next"),                     # Play resumes it
@@ -443,7 +452,7 @@ def test_the_filter_panel_ticks_genres_years_tags_and_downloads_and_clears_them(
     model.toggleFilter()
     panel = page.rootObject().findChild(QQuickItem, "filterPanel")
     assert pump(lambda: panel.isVisible())
-    assert panel_texts(page, "genres") == [("Action", False), ("Slice of Life", False)]
+    assert panel_texts(page, "genres") == [("Action", False), ("Slice of life", False)]          # as the design
     assert panel_texts(page, "tags") == [("Cozy", False), ("rewatch", False)]
     assert [p["label"] for p in model.get("pickers")] == ["Any year", "Any", "Any"]
     model.toggleOption("genre", 0)                                                # Action

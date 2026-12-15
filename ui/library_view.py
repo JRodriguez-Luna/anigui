@@ -34,7 +34,7 @@ from core.hianime import Episode
 from core.store import SAVED, ContinueItem, Show, ShowList, YourShow, episode_key
 
 from . import theme
-from .cards import format_label
+from .cards import format_label, genre_label
 from .holiday_package import HolidayPackage, theme_tokens
 from .home_view import MAX_COVER_LOOKUPS, CardView, HomeCardsModel
 from .library import list_label
@@ -148,6 +148,8 @@ def option_label(facet: str, value) -> str:
         return format_label(value) or str(value)
     if facet == "status":
         return STATUS_LABELS.get(value, str(value).replace("_", " ").title())
+    if facet == "genre":
+        return genre_label(value)
     return str(value)
 
 
