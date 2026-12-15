@@ -283,12 +283,15 @@ def test_browse_asks_anilist_exactly_what_todays_search_filters_ask(ctx, page):
     choose_from(page.model.last_menu, "TV")
     assert pump(lambda: page.model.get("placeholders") == 0)
     browse_asked = sent[-1]
+    before = len(sent)
     search = SearchPage(ctx)
     bar = search.filter_bar
     bar.set_values(year=2026, season="FALL", format="TV", sort="TRENDING_DESC")
     bar.set_genres(["Comedy"])
+    # Search asks once per change, in an order that varies with timing (CI's macOS saw the request
+    # without the genre come last): one of its requests, with every choice in it, is Browse's.
+    assert pump(lambda: browse_asked in sent[before:])                   # Search's request is Browse's
     assert pump(lambda: search.grid.cards.cards() and not search.grid.cards.cards()[0].is_skeleton)
-    assert sent[-1] == browse_asked                                       # Search's request is Browse's
     assert [c.title for c in search.grid.cards.cards()] == titles(page) != []
     search.deleteLater()
 
