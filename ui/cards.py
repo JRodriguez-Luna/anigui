@@ -466,6 +466,11 @@ def format_label(fmt: str | None) -> str | None:
     return FORMAT_LABELS.get(fmt or "", fmt.title() if fmt else None)
 
 
+def genre_label(genre: str) -> str:
+    """An AniList genre as the 3.0 designs write it: "Slice of Life" reads "Slice of life"."""
+    return genre.capitalize() if " " in genre else genre
+
+
 def media_card(media) -> Card:
     """Card for an AniList Media."""
     bits = [b for b in (format_label(media.format),

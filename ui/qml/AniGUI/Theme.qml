@@ -170,4 +170,36 @@ QtObject {
     readonly property int libraryToolIcon: 16
     readonly property int libraryCardGap: 20              // between rows of posters (columns: cardGap)
     readonly property int libraryLineGap: 6               // a poster's title to its progress
+
+    // -- Library's Filter panel and "+" chip (Library-More.html) ------------------------------------
+    readonly property int panelWidth: 380
+    readonly property int panelPad: 18
+    readonly property int panelRadius: 14
+    readonly property int panelGap: 14                    // between its sections, and below the Filter button
+    readonly property color panelFill: "#17181D"
+    readonly property color panelShadow: Qt.rgba(0, 0, 0, 0.55)
+    readonly property int panelShadowY: 18
+    readonly property int panelShadowBlur: 48
+    readonly property int filterChip: 30
+    readonly property int filterChipPad: 12
+    readonly property int filterChipGap: 6
+    readonly property int checkBox: 16
+    // the accent, lighter: text on a ticked chip, and the Filter button while filters are on
+    readonly property color accentText: Qt.tint(accent, Qt.rgba(1, 1, 1, 0.42))
+    readonly property color accentTint: Qt.rgba(accent.r, accent.g, accent.b, 0.14)
+    readonly property color accentTintLight: Qt.rgba(accent.r, accent.g, accent.b, 0.10)
+    readonly property color accentLink: Qt.tint(accent, Qt.rgba(1, 1, 1, 0.1))
+
+    // -- Stats › History (Stats-History.html; the header above it is ui/stats_view.py's) ------------
+    readonly property int historyGap: 32                  // the timeline to Moments
+    readonly property int historyHeadGap: 10              // a column's heading to what's under it
+    readonly property int momentsWidth: 500
+    readonly property int momentsGap: 14
+    readonly property int historyRowPadX: 10              // a timeline row (Stats-History.html .row)
+    readonly property int historyRowPadY: 8
+    readonly property int historyRowGap: 2
+    readonly property int historyCoverWidth: 32
+    readonly property int historyCoverHeight: 46
+    readonly property color historyDay: "#C9CBD2"
+    readonly property color rowHover: "#17181D"
 }

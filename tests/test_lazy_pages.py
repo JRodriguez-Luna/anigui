@@ -21,8 +21,8 @@ from test_step4 import STARFALL, pump  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
 from ui import motion  # noqa: E402
 
-PAGES = ("home", "quick_home", "search", "quick_search", "library", "quick_library", "stats", "calendar", "detail",
-         "quick", "holidays", "privacy_page", "wrapped_page")
+PAGES = ("home", "quick_home", "search", "quick_search", "library", "quick_library", "stats", "quick_stats", "calendar",
+         "detail", "quick", "holidays", "privacy_page", "wrapped_page")
 HOMES = {"2.x": "home", "3.0": "quick_home"}
 DEC11 = dt.date(2026, 12, 11)
 
@@ -115,7 +115,7 @@ def test_each_tab_is_made_for_the_look_it_opens_in(launched, slot_errors):
     w = launched
     on = bool(w.ctx.pref("new_look"))
     for label, key in (("Search", "quick_search" if on else "search"), ("Library", "quick_library" if on else "library"),
-                       ("Stats", "stats"), ("Calendar", "calendar")):
+                       ("Stats", "quick_stats" if on else "stats"), ("Calendar", "calendar")):
         w.go_actions[label].trigger()
         assert w.stack.currentWidget() is w.built(key), label
     w.go_actions["Home"].trigger()
@@ -124,6 +124,7 @@ def test_each_tab_is_made_for_the_look_it_opens_in(launched, slot_errors):
     assert w.built("search" if on else "quick_search") is None        # and Search is the one on show
     assert w.search.box.isVisibleTo(w.search) is not on                 # New look: the top bar's box instead
     assert w.built("library" if on else "quick_library") is None       # and Library is the one on show
+    assert w.built("stats" if on else "quick_stats") is None           # and Stats (Numbers: its own copy)
     library = w.built("quick_library" if on else "library")
     w.go_actions["Library"].trigger()
     library.openItem.emit(w.ctx.store.get_show(STARFALL))             # a page made late is wired like the rest

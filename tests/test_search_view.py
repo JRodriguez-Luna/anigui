@@ -40,7 +40,7 @@ def your(title: str, anilist_id: int | None = None, last: tuple[str, bool] | Non
          first_list: str | None = None, saved: bool = False, mature: bool = False) -> YourShow:
     show = Show(title.lower().replace(" ", "-"), title, None, anilist_id, None, False, saved, None)
     progress = Progress(show.anime_id, last[0], 600, 1400, last[1], "gui", 0) if last else None
-    return YourShow(show, progress, rewatch, first_list, mature, False)
+    return YourShow(show, progress, rewatch, first_list, mature, False, 0.0, None, 0, None, ())
 
 
 def media(anilist_id: int, english: str | None, romaji: str | None = None, native: str | None = None,
