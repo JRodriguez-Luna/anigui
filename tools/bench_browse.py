@@ -16,7 +16,12 @@ What is measured:
   "choice → placeholders": a genre chip, a season, a year, a format or a sort chosen while AniList
   hasn't answered; each frame is checked to draw the 16 placeholders and no card.
   "answer → grid": from AniList's answer reaching the page (its callback on the UI thread) until the
-  frame that draws the cards; each frame is checked to draw the cards the answer should.
+  frame that draws the cards; each frame is checked to draw the cards the answer should. It doesn't
+  include the wait for more choices (browse_view.CHOICE_WAIT_MS) before AniList is asked.
+  "choice → AniList asked": from the choice until AniList's browse is called on a worker thread, the
+  wait for more choices included. "choice → shows": from the choice until the frame that draws the
+  answer's cards, with AniList answering at once (a choice whose request went out while the bench
+  still held AniList isn't counted).
   "open Browse (first time)": Home's See all on Trending, which makes the page; "open Browse": See all
   again from Home, Trending and This season in turn. To the first frame painted (placeholders or
   cards), the page's fade-in from Home (motion.crossfade, 320 ms) still going.
@@ -103,10 +108,12 @@ class AniList:
         self.hold = False
         self.waiting: list[threading.Event] = []
         self.asked = 0
+        self.asked_at = 0.0                    # perf_counter when last asked
         ctx.catalog.anilist.browse = self.browse
 
     def browse(self, **_kwargs):          # a worker thread
         self.asked += 1
+        self.asked_at = time.perf_counter()
         if self.hold:
             gate = threading.Event()
             self.waiting.append(gate)
@@ -247,7 +254,9 @@ def run_switch() -> None:
             return lambda: model.choose(replace(q, format=("MOVIE", "TV", "ONA")[run % 3]))
         return lambda: model.choose(replace(q, sort=sorts[run % len(sorts)]))
 
-    timed_ms: dict[str, list[float]] = {"choice → placeholders": [], "answer → grid": [], "open Browse": []}
+    timed_ms: dict[str, list[float]] = {"choice → placeholders": [], "answer → grid": [], "open Browse": [],
+                                        "choice → AniList asked": [], "choice → shows": []}
+    held_out = 0
     handled: dict[str, list[float]] = {k: [] for k in timed_ms}
     rendered: dict[str, list[float]] = {k: [] for k in timed_ms}
     wrong = missing = 0
@@ -270,6 +279,7 @@ def run_switch() -> None:
                 timed_ms["choice → placeholders"].append(ms)
                 rendered["choice → placeholders"].append(frames.last_rendered)
             anilist.hold = False
+            let_go = time.perf_counter()
             answered_at.clear()
             listening[0] = True
             anilist.release()
@@ -286,6 +296,11 @@ def run_switch() -> None:
                 handled["answer → grid"].append(h)
                 timed_ms["answer → grid"].append(ms)
                 rendered["answer → grid"].append(frames.last_rendered)
+                if anilist.asked_at > let_go:                    # asked after the bench let AniList go
+                    timed_ms["choice → AniList asked"].append((anilist.asked_at - t0) * 1000)
+                    timed_ms["choice → shows"].append((answered_at[0][0] - t0) * 1000 + ms)
+                else:
+                    held_out += 1
             pump(0.25)
         for where in ("season", "trending"):                        # Home, then See all again
             win.open_tab("home")
@@ -307,13 +322,15 @@ def run_switch() -> None:
     rate = page.screen().refreshRate() or 60.0
     print(f"\nswitch: {ARGS.runs - 1} timed passes (one untimed first), {ARGS.results} shows an answer, "
           f"{shown} of them shown (18+ hidden); {wrong} frames drew the wrong thing, {missing} drew no frame "
-          f"within 2 s; AniList asked {anilist.asked} times; screen {rate:.0f} Hz. "
+          f"within 2 s; AniList asked {anilist.asked} times ({held_out} choices asked while held, not in "
+          f"choice → shows); screen {rate:.0f} Hz. "
           f"The first See all made the page: {first_open:.0f} ms to its first frame painted"
           f"{'' if made else ' (WRONG PAGE)'}\n")
     table([[name, *spread(handled[name])[:1], *spread(rendered[name])[:1], *spread(values)]
            for name, values in timed_ms.items()],
           ["action → (ms)", "handled", "rendered", "painted median", "p95", "max", "n"])
-    allp = [v for values in timed_ms.values() for v in values]
+    allp = [v for name, values in timed_ms.items() if not name.startswith("choice → ") or name.endswith("placeholders")
+            for v in values]
     print(f"  painted within 100 ms: {sum(1 for v in allp if v <= 100)} of {len(allp)}")
     ctx.shutdown()
 
