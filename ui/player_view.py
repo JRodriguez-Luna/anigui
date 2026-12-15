@@ -1265,7 +1265,7 @@ class PlayerHost(QWidget):
     # -- Moments (2.0) ---------------------------------------------------------------------
 
     def save_moment(self) -> int | None:
-        """Keep this frame and the time: Library → Moments takes you back to it."""
+        """Keep this frame and the time: Library → Moments (New look: Stats › History) takes you back to it."""
         s = self.session
         if s is None or self.controls.position is None:
             return None
@@ -1279,6 +1279,7 @@ class PlayerHost(QWidget):
         image = folder / f"{safe}-ep{n.episode}-{int(pos)}-{int(time.time())}.jpg"
         self._cmd("screenshot-to-file", str(image), "video")
         moment = self.ctx.store.add_moment(n.anime_id, n.episode, pos, str(image))
-        self.controls.show_message(("❄  " if theme.HOLIDAY else "✨  ") + "Moment saved: Library → Moments", 2200)
+        where = "Stats › History" if self.ctx.pref("new_look") else "Library → Moments"
+        self.controls.show_message(("❄  " if theme.HOLIDAY else "✨  ") + f"Moment saved: {where}", 2200)
         self.momentSaved.emit()
         return moment

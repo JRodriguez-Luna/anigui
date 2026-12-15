@@ -115,7 +115,7 @@ def test_the_bar_replaces_the_sidebar_above_the_banner_and_back(win):
 def test_each_tab_opens_its_page(win):
     new_look(win)
     assert [t["label"] for t in win.topbar.model.tabs] == ["Home", "Library", "Calendar", "Stats"]
-    for name, page in (("Library", win.quick_library), ("Calendar", win.calendar), ("Stats", win.stats),
+    for name, page in (("Library", win.quick_library), ("Calendar", win.calendar), ("Stats", win.quick_stats),
                        ("Home", win.quick_home)):
         click(win, name)
         assert pump(lambda: win.stack.currentWidget() is page), name
@@ -252,7 +252,7 @@ def test_your_lists_are_chips_on_the_3_0_library(win):
     click(win, "Library")
     assert pump(lambda: win.built("quick_library") is not None and win.stack.currentWidget() is win.quick_library)
     chips = [c.label for c in win.quick_library.chips.items]
-    assert chips == ["All", store.get_list(SAVED).name, "☕  Cozy"]
+    assert chips == ["All", store.get_list(SAVED).name, "☕  Cozy", "New list"]          # then "+"
     win.quick_library.model.choose(f"list:{lid}")
     assert pump(lambda: win.quick_library.list_id == lid)
     assert open_tab(win) == ["Library"]

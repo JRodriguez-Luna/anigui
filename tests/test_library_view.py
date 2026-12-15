@@ -1,6 +1,7 @@
-"""AniGUI 3.0's Library in Qt Quick (ui/library_view.py, design/3.0/screens/Library), behind New look:
-chips for All, Saved and your lists, the count, each sort and filter, your progress on the cards,
-the menus, today's words when there's nothing to show, and the window's every way to Library."""
+"""AniGUI 3.0's Library in Qt Quick (ui/library_view.py, design/3.0/screens/Library and Library-More),
+behind New look: chips for All, Saved, your lists and "+", the count, each sort and filter (your tags
+and downloads too), the episode Play starts on the cards, the menus, today's words when there's
+nothing to show, and the window's every way to Library."""
 
 from __future__ import annotations
 
@@ -18,14 +19,15 @@ from PySide6.QtQuick import QQuickItem  # noqa: E402
 from PySide6.QtWidgets import QMenu  # noqa: E402
 
 from core.anilist import Media  # noqa: E402
-from core.store import SAVED, OwnedShow, Show, ShowList  # noqa: E402
+from core.hianime import Episode  # noqa: E402
+from core.store import SAVED, Progress, Show, ShowList, YourShow  # noqa: E402
 import ui_fakes  # noqa: E402
 from test_new_look import new_look  # noqa: E402
 from test_step4 import pump, win  # noqa: E402,F401
 from ui.context import DEFAULTS  # noqa: E402
 from ui.library_page import LibraryPage  # noqa: E402
-from ui.library_view import (EMPTY_ALL, EMPTY_FILTERED, EMPTY_LIST, EMPTY_SAVED, Filters,  # noqa: E402
-                             LibraryState, QuickLibraryPage, filter_options, library_view, progress_line)
+from ui.library_view import (EMPTY_ALL, EMPTY_FILTERED, EMPTY_LIST, EMPTY_SAVED, NO_TAGS, Filters,  # noqa: E402
+                             LibraryState, QuickLibraryPage, card_line, filter_options, library_view)
 
 SHOWS = ui_fakes.SHOWS
 STARFALL = ui_fakes.slug(SHOWS[0][0], 0)       # episode 4 started
@@ -37,15 +39,25 @@ CRANE = ui_fakes.slug(SHOWS[10][0], 10)        # saved
 # -- pure ----------------------------------------------------------------------------------------------
 
 def owned(title: str, anilist_id: int | None = None, added: float = 0.0, watched_at: float | None = None,
-          watched: int = 0, rating: int | None = None, mature: bool = False, allowed: bool = False) -> OwnedShow:
+          watched: int = 0, rating: int | None = None, mature: bool = False, allowed: bool = False,
+          last: tuple[str, bool] | None = None, rewatch: str | None = None, tags: tuple[str, ...] = ()) -> YourShow:
+    """One of your shows; `last`: the episode you touched last, and whether you finished it."""
     show = Show(title.lower().replace(" ", "-"), title, None, anilist_id, None, False, False, None)
-    return OwnedShow(show, added, watched_at, watched, rating, mature, allowed)
+    if last is None and watched:
+        last = (str(watched), True)
+    at = watched_at or 0.0
+    progress = Progress(show.anime_id, last[0], 600, 1400, last[1], "gui", at) if last else None
+    return YourShow(show, progress, rewatch, None, mature, allowed, added, watched_at, watched, rating, tags)
+
+
+def episodes(n: int) -> tuple[Episode, ...]:
+    return tuple(Episode(str(i), f"ep-{i}", None) for i in range(1, n + 1))
 
 
 def media(anilist_id: int, genres=(), year: int | None = None, fmt: str | None = None, status: str | None = None,
-          episodes: int | None = None) -> Media:
+          episodes: int | None = None, next_episode: int | None = None) -> Media:
     return Media(anilist_id, None, None, f"Show {anilist_id}", None, (), f"https://img/{anilist_id}.jpg", "#334455",
-                 None, "", episodes, status, fmt, tuple(genres), None, None, year)
+                 None, "", episodes, status, fmt, tuple(genres), None, None, year, next_episode)
 
 
 ALPHA = owned("Alpha", 1, added=10, watched_at=300, watched=3, rating=6)
@@ -69,13 +81,15 @@ def titles(view) -> list[str]:
     return [c.title for c in view.cards]
 
 
-def test_chips_are_all_saved_then_your_lists_in_their_order_a_locked_one_marked():
+def test_chips_are_all_saved_your_lists_in_their_order_a_locked_one_marked_then_plus():
     view = library_view(state())
-    assert [(c.key, c.label, c.locked) for c in view.chips] == [
-        ("all", "All", False), ("list:0", "Saved", False), ("list:7", "▶️  Watching", False),
-        ("list:8", "Secret", True), ("list:9", "Plan to watch", False)]
+    assert [(c.key, c.label, c.kind, c.locked) for c in view.chips] == [
+        ("all", "All", "all", False), ("list:0", "Saved", "list", False), ("list:7", "▶️  Watching", "list", False),
+        ("list:8", "Secret", "list", True), ("list:9", "Plan to watch", "list", False),
+        ("new", "New list", "new", False)]
     assert view.chip == "all"
     assert library_view(state(list_id=7)).chip == "list:7"
+    assert library_view(state(lists=LISTS[:1])).chips[-1].kind == "new"         # with no lists of yours too
 
 
 def test_all_holds_every_show_but_those_only_in_a_locked_list_you_havent_opened():
@@ -115,10 +129,11 @@ def test_recently_added_in_a_list_is_when_it_joined_that_list():
     ("format", "MOVIE", ["Bravo", "delta"]),
     ("status", "RELEASING", ["Charlie", "delta"]),
 ])
-def test_each_filter_and_a_show_without_details_isnt_hidden_by_it(facet, value, shown):
+def test_each_detail_filter_and_a_show_without_details_isnt_hidden_by_it(facet, value, shown):
     view = library_view(state(filters=Filters().toggled(facet, value), sort="title"))
     assert titles(view) == shown
-    assert view.count == f"{len(shown)} shows · 1 without details to filter by"
+    assert view.count == f"{len(shown)} shows · 1 filter on"
+    assert view.panel.note == "1 show has no details to filter by. It stays in."
 
 
 def test_filters_match_any_value_in_a_facet_and_every_facet():
@@ -126,6 +141,7 @@ def test_filters_match_any_value_in_a_facet_and_every_facet():
     assert titles(library_view(state(filters=either, sort="title"))) == ["Alpha", "Bravo", "delta"]
     both = either.toggled("format", "TV")
     assert titles(library_view(state(filters=both, sort="title"))) == ["Alpha", "delta"]
+    assert library_view(state(filters=both)).count == "2 shows · 3 filters on"
     assert both.count == 3 and both.toggled("genre", "Drama").toggled("genre", "Comedy").count == 1
 
 
@@ -133,41 +149,93 @@ def test_a_detail_missing_from_kept_details_isnt_a_reason_to_hide_it_either():
     kept = {**KEPT, 3: media(3, ("Action",), None, "TV", "RELEASING")}          # no year on AniList yet
     view = library_view(state(kept=kept, filters=Filters().toggled("year", 2024), sort="title"))
     assert titles(view) == ["Alpha", "Charlie", "delta"]
-    assert view.count == "3 shows · 2 without details to filter by"
+    assert view.panel.note == "2 shows have no details to filter by. They stay in."
 
 
-def test_the_count_says_nothing_about_details_without_a_filter_or_when_all_could_be_checked():
-    assert library_view(state()).count == "4 shows"
-    assert library_view(state(list_id=7, filters=Filters().toggled("genre", "Action"))).count == "2 shows"
+def test_the_note_says_nothing_without_a_detail_filter_or_when_all_could_be_checked():
+    assert library_view(state()).count == "4 shows" and library_view(state()).panel.note == ""
+    in_list = library_view(state(list_id=7, filters=Filters().toggled("genre", "Action")))
+    assert in_list.count == "2 shows · 1 filter on" and in_list.panel.note == ""
+    tagged = library_view(state(shows=(owned("Tagged", tags=("cozy",)), DELTA), filters=Filters().toggled_tag("cozy")))
+    assert tagged.panel.note == ""                                              # a tag is known for every show
 
 
-def test_filter_menu_offers_what_your_shows_details_say():
-    assert filter_options(list(KEPT.values())) == {
+def test_your_tags_apply_to_every_show_whatever_the_case_any_tag_ticked():
+    shows = (owned("Alpha", 1, tags=("Cozy", "rewatch")), owned("Bravo", 2, tags=("with friends",)),
+             owned("delta", tags=("cozy",)), owned("Echo", None))
+    cozy = Filters().toggled_tag("cozy")
+    assert titles(library_view(state(shows=shows, filters=cozy, sort="title"))) == ["Alpha", "delta"]
+    either = cozy.toggled_tag("With Friends")
+    assert titles(library_view(state(shows=shows, filters=either, sort="title"))) == ["Alpha", "Bravo", "delta"]
+    assert either.count == 2 and either.toggled_tag("COZY").count == 1
+    nothing = library_view(state(shows=shows, filters=Filters().toggled_tag("horror")))
+    assert titles(nothing) == [] and nothing.empty == EMPTY_FILTERED and nothing.clear    # Echo has no details: still out
+
+
+def test_downloaded_on_this_mac_keeps_only_shows_with_an_episode_saved():
+    view = library_view(state(downloaded=frozenset({"bravo", "delta"}), filters=Filters(downloaded=True), sort="title"))
+    assert titles(view) == ["Bravo", "delta"] and view.count == "2 shows · 1 filter on" and view.panel.downloaded
+    both = Filters(downloaded=True).toggled("genre", "Action")
+    assert titles(library_view(state(downloaded=frozenset({"bravo", "delta"}), filters=both))) == ["delta"]
+
+
+def test_filter_options_are_what_your_shows_details_and_tags_say():
+    assert filter_options(list(KEPT.values()), [("cozy", "Rewatch"), ("Cozy",), ("with friends",), ()]) == {
         "genre": ("Action", "Comedy", "Drama"), "year": (2026, 2024, 2020), "format": ("MOVIE", "TV"),
-        "status": ("RELEASING", "FINISHED")}
+        "status": ("RELEASING", "FINISHED"), "tag": ("cozy", "Rewatch", "with friends")}      # most used first
 
 
-@pytest.mark.parametrize("watched, total, started, line, bar", [
-    (3, 12, True, "3 of 12 watched", 0.25),
-    (0, 12, False, "0 of 12 watched", 0.0),
-    (12, 12, True, "12 of 12 watched", 1.0),
-    (14, 12, True, "14 of 12 watched", 1.0),                  # (specials past AniList's count)
-    (3, None, True, "3 episodes watched", None),              # the total isn't known: no bar
-    (1, None, True, "1 episode watched", None),
-    (0, None, True, "Started", None),
-    (0, None, False, "Not started", None),
+def test_the_panel_ticks_what_is_on_and_leaves_out_tags_only_on_hidden_shows():
+    shows = (owned("Alpha", 1, tags=("cozy",)), owned("delta", tags=("late night",)))
+    panel = library_view(state(shows=shows, hidden=frozenset({"delta"}),
+                               filters=Filters().toggled("genre", "Drama").toggled_tag("Cozy"))).panel
+    assert [(o.label, o.on) for o in panel.options["genre"]] == [("Action", False), ("Drama", True)]
+    assert [(o.label, o.on) for o in panel.options["tag"]] == [("cozy", True)]
+    assert [o.label for o in panel.options["format"]] == ["TV"] and not panel.downloaded
+
+
+def test_a_genre_chip_reads_as_the_design_writes_it_and_still_filters_by_anilists_genre():
+    kept = {**KEPT, 2: media(2, ("Comedy", "Slice of Life"), 2020, "MOVIE", "FINISHED", 1)}
+    panel = library_view(state(kept=kept)).panel
+    assert [(o.value, o.label) for o in panel.options["genre"]] == [
+        ("Action", "Action"), ("Comedy", "Comedy"), ("Drama", "Drama"), ("Slice of Life", "Slice of life")]
+    assert sorted(titles(library_view(state(kept=kept, filters=Filters().toggled("genre", "Slice of Life"))))) == [
+        "Bravo", "delta"]                                                            # (delta has no details: stays in)
+
+
+@pytest.mark.parametrize("show, kept, saved, line", [
+    (owned("A"), None, (), "Not started"),
+    (owned("A", last=("4", False)), None, (), "Episode 4 next"),                     # Play resumes it
+    (owned("A", last=("4", False)), None, episodes(12), "Episode 4 next"),
+    (owned("A", last=("3", True)), None, episodes(12), "Episode 4 next"),            # the one after
+    (owned("A", last=("12", True)), None, episodes(12), "Completed"),                # nothing left
+    (owned("A", last=("12", True)), media(1, status="FINISHED", episodes=12), (), "Completed"),
+    (owned("A", last=("8", True)), media(1, status="RELEASING"), episodes(8), "Caught up"),   # more to come
+    (owned("A", last=("8", True)), media(1, status="FINISHED", episodes=12), episodes(8), "Episode 9 next"),
+    (owned("A", last=("3", True)), media(1, episodes=12), (), "Episode 4 next"),     # no list on disk: AniList's count
+    (owned("A", last=("3", True)), None, (), "Episode 3 watched"),                  # nothing to say what's after
+    (owned("A", last=("9", True)), media(1, status="RELEASING", episodes=12, next_episode=10), (), "Caught up"),
+    (owned("A", last=("7", True)), media(1, status="RELEASING", episodes=12, next_episode=10), (), "Episode 8 next"),
+    (owned("A", last=("9", True)), media(1, status="RELEASING", next_episode=10), (), "Caught up"),   # 9 out so far
+    (owned("A", last=("7", True)), media(1, status="RELEASING", next_episode=10), (), "Episode 8 next"),
+    (owned("A", last=("12.5", True)), media(1, status="FINISHED", episodes=24), (), "Episode 13 next"),   # a recap
+    (owned("A", last=("23.5", True)), media(1, status="FINISHED", episodes=24), (), "Episode 24 next"),
+    (owned("A", last=("24.5", True)), media(1, status="FINISHED", episodes=24), (), "Completed"),
+    (owned("A", last=("9.5", True)), media(1, status="RELEASING", episodes=12, next_episode=10), (), "Caught up"),
+    (owned("A", last=("SP", True)), media(1, status="FINISHED", episodes=12), (), "Completed"),    # not a number
+    (owned("A", last=("3", True), rewatch="2"), None, episodes(12), "Episode 2 next"),   # rewatching
 ])
-def test_how_far_you_are(watched, total, started, line, bar):
-    assert progress_line(watched, total, started) == (line, bar)
+def test_a_card_names_the_episode_play_starts(show, kept, saved, line):
+    assert card_line(show, kept, saved) == line
 
 
-def test_cards_show_progress_against_anilists_total_else_the_saved_episode_list():
-    view = library_view(state(aired={"charlie": 20}))
+def test_cards_show_the_next_episode_and_progress_against_anilists_total_else_the_saved_list():
+    view = library_view(state(aired={"charlie": 20}, saved={"alpha": episodes(12), "charlie": episodes(20)}))
     cards = {c.title: c for c in view.cards}
-    assert (cards["Alpha"].subtitle, cards["Alpha"].progress) == ("3 of 12 watched", 0.25)
-    assert (cards["Charlie"].subtitle, cards["Charlie"].progress) == ("1 of 20 watched", 0.05)
-    assert (cards["Bravo"].subtitle, cards["Bravo"].progress) == ("0 of 1 watched", 0.0)
-    assert (cards["delta"].subtitle, cards["delta"].progress) == ("Not started", None)
+    assert (cards["Alpha"].subtitle, cards["Alpha"].progress) == ("Episode 4 next", 0.25)
+    assert (cards["Charlie"].subtitle, cards["Charlie"].progress) == ("Episode 2 next", 0.05)
+    assert (cards["Bravo"].subtitle, cards["Bravo"].progress) == ("Not started", 0.0)
+    assert (cards["delta"].subtitle, cards["delta"].progress) == ("Not started", None)       # no total known: no bar
     assert cards["Alpha"].picture == "https://img/1.jpg" and cards["Alpha"].color == "#334455"
     assert cards["Alpha"].item is ALPHA.show
 
@@ -204,28 +272,55 @@ def test_empty_states_use_todays_words(changes, empty, clear):
 @pytest.fixture
 def ctx(tmp_path):
     ctx = ui_fakes.fake_context(tmp_path)
-    ctx.store.set_rating(STARFALL, 6)                  # (watched only, it wouldn't be in your Library)
+    ctx.store.set_rating(STARFALL, 6)
     yield ctx
     ctx.runner.wait(2000)
     ctx.images.runner.wait(2000)
     ctx.shutdown()
 
 
-def test_owned_shows_are_todays_library_with_what_library_sorts_by(ctx):
+def test_library_and_search_agree_on_whats_yours_with_what_library_sorts_and_filters_by(ctx):
     store = ctx.store
-    store.set_rating(TIDE, 8)
+    store.set_rating(CRANE, 8)
+    store.set_tags(TEA, ["Cozy", "rewatch"])
     lid = store.create_list("Plan to watch")
     store.add_to_list(lid, STARFALL)
+    lantern = ui_fakes.slug(SHOWS[1][0], 1)
+    store.upsert_show(lantern, SHOWS[1][0])
+    secret = store.create_list("Secret")
+    store.add_to_list(secret, lantern)
+    store.set_list_locked(secret, True)
     for ep in ("1", "2", "3"):
         store.mark_watched(TEA, ep)
-    owned_ = {o.show.anime_id: o for o in store.owned_shows()}
-    assert set(owned_) == {s.anime_id for s in store.library_all()} == {STARFALL, TEA, TIDE, CRANE}
-    assert [o.show.anime_id for o in store.owned_shows()] == [s.anime_id for s in store.library_all()]
-    assert (owned_[TEA].watched, owned_[TIDE].watched, owned_[STARFALL].watched, owned_[CRANE].watched) == (4, 1, 0, 0)
-    assert owned_[TIDE].rating == 8 and owned_[STARFALL].rating == 6 and owned_[TEA].rating is None
-    assert owned_[STARFALL].watched_at is not None and owned_[CRANE].watched_at is None
+    searched = {s.show.anime_id for s in store.your_shows()}
+    assert searched == {STARFALL, TEA, TIDE, CRANE}                   # Tidecaller: watched, nothing else
+    yours = {o.show.anime_id: o for o in store.your_shows(locked=True)}
+    assert set(yours) == searched | {lantern}                         # only in a locked list: Library's own
+    assert (yours[TEA].watched, yours[TIDE].watched, yours[STARFALL].watched, yours[CRANE].watched) == (4, 1, 0, 0)
+    assert yours[CRANE].rating == 8 and yours[STARFALL].rating == 6 and yours[TEA].rating is None
+    assert yours[TEA].tags == ("Cozy", "rewatch") and yours[CRANE].tags == ()
+    assert yours[STARFALL].watched_at is not None and yours[CRANE].watched_at is None
+    assert yours[CRANE].added >= store.get_show(CRANE).library_added_at        # saved, then rated: the latest
+    first_watch = store.get_progress(TIDE, "12").updated_at
+    assert yours[TIDE].added == yours[TIDE].watched_at == first_watch      # only watched: since you watched it
     members = store.list_members()
     assert set(members[SAVED]) == {TEA, CRANE} and list(members[lid]) == [STARFALL]
+
+
+def test_a_shows_first_list_is_the_first_open_one_in_your_order_never_a_locked_one(ctx):
+    store = ctx.store
+    secret, watching, later = (store.create_list(n) for n in ("Late night", "Watching", "Plan to watch"))
+    for lid in (later, watching, secret):
+        store.add_to_list(lid, TEA)
+    store.add_to_list(secret, CRANE)
+    store.set_list_locked(secret, True)
+    first = {s.show.anime_id: s.first_list for s in store.your_shows(locked=True)}
+    assert first[TEA] == "Watching" and first[CRANE] is None and first[TIDE] is None
+    store.move_list(later, 0)
+    assert {s.show.anime_id: s.first_list for s in store.your_shows()}[TEA] == "Plan to watch"
+    store.set_list_locked(secret, False)
+    store.move_list(secret, 0)
+    assert {s.show.anime_id: s.first_list for s in store.your_shows()}[CRANE] == "Late night"
 
 
 def test_saved_episode_counts_counts_each_saved_list(ctx):
@@ -259,29 +354,51 @@ def items(item):
 
 
 def on_screen(page, kind: str) -> list:
-    """What QML draws: the chips' labels, or the cards' titles and progress."""
+    """What QML draws: the chips' labels ("+" for the new list chip), or the cards' titles, lines and
+    progress."""
     root = page.rootObject()
     if kind == "chips":
         flow = root.findChild(QQuickItem, "chips")
-        return [i.property("text") for i in items(flow) if i.metaObject().className() == "QQuickText"]
+        return ["+" if c.property("kind") == "new" else
+                next(i.property("text") for i in items(c) if i.metaObject().className() == "QQuickText")
+                for c in flow.childItems() if c.property("key")]
     grid = root.findChild(QQuickItem, "grid")
-    return sorted((i.property("title"), round(i.property("progress"), 3)) for i in items(grid)
+    return sorted((i.property("title"), i.property("subtitle"), round(i.property("progress"), 3)) for i in items(grid)
                   if i.metaObject().className().startswith("PosterCard") and i.isVisible())
+
+
+def panel_texts(page, name: str) -> list[tuple[str, bool]]:
+    """A row of the Filter panel as drawn: each chip's text and whether it's ticked."""
+    row = page.rootObject().findChild(QQuickItem, name)
+    return [(c.property("text"), c.property("on")) for c in row.childItems() if c.property("text") is not None]
 
 
 def test_the_page_draws_the_chips_cards_and_count(ctx, page):
     lid = ctx.store.create_list("Plan to watch")
     ctx.store.add_to_list(lid, STARFALL)
-    ctx.store.set_rating(TIDE, 8)
     ctx.catalog.keep_media(media(509, episodes=12))
     ctx.store.set_anilist_match(TIDE, 509, 1.0)
     page.refresh()
     assert page.errors() == []
-    assert pump(lambda: on_screen(page, "chips") == ["All", "Saved", "Plan to watch"])
+    assert pump(lambda: on_screen(page, "chips") == ["All", "Saved", "Plan to watch", "+"])
     assert page.model.get("count") == "4 shows"
-    assert pump(lambda: on_screen(page, "cards") == [("Paper Crane Requiem", -1), ("Starfall Academy", -1),
-                                                     ("Tea House on Cloud Street", -1), ("Tidecaller", 0.083)])
+    assert pump(lambda: on_screen(page, "cards") == [
+        ("Paper Crane Requiem", "Not started", -1), ("Starfall Academy", "Episode 4 next", -1),
+        ("Tea House on Cloud Street", "Episode 7 watched", -1), ("Tidecaller", "Completed", 0.083)])
     assert page.rootObject().findChild(QObject, "count").property("text") == "4 shows"
+
+
+def test_all_lists_shows_youve_only_watched_as_3_0_search_does(ctx, page):
+    search = {s.show.anime_id for s in ctx.store.your_shows()}
+    assert {c.item.anime_id for c in page.cards.items} == search
+    assert "Tidecaller" in shown(page)                     # watched, nothing else
+
+
+def test_a_card_names_the_episode_play_starts_from_the_saved_episode_list(ctx, page):
+    ctx.store.save_episodes(TEA, [(str(n), f"tea-{n}", None) for n in range(1, 13)])
+    page.refresh()
+    line = {c.title: c.subtitle for c in page.cards.items}
+    assert line["Tea House on Cloud Street"] == "Episode 8 next"
 
 
 def test_choosing_a_chip_asks_the_window_and_the_window_opens_it(ctx, page):
@@ -293,46 +410,86 @@ def test_choosing_a_chip_asks_the_window_and_the_window_opens_it(ctx, page):
     page.show_list(SAVED)
     assert page.model.get("chip") == "list:0" and shown(page) == ["Tea House on Cloud Street", "Paper Crane Requiem"]
     page.show_overview()
-    assert page.model.get("chip") == "all" and len(shown(page)) == 3
+    assert page.model.get("chip") == "all" and len(shown(page)) == 4
+
+
+def test_the_plus_chip_asks_for_a_new_list_and_has_no_menu(ctx, page):
+    asked, menus, opened = [], [], []
+    page.newList.connect(lambda: asked.append(1))
+    page.listMenu.connect(lambda list_id, _pos: menus.append(list_id))
+    page.openList.connect(opened.append)
+    page.model.choose("new")
+    page.model.chipMenu("new")
+    assert asked == [1] and menus == [] and opened == [] and page.model.get("chip") == "all"
 
 
 def test_sort_is_remembered_and_starts_on_recently_watched(ctx, page):
     assert DEFAULTS["library_sort"] == "watched" and page.model.get("sortLabel") == "Recently watched"
-    assert shown(page) == ["Tea House on Cloud Street", "Starfall Academy", "Paper Crane Requiem"]
+    assert shown(page) == ["Tidecaller", "Tea House on Cloud Street", "Starfall Academy", "Paper Crane Requiem"]
     page.model.sortMenu(0, 0)
     menu = page.model.last_menu
     assert [(a.text(), a.isChecked()) for a in menu.actions()] == [
         ("Recently watched", True), ("Recently added", False), ("Rating", False), ("Title", False)]
     menu.actions()[3].trigger()
     assert ctx.pref("library_sort") == "title" and page.model.get("sortLabel") == "Title"
-    assert shown(page) == ["Paper Crane Requiem", "Starfall Academy", "Tea House on Cloud Street"]
+    assert shown(page) == ["Paper Crane Requiem", "Starfall Academy", "Tea House on Cloud Street", "Tidecaller"]
     again = QuickLibraryPage(ctx)                         # (a new page, as after a relaunch)
     again.refresh()
     assert again.model.get("sortLabel") == "Title"
     again.deleteLater()
 
 
-def test_the_filter_menu_ticks_values_and_clears_them(ctx, page):
+def test_the_filter_panel_ticks_genres_years_tags_and_downloads_and_clears_them(ctx, page):
     ctx.catalog.keep_media(media(500, ("Action",), 2026, "TV", "RELEASING", 24))
     ctx.catalog.keep_media(media(504, ("Slice of Life",), 2025, "TV", "FINISHED", 12))
     ctx.store.set_anilist_match(STARFALL, 500, 1.0)
     ctx.store.set_anilist_match(TEA, 504, 1.0)
+    ctx.store.set_tags(TEA, ["cozy"])
+    ctx.store.set_tags(CRANE, ["Cozy", "rewatch"])
     page.refresh()
-    page.model.filterMenu(0, 0)
-    menu = page.model.last_menu
-    subs = {a.text(): a.menu() for a in menu.actions() if a.menu() is not None}
-    assert list(subs) == ["Genre", "Year", "Format", "Status"]
-    assert [a.text() for a in subs["Genre"].actions()] == ["Action", "Slice of Life"]
-    assert [a.text() for a in subs["Status"].actions()] == ["Airing", "Finished"]
-    next(a for a in subs["Genre"].actions() if a.text() == "Action").trigger()
-    assert page.model.get("filterLabel") == "Filter · 1" and page.model.get("filtering")
-    assert sorted(shown(page)) == ["Paper Crane Requiem", "Starfall Academy"]       # Crane: no details
-    assert page.model.get("count") == "2 shows · 1 without details to filter by"
-    page.model.filterMenu(0, 0)
-    clear = page.model.last_menu.actions()[-1]
-    assert clear.text() == "Clear filters" and clear.isEnabled()
-    clear.trigger()
-    assert page.model.get("filterLabel") == "Filter" and len(shown(page)) == 3
+    model = page.model
+    assert not model.get("panelOpen")
+    model.toggleFilter()
+    panel = page.rootObject().findChild(QQuickItem, "filterPanel")
+    assert pump(lambda: panel.isVisible())
+    assert panel_texts(page, "genres") == [("Action", False), ("Slice of life", False)]          # as the design
+    assert panel_texts(page, "tags") == [("Cozy", False), ("rewatch", False)]
+    assert [p["label"] for p in model.get("pickers")] == ["Any year", "Any", "Any"]
+    model.toggleOption("genre", 0)                                                # Action
+    assert pump(lambda: panel_texts(page, "genres")[0] == ("Action", True))
+    assert model.get("filterLabel") == "Filter · 1" and model.get("filtering")
+    assert sorted(shown(page)) == ["Paper Crane Requiem", "Starfall Academy", "Tidecaller"]   # no details: stay in
+    assert model.get("count") == "3 shows · 1 filter on"
+    assert model.get("note") == "2 shows have no details to filter by. They stay in."
+    assert page.rootObject().findChild(QQuickItem, "note").property("text") == model.get("note")
+    model.pickerMenu("status", 0, 0)
+    assert [(a.text(), a.isChecked()) for a in model.last_menu.actions()] == [("Airing", False), ("Finished", False)]
+    model.last_menu.actions()[1].trigger()                                        # Finished: Starfall is airing
+    assert sorted(shown(page)) == ["Paper Crane Requiem", "Tidecaller"] and model.get("pickers")[2]["label"] == "Finished"
+    model.clearFilters()
+    model.toggleOption("tag", 0)                                                  # your tags: any show of yours
+    assert sorted(shown(page)) == ["Paper Crane Requiem", "Tea House on Cloud Street"]
+    assert model.get("note") == ""
+    model.setDownloaded(True)
+    assert shown(page) == [] and model.get("empty") == EMPTY_FILTERED and model.get("filterLabel") == "Filter · 2"
+    ctx.store.add_download(TEA, "1", str(Path(__file__)), None, None, 1)          # (a file that's there)
+    page.refresh()
+    assert shown(page) == ["Tea House on Cloud Street"] and model.get("downloaded")
+    model.clearFilters()
+    assert model.get("filterLabel") == "Filter" and len(shown(page)) == 4 and model.get("panelOpen")
+    model.closeFilter()
+    assert pump(lambda: not panel.isVisible())
+
+
+def test_the_panel_says_how_to_tag_when_you_have_no_tags(ctx, page):
+    assert page.model.get("tags") == [] and page.model.property("noTags") == NO_TAGS == "Tag shows on their page, under Yours."
+
+
+def test_a_download_only_in_the_database_with_its_file_gone_isnt_downloaded(ctx, page):
+    ctx.store.add_download(TEA, "1", "/nowhere/tea-1.mp4", None, None, 1)
+    page.refresh()
+    page.model.setDownloaded(True)
+    assert shown(page) == []
 
 
 def test_filtered_to_nothing_offers_clear_filters(ctx, page):
@@ -428,7 +585,7 @@ def test_a_locked_list_chip_asks_the_way_todays_library_does(win):
     new_look(win)
     win.open_tab("library")
     page = win.quick_library
-    assert [(c.label, c.locked) for c in page.chips.items][-1] == ("Secret", True)
+    assert [(c.label, c.locked) for c in page.chips.items][-2:] == [("Secret", True), ("New list", False)]
     win.gate.backend = no = FakeTouchID(False)
     page.model.choose(f"list:{lid}")
     assert pump(lambda: no.asked) and no.asked == ["open your list “Secret”"]
@@ -461,10 +618,12 @@ def test_library_refreshes_each_time_it_comes_into_view(win):
     page = win.quick_library
     before = len(shown(page))
     win.open_tab("home")
-    win.ctx.store.set_rating(TIDE, 8)                           # rated elsewhere: now in your Library
+    lantern = ui_fakes.slug(SHOWS[1][0], 1)
+    win.ctx.store.upsert_show(lantern, SHOWS[1][0])
+    win.ctx.store.set_rating(lantern, 8)                        # rated elsewhere: now in your Library
     assert len(shown(page)) == before
     win.open_tab("library")
-    assert len(shown(page)) == before + 1 and "Tidecaller" in shown(page)
+    assert len(shown(page)) == before + 1 and "The Lantern Keeper" in shown(page)
 
 
 def test_see_all_and_the_lists_menu_open_their_chip_on_the_3_0_library(win):
@@ -504,7 +663,71 @@ def test_deleting_the_open_list_goes_back_to_all(win, monkeypatch):
     win._delete_list(lid)
     assert win.ctx.store.get_list(lid) is None
     assert win.quick_library.model.get("chip") == "all"
-    assert [c.label for c in win.quick_library.chips.items] == ["All", "Saved"]
+    assert [c.label for c in win.quick_library.chips.items] == ["All", "Saved", "New list"]
+
+
+def test_the_plus_chip_opens_todays_new_list_window_then_the_new_list(win, monkeypatch):
+    from ui import library
+    asked = []
+
+    def get_text(_parent, title, label):
+        asked.append((title, label))
+        return "🍿 Movie night", True
+    monkeypatch.setattr(library.QInputDialog, "getText", get_text)
+    new_look(win)
+    win.open_tab("library")
+    page = win.quick_library
+    page.model.choose("new")
+    assert asked == [("New list", "Name your list (start with an emoji if you like):")]
+    made = next(sl for sl in win.ctx.store.lists() if sl.name == "Movie night")
+    assert made.emoji == "🍿" and page.model.get("chip") == f"list:{made.list_id}"
+    assert [c.label for c in page.chips.items][-2:] == ["🍿  Movie night", "New list"]
+
+
+def test_esc_closes_the_filter_panel(win):
+    new_look(win)
+    win.open_tab("library")
+    model = win.quick_library.model
+    model.toggleFilter()
+    assert model.get("panelOpen")
+    win._escape()
+    assert not model.get("panelOpen") and win.stack.currentWidget() is win.quick_library
+
+
+def test_a_download_changing_updates_library_while_downloaded_is_ticked(win, tmp_path):
+    new_look(win)
+    win.open_tab("library")
+    page = win.quick_library
+    page.model.setDownloaded(True)
+    assert shown(page) == []
+    video = tmp_path / "tea-1.mp4"
+    video.write_bytes(b"\0")
+    win.ctx.store.add_download(TEA, "1", str(video), None, None, 1)
+    win.ctx.downloads.changed.emit()
+    assert shown(page) == ["Tea House on Cloud Street"]
+
+
+def test_download_progress_doesnt_redo_library_only_a_finished_or_removed_one_does(win, tmp_path, monkeypatch):
+    new_look(win)
+    win.open_tab("library")
+    page = win.quick_library
+    page.model.setDownloaded(True)
+    reads = []
+    your_shows = win.ctx.store.your_shows
+    monkeypatch.setattr(win.ctx.store, "your_shows", lambda *a, **k: reads.append(1) or your_shows(*a, **k))
+    for _tick in range(4):                                         # a download making progress
+        win.ctx.downloads.changed.emit()
+    assert reads == []
+    video = tmp_path / "tea-1.mp4"
+    video.write_bytes(b"\0")
+    win.ctx.store.add_download(TEA, "1", str(video), None, None, 1)
+    win.ctx.downloads.changed.emit()                               # it finished
+    assert len(reads) == 1 and shown(page) == ["Tea House on Cloud Street"]
+    win.ctx.downloads.changed.emit()
+    assert len(reads) == 1
+    video.unlink()                                                 # its file went
+    win.ctx.downloads.changed.emit()
+    assert len(reads) == 2 and shown(page) == []
 
 
 def test_turning_new_look_on_or_off_keeps_the_list_youre_on(win):

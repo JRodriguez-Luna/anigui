@@ -60,6 +60,14 @@ def size_text(n: int) -> str:
     return f"{max(1, round(n / (1 << 20)))} MB"
 
 
+def downloading_note(ctx, episode: str) -> str:
+    """What a show page says as a download starts: where the episode will be (New look has no
+    Downloads tab; Library's "Downloaded on this Mac" filter lists them)."""
+    where = ("in Library: Filter › Downloaded on this Mac" if ctx.pref("new_look")
+             else "in My Library → Downloads")
+    return f"Downloading episode {episode}. You'll find it {where}."
+
+
 def offline_stream(ctx, anime_id: str, episode: str) -> StreamInfo | None:
     """The saved copy of an episode, if it's still on this Mac."""
     d = ctx.store.download(anime_id, episode)

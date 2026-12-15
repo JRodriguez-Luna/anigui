@@ -42,12 +42,13 @@ from core.store import Progress, episode_key
 
 from . import theme
 from .cards import format_label, media_card
+from .downloads import downloading_note
 from .content_notes import note_card
 from .detail_page import QUALITIES
 from .episodes import (EpisodeItem, PER_PAGE, add_download_actions, coming_soon, find_episode, has_title,
                        page_ranges)
 from .hero import airing_note
-from .images import ImageLoader, load_cropped, soften
+from .images import ImageLoader, load_cropped, load_cropped_file, soften
 from .holiday_package import HolidayPackage, theme_tokens
 from .library import ListsMenu, lists_text
 from .listmodel import KeyedListModel
@@ -245,6 +246,8 @@ def saved_badge(saved: str | None) -> str:
 # -- pictures ----------------------------------------------------------------------------------------
 
 KEEP_PICTURES_S = 30 * 24 * 3600    # prepared pictures are deleted after 30 days (DESIGN.md: covers)
+LOCAL_RETRY_MS = 500                # a picture on this Mac that isn't there yet: ask again after this,
+LOCAL_TRIES = 5                     # up to this many tries in all
 
 
 class ShowPictures(QObject):
@@ -254,22 +257,26 @@ class ShowPictures(QObject):
     with its corners rounded (radius in thousandths of the width, so nothing masks or clips while
     drawing): a file:// URL once it's on disk, "" until then. The first ask starts one job on the
     picture threads (download through the cover cache, crop, soften if the key says blur, round,
-    write); ready(key) says when to ask again. A URL that fails keeps its placeholder colour.
+    write); ready(key) says when to ask again. A URL that fails keeps its placeholder colour. A
+    picture on this Mac that fails is asked for again a few times: a moment is kept before mpv has
+    written its frame (screenshot-to-file doesn't wait), and History may ask for it at once.
 
     No Python may run on Qt Quick's image thread: an image provider written in Python froze the
     page for good (that thread waited for Python while holding the lock the UI thread, running
     Python, needed to load the next picture)."""
 
-    ready = Signal(str)                      # key: a picture of it is on disk now
+    ready = Signal(str)                      # key: a picture of it is on disk now (or may be: ask again)
 
     def __init__(self, images: ImageLoader, parent=None) -> None:
         super().__init__(parent)
         self.covers = images.covers
         self.runner = images.runner          # the picture threads (AppContext.shutdown stops them)
-        self.dir = images.covers.dir / "show"
+        self.dir = picture_dir(images)
         self._sources: dict[str, tuple[str, bool]] = {}    # key -> (url, blur)
+        self._local: set[str] = set()                        # keys of pictures on this Mac (source_file)
         self._pending: set[Path] = set()
-        self._failed: set[str] = set()                       # URLs
+        self._failed: set[str] = set()                       # URLs (never a picture on this Mac)
+        self._tries: dict[str, int] = {}                     # local keys: reads that failed so far
         self.runner.submit(_sweep, self.dir, time.time() - KEEP_PICTURES_S)
 
     def source(self, url: str | None, blur: bool = False) -> str:
@@ -277,6 +284,15 @@ class ShowPictures(QObject):
             return ""
         key = hashlib.sha1(url.encode("utf-8")).hexdigest()[:20] + ("-blur" if blur else "")
         self._sources[key] = (url, blur)
+        return key
+
+    def source_file(self, path: str | None) -> str:
+        """source() for a picture AniGUI keeps on this Mac (a moment's frame): read, never fetched."""
+        if not path:
+            return ""
+        key = _file_key(path)
+        self._sources[key] = (path, False)
+        self._local.add(key)
         return key
 
     @Slot(str, int, int, int, result=str)
@@ -289,23 +305,43 @@ class ShowPictures(QObject):
             return path.as_uri()
         if path not in self._pending:
             self._pending.add(path)
-            self.runner.submit(_prepare, self.covers, url, path, w, h, blur, radius,
+            self.runner.submit(_prepare, self.covers, url, path, w, h, blur, radius, key in self._local,
                                on_done=lambda _none: self._finished(key, path),
                                on_error=lambda _msg: self._finished(key, path, failed=url))
         return ""
 
     def _finished(self, key: str, path: Path, failed: str | None = None) -> None:
         self._pending.discard(path)
-        if failed:
-            self._failed.add(failed)
-        else:
+        if not failed:
             self.ready.emit(key)
+        elif key not in self._local:
+            self._failed.add(failed)
+        elif (tries := self._tries.get(key, 0) + 1) < LOCAL_TRIES:
+            self._tries[key] = tries
+            QTimer.singleShot(LOCAL_RETRY_MS, self, lambda: self.ready.emit(key))
 
 
-def _prepare(covers, url: str, path: Path, w: int, h: int, blur: bool, radius: int) -> None:
+def picture_dir(images: ImageLoader) -> Path:
+    """Where ShowPictures writes the pictures it prepares."""
+    return images.covers.dir / "show"
+
+
+def _file_key(path: str) -> str:
+    return hashlib.sha1(path.encode("utf-8")).hexdigest()[:20] + "-file"
+
+
+def forget_file(images: ImageLoader, path: str) -> None:
+    """A picture on this Mac was deleted (a moment's frame): the copies ShowPictures made of it, at
+    each size, go now rather than in 30 days."""
+    for copy in picture_dir(images).glob(_file_key(path) + "-*"):
+        with contextlib.suppress(OSError):
+            copy.unlink()
+
+
+def _prepare(covers, url: str, path: Path, w: int, h: int, blur: bool, radius: int, local: bool = False) -> None:
     """The file ShowPictures.file serves (a picture thread). Written under another name and
-    renamed into place, so Qt never reads half a file."""
-    img = load_cropped(covers, url, w, h, 1.0)
+    renamed into place, so Qt never reads half a file. `local`: `url` is a file on this Mac."""
+    img = load_cropped_file(url, w, h, 1.0) if local else load_cropped(covers, url, w, h, 1.0)
     if blur:
         img = soften(img)
     if radius:
@@ -1004,7 +1040,7 @@ class ShowModel(ViewState):
         dl = self.ctx.downloads
         if action == "download" and dl is not None:
             if dl.start(self.anime_id, self.show_title, episode):
-                self.toast.emit(f"Downloading episode {episode}. You'll find it in My Library → Downloads.", False)
+                self.toast.emit(downloading_note(self.ctx, episode), False)
             return
         if action == "cancel_download" and dl is not None:
             dl.cancel(self.anime_id, episode)

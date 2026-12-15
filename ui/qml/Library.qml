@@ -1,9 +1,11 @@
-// AniGUI 3.0's Library (design/3.0/screens/Library): the title and how many shows are on show,
-// chips for All, Saved and your lists, Sort and Filter, then your shows as posters with your
-// progress. `library` is ui/library_view.LibraryModel, `chips` and `cards` its lists. The grid is
-// a GridView: only the rows on screen (and a little past them) have cards. Nothing animates or
-// ticks while nothing changes.
+// AniGUI 3.0's Library (design/3.0/screens/Library and Library-More): the title and how many
+// shows are on show, chips for All, Saved, your lists and "+" (a new list), Sort and Filter (its
+// panel: genres, year, format, status, your tags, downloaded), then your shows as posters with the
+// episode Play starts. `library` is ui/library_view.LibraryModel, `chips` and `cards` its lists.
+// The grid is a GridView: only the rows on screen (and a little past them) have cards. Nothing
+// animates or ticks while nothing changes.
 import QtQuick
+import QtQuick.Effects
 import AniGUI
 
 Rectangle {
@@ -17,6 +19,7 @@ Rectangle {
     readonly property real posterHeight: Math.round(posterWidth * 1.5)
     // pictures are asked for in steps of 32 px (as on Home), so a window resized a little reuses them
     readonly property size posterRequest: Qt.size(Math.ceil(posterWidth / 32) * 32, Math.ceil(posterWidth / 32) * 48)
+    property real panelY: 132               // the Filter panel's top (Library-More.html): set below the Filter button as it opens
 
     Component.onCompleted: Theme.apply(library.tokens)
     Connections {
@@ -36,7 +39,7 @@ Rectangle {
         height: Theme.libraryTool
         width: row.implicitWidth + 2 * Theme.libraryToolPad
         radius: Theme.radiusM
-        color: area.containsMouse ? Theme.surface1 : "transparent"
+        color: tool.on ? Theme.accentTintLight : area.containsMouse ? Theme.surface1 : "transparent"
         border { width: 1; color: tool.on ? Theme.accent : Theme.line }
         Accessible.role: Accessible.Button
         Accessible.name: label.text
@@ -51,13 +54,13 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 path: tool.icon
                 size: Theme.libraryToolIcon
-                color: Theme.pillText
+                color: tool.on ? Theme.accentText : Theme.pillText
             }
             Text {
                 id: label
                 anchors.verticalCenter: parent.verticalCenter
-                color: Theme.pillText
-                font { family: Theme.font; pixelSize: Theme.size13; weight: Font.Medium }
+                color: tool.on ? Theme.accentText : Theme.pillText
+                font { family: Theme.font; pixelSize: Theme.size13; weight: tool.on ? Font.DemiBold : Font.Medium }
                 textFormat: Text.PlainText
             }
             Icon {
@@ -139,19 +142,28 @@ Rectangle {
                             id: chip
                             required property string key
                             required property string label
+                            required property string kind          // all, list, or new (the "+")
                             required property bool locked
                             readonly property bool current: library.chip === key
                             height: Theme.libraryChip
-                            width: chipRow.implicitWidth + 2 * Theme.libraryChipPad
+                            width: kind === "new" ? height : chipRow.implicitWidth + 2 * Theme.libraryChipPad
                             radius: height / 2
                             color: current ? Theme.text : chipArea.containsMouse ? Theme.hover : Theme.libraryChipFill
-                            Accessible.role: Accessible.PageTab
+                            Accessible.role: kind === "new" ? Accessible.Button : Accessible.PageTab
                             Accessible.name: label + (locked ? ", locked" : "")
                             Accessible.checked: current
                             Accessible.onPressAction: library.choose(key)
 
+                            Icon {
+                                visible: chip.kind === "new"
+                                anchors.centerIn: parent
+                                path: "M12 5v14M5 12h14"
+                                size: Theme.topBarIcon
+                                color: chipArea.containsMouse ? Theme.text : Theme.textSecondary
+                            }
                             Row {
                                 id: chipRow
+                                visible: chip.kind !== "new"
                                 anchors.centerIn: parent
                                 spacing: 6
                                 Icon {
@@ -199,7 +211,10 @@ Rectangle {
                         text: library.filterLabel
                         icon: "M3 5h18l-7 8v6l-4 2v-8z"
                         on: library.filtering
-                        onClicked: (x, y) => library.filterMenu(x, y)
+                        onClicked: (x, y) => {
+                            root.panelY = y - 4 + Theme.panelGap
+                            library.toggleFilter()
+                        }
                     }
                 }
             }
@@ -267,6 +282,259 @@ Rectangle {
                 lineGap: Theme.libraryLineGap
                 onActivated: library.open(cell.key)
                 onMenuRequested: library.cardMenu(cell.key)
+            }
+        }
+    }
+
+    // -- the Filter panel (Library-More.html) -----------------------------------------------------
+
+    // a value to tick (Library-More.html .chip); `wide`: a picker, its text at the left
+    component FilterChip: Rectangle {
+        id: fchip
+        property alias text: fchipLabel.text
+        property bool on: false
+        property bool wide: false
+        signal clicked(real x, real y)
+        height: Theme.filterChip
+        width: wide ? parent.width : fchipLabel.implicitWidth + 2 * Theme.filterChipPad
+        radius: height / 2
+        color: on ? Theme.accentTint : fchipArea.containsMouse ? Theme.surface1 : "transparent"
+        border { width: 1; color: on ? Theme.accent : Theme.line }
+        opacity: enabled ? 1 : 0.5
+        Accessible.role: wide ? Accessible.ButtonMenu : Accessible.CheckBox
+        Accessible.name: text
+        Accessible.checkable: !wide
+        Accessible.checked: on
+        Accessible.onPressAction: fchip.clicked(0, fchip.height)
+
+        Text {
+            id: fchipLabel
+            x: Theme.filterChipPad
+            anchors.verticalCenter: parent.verticalCenter
+            color: fchip.on ? Theme.accentText : Theme.pillText
+            font { family: Theme.font; pixelSize: Theme.size12; weight: Font.Medium }
+            textFormat: Text.PlainText
+        }
+        MouseArea {
+            id: fchipArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                const p = fchip.mapToItem(root, 0, fchip.height + 4)
+                fchip.clicked(p.x, p.y)
+            }
+        }
+    }
+
+    component PanelLabel: Text {
+        color: Theme.textSecondary
+        font { family: Theme.font; pixelSize: Theme.size11; weight: Font.DemiBold; letterSpacing: 0.06 * Theme.size11
+               capitalization: Font.AllUppercase }
+        textFormat: Text.PlainText
+    }
+
+    // open: a press anywhere else closes it, and the grid holds still under it
+    MouseArea {
+        objectName: "panelOutside"
+        anchors.fill: parent
+        visible: library.panelOpen
+        z: 10
+        onPressed: library.closeFilter()
+        onWheel: (wheel) => wheel.accepted = true
+    }
+
+    // its shadow (0 18px 48px): an item of its own, so the panel shows even where effects can't draw
+    RectangularShadow {
+        anchors.fill: panel
+        visible: panel.visible
+        z: 10
+        radius: panel.radius
+        offset.y: Theme.panelShadowY
+        blur: Theme.panelShadowBlur
+        color: Theme.panelShadow
+    }
+
+    Rectangle {
+        id: panel
+        objectName: "filterPanel"
+        visible: library.panelOpen
+        z: 11
+        x: root.width - Theme.pagePad - width
+        y: root.panelY
+        width: Theme.panelWidth
+        height: panelColumn.implicitHeight + 2 * Theme.panelPad
+        radius: Theme.panelRadius
+        color: Theme.panelFill
+        border { width: 1; color: Theme.line }
+        Accessible.role: Accessible.Dialog
+        Accessible.name: "Filter"
+
+        MouseArea {                         // (a press between the chips stays in the panel)
+            anchors.fill: parent
+            onWheel: (wheel) => wheel.accepted = true
+        }
+
+        Column {
+            id: panelColumn
+            x: Theme.panelPad
+            y: Theme.panelPad
+            width: parent.width - 2 * Theme.panelPad
+            spacing: Theme.panelGap
+
+            Column {
+                visible: library.genres.length > 0
+                width: parent.width
+                spacing: 8
+                PanelLabel { text: "Genre" }
+                Flow {
+                    objectName: "genres"
+                    width: parent.width
+                    spacing: Theme.filterChipGap
+                    Repeater {
+                        model: library.genres
+                        FilterChip {
+                            required property var modelData
+                            required property int index
+                            text: modelData.label
+                            on: modelData.on
+                            onClicked: library.toggleOption("genre", index)
+                        }
+                    }
+                }
+            }
+
+            Row {
+                width: parent.width
+                spacing: 10
+                Repeater {
+                    model: library.pickers
+                    Column {
+                        required property var modelData
+                        width: (panelColumn.width - 20) / 3
+                        spacing: 8
+                        PanelLabel { text: modelData.title }
+                        FilterChip {
+                            objectName: "picker-" + modelData.facet
+                            wide: true
+                            enabled: modelData.enabled
+                            text: modelData.label + " ▾"
+                            onClicked: (x, y) => library.pickerMenu(modelData.facet, x, y)
+                        }
+                    }
+                }
+            }
+
+            Column {
+                width: parent.width
+                spacing: 8
+                PanelLabel { text: "Your tags" }
+                Flow {
+                    objectName: "tags"
+                    visible: library.tags.length > 0
+                    width: parent.width
+                    spacing: Theme.filterChipGap
+                    Repeater {
+                        model: library.tags
+                        FilterChip {
+                            required property var modelData
+                            required property int index
+                            text: modelData.label
+                            on: modelData.on
+                            onClicked: library.toggleOption("tag", index)
+                        }
+                    }
+                }
+                Text {
+                    visible: library.tags.length === 0
+                    width: parent.width
+                    text: library.noTags
+                    color: Theme.textMuted
+                    font { family: Theme.font; pixelSize: Theme.size12 }
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                }
+            }
+
+            // "Downloaded on this Mac", under a line
+            Item {
+                objectName: "downloaded"
+                width: parent.width
+                height: 1 + 12 + Math.max(Theme.checkBox, downloadedLabel.implicitHeight)
+                Accessible.role: Accessible.CheckBox
+                Accessible.name: downloadedLabel.text
+                Accessible.checkable: true
+                Accessible.checked: library.downloaded
+                Accessible.onPressAction: library.setDownloaded(!library.downloaded)
+
+                Rectangle { width: parent.width; height: 1; color: Theme.surface4 }
+                Rectangle {
+                    id: box
+                    y: 13 + (parent.height - 13 - height) / 2
+                    width: Theme.checkBox
+                    height: Theme.checkBox
+                    radius: 4
+                    color: library.downloaded ? Theme.accent : "transparent"
+                    border { width: library.downloaded ? 0 : 1; color: Theme.line2 }
+                    Icon {
+                        visible: library.downloaded
+                        anchors.centerIn: parent
+                        path: "M5 12.5l4.5 4.5L19 7.5"
+                        size: 14
+                        color: Theme.white
+                    }
+                }
+                Text {
+                    id: downloadedLabel
+                    anchors.left: box.right
+                    anchors.leftMargin: 10
+                    anchors.verticalCenter: box.verticalCenter
+                    text: "Downloaded on this Mac"
+                    color: Theme.text
+                    font { family: Theme.font; pixelSize: Theme.size13 }
+                    textFormat: Text.PlainText
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.topMargin: 1
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: library.setDownloaded(!library.downloaded)
+                }
+            }
+
+            Item {
+                width: parent.width
+                height: Math.max(noteText.implicitHeight, clearText.implicitHeight)
+                Text {
+                    id: noteText
+                    objectName: "note"
+                    width: parent.width - clearText.width - 12
+                    text: library.note
+                    color: Theme.textSecondary
+                    font { family: Theme.font; pixelSize: Theme.size12 }
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                }
+                Text {
+                    id: clearText
+                    anchors.right: parent.right
+                    visible: library.filtering
+                    text: "Clear"
+                    color: clearPanelArea.containsMouse ? Theme.text : Theme.accentLink
+                    font { family: Theme.font; pixelSize: Theme.size12; weight: Font.DemiBold }
+                    textFormat: Text.PlainText
+                    Accessible.role: Accessible.Link
+                    Accessible.name: "Clear filters"
+                    Accessible.onPressAction: library.clearFilters()
+                    MouseArea {
+                        id: clearPanelArea
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: library.clearFilters()
+                    }
+                }
             }
         }
     }
