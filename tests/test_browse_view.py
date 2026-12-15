@@ -24,11 +24,11 @@ from PySide6.QtTest import QTest  # noqa: E402
 from core.anilist import GENRES, AniListError, Media, current_season  # noqa: E402
 from core.http import Response  # noqa: E402
 import ui_fakes  # noqa: E402
-from test_new_look import front, new_look  # noqa: E402
+from test_new_look import click, front, new_look, open_tab  # noqa: E402
 from test_step4 import pump, win as step4_win  # noqa: E402,F401
-from ui.browse_view import (ALL_HIDDEN, BUSY, GENRE_CHIPS, MORE_GENRES, NOTHING, PLACEHOLDERS, UNREACHABLE,  # noqa: E402
-                            BrowseQuery, Failed, Loading, QuickBrowsePage, Shown, answered, browse_view, genre_label,
-                            origin, picker_labels)
+from ui.browse_view import (ALL_HIDDEN, BUSY, GENRE_CHIPS, MORE_GENRES, NOTHING, PLAIN, PLACEHOLDERS,  # noqa: E402
+                            UNREACHABLE, BrowseOrigin, BrowseQuery, Failed, Loading, QuickBrowsePage, Shown,
+                            answered, browse_view, genre_label, origin, picker_labels)
 from ui.home_view import SEE_ALL  # noqa: E402
 from ui.search_page import SearchPage  # noqa: E402
 
@@ -52,6 +52,12 @@ def test_trending_and_this_season_open_browse_and_your_own_rows_dont():
     assert {where for where in SEE_ALL.values() if origin(where)} == {"trending", "season"}
     for where in ("library", "saved", "list:3", "holidays"):            # Library and the Holidays page
         assert origin(where) is None
+
+
+def test_the_browse_tab_opens_plain_with_most_popular():
+    assert PLAIN == BrowseOrigin("Browse", BrowseQuery(sort="POPULARITY_DESC"))
+    assert PLAIN.query.request() == {"genres": None, "year": None, "season": None, "formats": None,
+                                     "sort": "POPULARITY_DESC"}
 
 
 def test_genre_chips_are_the_designs_ten_of_anilists_genres():
@@ -518,16 +524,78 @@ def test_see_all_with_new_look_on_opens_browse_titled_after_its_row(win):
     assert win.built("browse") is None
     win.quick_home.seeAllRequested.emit("trending")
     assert on_browse(win) and win.browse.model.get("title") == "Trending"
-    assert win.topbar.model.get("current") == "home"                     # Browse.png: Home underlined
+    assert win.topbar.model.get("current") == "browse"                   # Browse tab underlined
+    assert pump(lambda: open_tab(win) == ["Browse"])
+    assert win.browse.model.get("backVisible") is True
+    back = win.browse.rootObject().findChild(QQuickItem, "back")
+    assert pump(lambda: back.isVisible())
+    assert pump(lambda: win.browse.rootObject().findChild(QQuickItem, "title").property("text") == "Trending")
     assert pump(lambda: titles(win.browse)[:1] == ["Starfall Academy"])
     assert win.built("search") is None                                   # today's Search isn't made
     win.back()
     win.quick_home.seeAllRequested.emit("season")
     assert on_browse(win) and win.browse.model.get("title") == "This season"
+    assert win.topbar.model.get("current") == "browse"
+    assert win.browse.model.get("backVisible") is True
     season = [SHOWS[i][0] for i in sorted(ui_fakes.SEASON) if i != ui_fakes.MATURE]
     assert pump(lambda: titles(win.browse) == season)
     assert win.browse.model.get("hiddenNote") == "1 result hidden by your 18+ setting"
     assert win.browse.errors() == []
+
+
+def test_browse_tab_opens_the_plain_page_and_underlines_browse(win):
+    new_look(win)
+    sent = asked(win.ctx)
+    click(win, "Browse")
+    assert pump(lambda: on_browse(win) and open_tab(win) == ["Browse"])
+    model = win.browse.model
+    assert model.get("title") == "Browse"
+    assert (model.get("genres"), model.get("season")) == ([], "")
+    assert (model.get("yearLabel"), model.get("formatLabel"), model.get("sortLabel")) == (
+        "Year: Any", "Format: Any", "Sort: Most popular")
+    assert model.get("backVisible") is False
+    back = win.browse.rootObject().findChild(QQuickItem, "back")
+    assert pump(lambda: not back.isVisible())
+    assert pump(lambda: len(sent) == 1)
+    assert sent[0].get("sort") == ["POPULARITY_DESC"]
+    assert {k: v for k, v in sent[0].items() if k not in ("page", "perPage")} == {"sort": ["POPULARITY_DESC"]}
+    assert win.built("search") is None
+    assert win.browse.errors() == []
+
+
+def test_clicking_browse_tab_while_on_browse_returns_to_plain_at_the_top(win):
+    new_look(win)
+    win.resize(1280, 600)                                                # (short enough for the grid to scroll)
+    click(win, "Browse")
+    assert pump(lambda: titles(win.browse))
+    model = win.browse.model
+    grid = win.browse.rootObject().findChild(QQuickItem, "grid")
+    top = grid.property("contentY")
+    model.toggleGenre("Action")
+    assert pump(lambda: model.get("genres") == ["Action"])
+    assert pump(lambda: model.get("placeholders") == 0)
+    grid.setProperty("contentY", top + 120)
+    assert pump(lambda: grid.property("contentY") > top)
+    click(win, "Browse")
+    assert pump(lambda: model.get("genres") == [] and model.get("title") == "Browse")
+    assert (model.get("season"), model.get("yearLabel"), model.get("formatLabel"), model.get("sortLabel")) == (
+        "", "Year: Any", "Format: Any", "Sort: Most popular")
+    assert model.get("backVisible") is False
+    assert pump(lambda: abs(grid.property("contentY") - top) < 1)
+    assert pump(lambda: open_tab(win) == ["Browse"])
+
+
+def test_clicking_browse_tab_after_see_all_is_plain_and_back_still_works(win):
+    new_look(win)
+    win.quick_home.seeAllRequested.emit("trending")
+    assert pump(lambda: on_browse(win) and win.browse.model.get("title") == "Trending")
+    click(win, "Browse")
+    assert pump(lambda: win.browse.model.get("title") == "Browse")
+    assert win.browse.model.get("backVisible") is False
+    assert win.browse.model.get("sortLabel") == "Sort: Most popular"
+    assert pump(lambda: win.topbar.model.get("current") == "browse")
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.quick_home)
 
 
 def test_see_all_with_new_look_off_opens_todays_search_filters_as_before(win):

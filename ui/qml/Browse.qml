@@ -151,6 +151,7 @@ Rectangle {
             // ‹ Home
             Item {
                 objectName: "back"
+                visible: browse.backVisible
                 width: backRow.implicitWidth
                 height: backRow.implicitHeight
                 Accessible.role: Accessible.Link

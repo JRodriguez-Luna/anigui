@@ -85,6 +85,10 @@ def origin(see_all: str, today: dt.date | None = None) -> BrowseOrigin | None:
             }.get(see_all)
 
 
+# The Browse tab: opened plain, with no Home row behind it and no "← Home" link.
+PLAIN = BrowseOrigin("Browse", BrowseQuery(sort="POPULARITY_DESC"))
+
+
 def genre_label(genre: str) -> str:
     """AniList's "Slice of Life" as Browse.html writes it: "Slice of life"."""
     return genre.capitalize() if " " in genre else genre
@@ -183,6 +187,7 @@ class BrowseModel(ViewState):
     opened = Signal()                  # a See all opened it: back to the top
 
     title, titleChanged = _prop("title", str, "")
+    backVisible, backVisibleChanged = _prop("backVisible", bool, False)   # "← Home": only from a See all
     genres, genresChanged = _prop("genres", "QVariantList", [])          # the genres chosen
     season, seasonChanged = _prop("season", str, "")                     # "" for any season
     yearLabel, yearLabelChanged = _prop("yearLabel", str, "Year: Any")
@@ -222,9 +227,17 @@ class BrowseModel(ViewState):
     def query(self) -> BrowseQuery:
         return self.remote.query if self.remote is not None else BrowseQuery()
 
+    def open_plain(self) -> None:
+        """The Browse tab: the plain page (no choices, Most popular), no "← Home" link, at the top."""
+        self.set("title", PLAIN.title)
+        self.set("backVisible", False)
+        self.opened.emit()
+        self.choose(PLAIN.query, now=True)
+
     def open_origin(self, where: BrowseOrigin) -> None:
         """A See all: its title, and its choices from the start."""
         self.set("title", where.title)
+        self.set("backVisible", True)
         self.opened.emit()
         self.choose(where.query, now=True)
 
@@ -380,6 +393,9 @@ class QuickBrowsePage(QQuickWidget):
         self.setSource(QUrl.fromLocalFile(str(QML_DIR / "Browse.qml")))
         for err in self.errors():
             print(f"browse (3.0): {err.toString()}", flush=True)
+
+    def open_plain(self) -> None:
+        self.model.open_plain()
 
     def open_origin(self, where: BrowseOrigin) -> None:
         self.model.open_origin(where)
