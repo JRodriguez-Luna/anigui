@@ -19,6 +19,7 @@ window (MainWindow.open_library), so a locked list asks for Touch ID exactly as 
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 from typing import Literal, Mapping, Sequence
 
@@ -185,9 +186,9 @@ def card_line(s: YourShow, media: Media | None, saved: Sequence[Episode] = ()) -
     total = media.episodes if media else None
     aired = media.next_episode - 1 if media and media.next_episode else None      # airing: the next isn't out
     out = min(total, aired) if total and aired is not None else (total or aired)  # what you can watch
-    n = episode_key(last.episode)
-    if out is not None and n < out and n.is_integer():
-        return f"Episode {int(n) + 1} next"
+    n = episode_key(last.episode)                                  # -1: not a number ("SP")
+    if out is not None and 0 <= n and math.floor(n) < out:        # after 12.5 (a recap) comes 13
+        return f"Episode {math.floor(n) + 1} next"
     if not saved and out is None:
         return f"Episode {last.episode} watched"                  # what comes after isn't known here
     return "Caught up" if media is not None and media.status == "RELEASING" else "Completed"

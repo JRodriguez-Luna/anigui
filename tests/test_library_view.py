@@ -209,6 +209,11 @@ def test_the_panel_ticks_what_is_on_and_leaves_out_tags_only_on_hidden_shows():
     (owned("A", last=("7", True)), media(1, status="RELEASING", episodes=12, next_episode=10), (), "Episode 8 next"),
     (owned("A", last=("9", True)), media(1, status="RELEASING", next_episode=10), (), "Caught up"),   # 9 out so far
     (owned("A", last=("7", True)), media(1, status="RELEASING", next_episode=10), (), "Episode 8 next"),
+    (owned("A", last=("12.5", True)), media(1, status="FINISHED", episodes=24), (), "Episode 13 next"),   # a recap
+    (owned("A", last=("23.5", True)), media(1, status="FINISHED", episodes=24), (), "Episode 24 next"),
+    (owned("A", last=("24.5", True)), media(1, status="FINISHED", episodes=24), (), "Completed"),
+    (owned("A", last=("9.5", True)), media(1, status="RELEASING", episodes=12, next_episode=10), (), "Caught up"),
+    (owned("A", last=("SP", True)), media(1, status="FINISHED", episodes=12), (), "Completed"),    # not a number
     (owned("A", last=("3", True), rewatch="2"), None, episodes(12), "Episode 2 next"),   # rewatching
 ])
 def test_a_card_names_the_episode_play_starts(show, kept, saved, line):
