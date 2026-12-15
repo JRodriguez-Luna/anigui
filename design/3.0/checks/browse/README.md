@@ -15,12 +15,19 @@ late, so the placeholders can be seen:
 | `Browse-18-shown.png` | This season after "Show them": Hide 18+ shows is off, and the show is there with its 18+ mark |
 | `Browse-genre-format.png` | Trending with Action and Format › TV chosen: 2 shows |
 | `Browse-format-menu.png` | the Format menu (a native menu, as Library's Sort and Filter) |
+| `Browse-Tab.png` | the Browse tab opened plain: title "Browse", Sort: Most popular, no ‹ Home link |
+| `Browse-Tab-trending.png` | Trending's See all: title "Trending", Sort: Trending, ‹ Home link shows |
 
 Also done in the run: two genres clicked one after the other before AniList answered the first;
 only the shows for both were shown. A card opened the 3.0 show page, Esc went back to Browse, ⌘[
-went back to Home, and from Home's See all again, Esc went back to Home. The top bar underlines
-Home all along (Browse.png). `v stop`: AniGUI quit normally, 0 errors in its log, the developer's
-own AniGUI data unchanged.
+went back to Home, and from Home's See all again, Esc went back to Home. The first run's `v stop`:
+AniGUI quit normally, 0 errors in its log, the developer's own AniGUI data unchanged.
+
+Browse as a top-bar tab (Dec 15, `design/3.0/screens/Browse-Tab.png` and its spec): the top bar is
+Home · Browse · Library · Calendar · Stats, and the Browse tab is underlined both when opened from
+the tab and from a Home row's See all, as the spec says. `Browse.html` and `Browse.png` still show
+the old top bar without Browse and Home underlined; the spec wins. The two pictures above were
+taken on the same fixture run, at 1280 × 800 and 2x, with New look on.
 
 Not pictured: AniList unreachable or busy. The fixture can't make it fail;
 `tests/test_browse_view.py` checks that the page then says "Couldn't load shows from AniList. Check
