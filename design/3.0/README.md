@@ -11,6 +11,17 @@ changes there, this copy is refreshed.
   colours and spacing (read the inline styles).
 - `screens/convert.py`: turns the canvas files back into these pages if the wireframes change.
 
+## Building a screen (for every agent)
+
+1. Read this README, then only the screen files the task names. Leave the other screens alone.
+2. The `.html` file is the source of truth: copy sizes, colours, spacing and text from its inline
+   styles; never estimate them from the PNG. Use the `Theme.qml` token that holds each value, and
+   add a token when none does.
+3. If the screen has a spec below, every line of it must hold. Where the spec and the picture
+   disagree, the spec wins; say so in the PR.
+4. Put a screenshot of your result, at 1280×800, in the PR, next to the screen's PNG, so the
+   developer can compare them.
+
 | Screen | File | What it covers |
 | --- | --- | --- |
 | Home | `Main` | Top bar, featured hero, Continue Watching, Trending |
@@ -23,6 +34,7 @@ changes there, this copy is refreshed.
 | Library, follow-ups | `Library-More` | Dec 14: the "+" chip for a new list; Filter with Your tags and "Downloaded on this Mac"; cards say the episode Play starts |
 | Stats · History | `Stats-History` | Dec 14: Stats gets a History view, today's Timeline and Moments side by side |
 | Browse | `Browse` | Dec 14: the page Home's "See all" opens: genre chips, season, year, format and sort, from AniList |
+| Browse tab | `Browse-Tab` | Dec 15 (proposal): Browse as its own top-bar tab, opened plain. Spec below |
 
 ## Reading the wireframes
 
@@ -78,3 +90,17 @@ drawn for AniGUI or come from asset packs whose licence allows use in an app.
 - Top bar, not the sidebar (above).
 - The external-player options (IINA, the mpv window) stay in 3.0, as a choice in Settings.
 - Sub/Dub is chosen on the show page, not in the player.
+
+## Specs
+
+### Browse tab (`Browse-Tab`, proposal Dec 15)
+
+- The top bar reads Home · Browse · Library · Calendar · Stats, with Browse between Home and Library.
+- The Browse tab exists only while New look is on. With New look off, the top bar is unchanged.
+- Opened from the tab: the title is "Browse"; Any genre, Any season, Year: Any, Format: Any;
+  Sort: Most popular; no "← Home" link. The Browse tab is underlined.
+- Opened from a Home row's See all: the title and choices are that row's ("Trending", "This
+  season"), and the "← Home" link shows. The Browse tab is underlined.
+- Clicking the Browse tab while on Browse goes back to the plain state above, at the top.
+- The rest of the page (chips with More, season switch, pickers, grid, messages) is the Browse
+  screen as built; nothing else changes.
