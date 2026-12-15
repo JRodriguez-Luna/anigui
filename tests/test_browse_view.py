@@ -22,10 +22,11 @@ from PySide6.QtQuick import QQuickItem  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from core.anilist import GENRES, AniListError, Media, current_season  # noqa: E402
+from core.http import Response  # noqa: E402
 import ui_fakes  # noqa: E402
 from test_new_look import front, new_look  # noqa: E402
 from test_step4 import pump, win  # noqa: E402,F401
-from ui.browse_view import (ALL_HIDDEN, GENRE_CHIPS, NOTHING, PLACEHOLDERS, UNREACHABLE, BrowseQuery,  # noqa: E402
+from ui.browse_view import (ALL_HIDDEN, BUSY, GENRE_CHIPS, NOTHING, PLACEHOLDERS, UNREACHABLE, BrowseQuery,  # noqa: E402
                             Failed, Loading, QuickBrowsePage, Shown, answered, browse_view, origin, picker_labels)
 from ui.home_view import SEE_ALL  # noqa: E402
 from ui.search_page import SearchPage  # noqa: E402
@@ -107,6 +108,8 @@ def test_nothing_found_and_failure_say_so_plainly():
     failed = browse_view(Failed(1, BrowseQuery(), "AniList error (HTTP 500)"), True)
     assert (failed.message, failed.retry, failed.cards) == (UNREACHABLE, True, ())
     assert "HTTP" not in UNREACHABLE and "AniList" in UNREACHABLE
+    busy = browse_view(Failed(1, BrowseQuery(), "AniList rate limit reached", busy=True), True)
+    assert (busy.message, busy.retry) == (BUSY, True)
 
 
 # -- the page ------------------------------------------------------------------------------------------
@@ -359,6 +362,14 @@ def test_anilist_unreachable_says_so_plainly_and_try_again_asks_again(ctx, page,
     page.model.tryAgain()
     assert page.model.get("placeholders") == PLACEHOLDERS
     assert pump(lambda: titles(page)) and page.model.get("message") == ""
+
+
+def test_anilist_rate_limiting_says_its_busy_not_to_check_your_connection(ctx, page):
+    ctx.catalog.anilist.cache = None
+    ctx.catalog.anilist.transport = lambda _payload: Response(429, {"retry-after": "120"}, b"{}")
+    page.open_origin(origin("trending"))
+    assert pump(lambda: page.model.get("message") == BUSY)
+    assert "connection" not in BUSY and page.model.get("retry") and titles(page) == []
 
 
 def test_a_card_opens_its_show_and_home_asks_to_go_back(ctx, page):

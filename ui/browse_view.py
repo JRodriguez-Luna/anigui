@@ -25,7 +25,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QMenu
 
-from core.anilist import Media, current_season
+from core.anilist import AniListBusy, AniListError, Media, current_season
 
 from . import theme
 from .holiday_package import HolidayPackage, theme_tokens
@@ -44,6 +44,7 @@ PLACEHOLDERS = 16          # two rows of 8 hold the grid's shape while AniList a
 NOTHING = "No shows match these choices. Try fewer of them."
 ALL_HIDDEN = "Every show here is 18+, and your setting hides those."
 UNREACHABLE = "Couldn't load shows from AniList. Check your connection, then try again."
+BUSY = "AniList is busy right now. Try again in a minute."
 
 
 # -- the choices, pure ------------------------------------------------------------------------------------
@@ -117,6 +118,7 @@ class Failed:
     ticket: int
     query: BrowseQuery
     message: str                       # AniList's own words: kept, never shown
+    busy: bool = False                 # AniList's rate limit, not a connection problem
 
 
 Remote = Loading | Shown | Failed
@@ -126,6 +128,15 @@ def answered(remote: Remote, reply: Shown | Failed) -> Remote:
     """A reply counts only while its request is the one being waited for; any other is stale, even
     one for the same choices asked earlier."""
     return reply if isinstance(remote, Loading) and remote.ticket == reply.ticket else remote
+
+
+def fetch(anilist, ticket: int, query: BrowseQuery) -> Shown | Failed:
+    """AniList's answer to request `ticket` (a worker thread). Its errors come back as a Failed;
+    anything else reaches the runner's on_error."""
+    try:
+        return Shown(ticket, query, tuple(anilist.browse(**query.request())))
+    except AniListError as exc:
+        return Failed(ticket, query, str(exc), busy=isinstance(exc, AniListBusy))
 
 
 # -- the page, pure ---------------------------------------------------------------------------------------
@@ -143,8 +154,8 @@ def browse_view(remote: Remote, hide_mature: bool) -> BrowseView:
     match remote:
         case Loading():
             return BrowseView((), PLACEHOLDERS, "", False, 0)
-        case Failed():
-            return BrowseView((), 0, UNREACHABLE, True, 0)
+        case Failed(busy=busy):
+            return BrowseView((), 0, BUSY if busy else UNREACHABLE, True, 0)
         case Shown(results=results):
             rated = [(m, m.maturity.mature) for m in results]
             cards = tuple(found_card(m, mature) for m, mature in rated if not (hide_mature and mature))
@@ -210,8 +221,7 @@ class BrowseModel(ViewState):
             return
         ticket = next(self._tickets)
         self.remote = Loading(ticket, query)
-        self.ctx.runner.submit(self.ctx.catalog.anilist.browse, **query.request(),
-                               on_done=lambda items: self._answered(Shown(ticket, query, tuple(items))),
+        self.ctx.runner.submit(fetch, self.ctx.catalog.anilist, ticket, query, on_done=self._answered,
                                on_error=lambda message: self._answered(Failed(ticket, query, message)))
         self._render()
 
