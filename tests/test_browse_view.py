@@ -26,8 +26,9 @@ from core.http import Response  # noqa: E402
 import ui_fakes  # noqa: E402
 from test_new_look import front, new_look  # noqa: E402
 from test_step4 import pump, win as step4_win  # noqa: E402,F401
-from ui.browse_view import (ALL_HIDDEN, BUSY, GENRE_CHIPS, NOTHING, PLACEHOLDERS, UNREACHABLE, BrowseQuery,  # noqa: E402
-                            Failed, Loading, QuickBrowsePage, Shown, answered, browse_view, origin, picker_labels)
+from ui.browse_view import (ALL_HIDDEN, BUSY, GENRE_CHIPS, MORE_GENRES, NOTHING, PLACEHOLDERS, UNREACHABLE,  # noqa: E402
+                            BrowseQuery, Failed, Loading, QuickBrowsePage, Shown, answered, browse_view, genre_label,
+                            origin, picker_labels)
 from ui.home_view import SEE_ALL  # noqa: E402
 from ui.search_page import SearchPage  # noqa: E402
 
@@ -55,6 +56,11 @@ def test_trending_and_this_season_open_browse_and_your_own_rows_dont():
 
 def test_genre_chips_are_the_designs_ten_of_anilists_genres():
     assert set(GENRE_CHIPS) <= set(GENRES) and len(GENRE_CHIPS) == 10
+
+
+def test_more_genres_are_anilists_other_eight():
+    assert len(MORE_GENRES) == 8 and set(MORE_GENRES) == set(GENRES) - set(GENRE_CHIPS)
+    assert "Ecchi" in MORE_GENRES
 
 
 @pytest.mark.parametrize("query, labels", [
@@ -251,6 +257,53 @@ def test_each_picker_changes_the_anilist_request(ctx, page):
     assert pump(lambda: len(sent) == 11)
     assert sent[-1]["sort"] == ["SCORE_DESC"] and "year" not in sent[-1]
     assert model.get("yearLabel") == "Year: Any"
+
+
+def test_more_menu_lists_the_eight_genres_outside_the_chips(ctx, page):
+    model = page.model
+    ctx.set_pref("hide_mature", False)
+    model.moreMenu(0, 0)
+    actions = model.last_menu.actions()
+    assert [a.text() for a in actions] == [genre_label(g) for g in MORE_GENRES]
+    assert all(a.isCheckable() and not a.isChecked() for a in actions)
+    assert "Ecchi" in [a.text() for a in actions]
+    ctx.set_pref("hide_mature", True)
+    model.moreMenu(0, 0)
+    actions = model.last_menu.actions()
+    assert [a.text() for a in actions] == [genre_label(g) for g in MORE_GENRES if g != "Ecchi"]
+    assert len(actions) == 7 and "Ecchi" not in [a.text() for a in actions]
+
+
+def test_more_genre_changes_the_request_the_chip_and_any_genre_clears_it(ctx, page):
+    sent = asked(ctx)
+    page.open_origin(origin("trending"))
+    assert pump(lambda: len(sent) == 1)
+    model = page.model
+    more = page.rootObject().findChild(QQuickItem, "more")
+    assert model.get("moreLabel") == "More" and model.get("moreOn") is False
+    ctx.set_pref("hide_mature", False)
+    model.moreMenu(0, 0)
+    choose_from(model.last_menu, "Horror")
+    assert model.get("moreLabel") == "More · 1" and model.get("moreOn") is True
+    assert model.get("genres") == ["Horror"]
+    assert pump(lambda: more.property("text") == "More · 1" and more.property("on"))
+    assert pump(lambda: len(sent) == 2)
+    assert sent[-1].get("genres") == ["Horror"]
+    model.moreMenu(0, 0)
+    assert [a.text() for a in model.last_menu.actions() if a.isChecked()] == ["Horror"]
+    choose_from(model.last_menu, "Thriller")
+    assert model.get("moreLabel") == "More · 2" and model.get("moreOn") is True
+    assert model.get("genres") == ["Horror", "Thriller"]
+    assert pump(lambda: len(sent) == 3)
+    assert sent[-1].get("genres") == ["Horror", "Thriller"]
+    model.moreMenu(0, 0)
+    assert [a.text() for a in model.last_menu.actions() if a.isChecked()] == ["Horror", "Thriller"]
+    model.anyGenre()
+    assert model.get("moreLabel") == "More" and model.get("moreOn") is False
+    assert model.get("genres") == []
+    assert pump(lambda: not more.property("on") and more.property("text") == "More")
+    assert pump(lambda: len(sent) == 4)
+    assert "genres" not in sent[-1]
 
 
 def test_quick_choices_ask_anilist_once_for_the_last_of_them(ctx, page):

@@ -27,7 +27,7 @@ from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QMenu
 from shiboken6 import isValid
 
-from core.anilist import AniListBusy, AniListError, Media, current_season
+from core.anilist import GENRES, AniListBusy, AniListError, Media, current_season
 
 from . import theme
 from .holiday_package import HolidayPackage, theme_tokens
@@ -41,6 +41,8 @@ from .show_view import ShowPictures
 # Browse.html's genre chips, in its order: ten of AniList's GENRES (core/anilist.py)
 GENRE_CHIPS = ("Action", "Adventure", "Comedy", "Drama", "Fantasy", "Mystery", "Romance", "Sci-Fi", "Slice of Life",
                "Sports")
+MORE_GENRES = tuple(g for g in GENRES if g not in GENRE_CHIPS)
+ADULT_GENRES = frozenset({"Ecchi"})
 BROWSE_SORTS = [(label, value) for label, value in SORTS if value]     # no "Best match": nothing is typed
 PLACEHOLDERS = 16          # two rows of 8 hold the grid's shape while AniList answers
 CHOICE_WAIT_MS = 300       # a choice asks AniList once no other came this long after it
@@ -99,6 +101,11 @@ def picker_labels(q: BrowseQuery) -> tuple[str, str, str]:
     fmt = next((label for label, value in FORMATS if value and value == q.format), "Any")
     sort = next((label for label, value in BROWSE_SORTS if value == q.sort), q.sort)
     return f"Year: {q.year or 'Any'}", f"Format: {fmt}", f"Sort: {sort}"
+
+
+def more_genres(hide_mature: bool) -> tuple[str, ...]:
+    """The eight genres outside the chips, minus Ecchi while Hide 18+ shows is on."""
+    return tuple(g for g in MORE_GENRES if not (hide_mature and g in ADULT_GENRES))
 
 
 # -- AniList's answer, pure -----------------------------------------------------------------------------
@@ -185,6 +192,8 @@ class BrowseModel(ViewState):
     message, messageChanged = _prop("message", str, "")
     retry, retryChanged = _prop("retry", bool, False)
     hiddenNote, hiddenNoteChanged = _prop("hiddenNote", str, "")   # "2 results hidden by your 18+ setting"
+    moreLabel, moreLabelChanged = _prop("moreLabel", str, "More")
+    moreOn, moreOnChanged = _prop("moreOn", bool, False)
     tokens, tokensChanged = _prop("tokens", "QVariantMap", theme_tokens(None, "#FF7A3D"))
 
     def _genre_chips(self) -> list:
@@ -252,10 +261,12 @@ class BrowseModel(ViewState):
         view = browse_view(self.remote, hiding(self.ctx))
         self.cards.set_items(list(view.cards))
         year, fmt, sort = picker_labels(q)
+        more = sum(1 for g in q.genres if g in MORE_GENRES)
         for name, value in (("genres", sorted(q.genres)), ("season", q.season or ""), ("yearLabel", year),
                             ("formatLabel", fmt), ("sortLabel", sort), ("placeholders", view.placeholders),
                             ("message", view.message), ("retry", view.retry),
-                            ("hiddenNote", hidden_note(view.hidden))):
+                            ("hiddenNote", hidden_note(view.hidden)),
+                            ("moreLabel", f"More · {more}" if more else "More"), ("moreOn", bool(more))):
             self.set(name, value)
 
     # -- what you did ------------------------------------------------------------------------------
@@ -284,6 +295,16 @@ class BrowseModel(ViewState):
     def sortMenu(self, x: float, y: float) -> None:
         self._menu(BROWSE_SORTS, self.query.sort, "sort", x, y)
 
+    @Slot(float, float)
+    def moreMenu(self, x: float, y: float) -> None:
+        menu = QMenu(self.host)
+        for genre in more_genres(hiding(self.ctx)):
+            action = menu.addAction(genre_label(genre))
+            action.setCheckable(True)
+            action.setChecked(genre in self.query.genres)
+            action.triggered.connect(lambda _c=False, g=genre: self.toggleGenre(g))
+        self._show(menu, x, y)
+
     def _menu(self, options, current, field: str, x: float, y: float) -> None:
         menu = QMenu(self.host)
         for label, value in options:
@@ -291,6 +312,9 @@ class BrowseModel(ViewState):
             action.setCheckable(True)
             action.setChecked(value == current)
             action.triggered.connect(lambda _c=False, v=value: self.choose(replace(self.query, **{field: v})))
+        self._show(menu, x, y)
+
+    def _show(self, menu: QMenu, x: float, y: float) -> None:
         self.last_menu = menu
         if not self.menu_test:
             menu.exec(self.host.mapToGlobal(QPoint(round(x), round(y))))
