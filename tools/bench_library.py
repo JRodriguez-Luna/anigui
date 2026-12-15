@@ -1,8 +1,11 @@
-"""Time the 3.0 Library (ui/library_view.QuickLibraryPage) with 500 shows of yours.
+"""Time the 3.0 Library (ui/library_view.QuickLibraryPage) and 3.0 Stats (ui/stats_view.QuickStatsPage:
+Numbers | History) with 500 shows of yours.
 
     .venv/bin/python tools/bench_library.py switch [--shows 500] [--runs 10]
     .venv/bin/python tools/bench_library.py scroll [--shows 500] [--speed 1500]
     .venv/bin/python tools/bench_library.py idle [--shows 500] [--seconds 10]
+    .venv/bin/python tools/bench_library.py history [--shows 500] [--runs 10]
+    .venv/bin/python tools/bench_library.py history-idle [--shows 500] [--seconds 10]
 
 Everything runs on the test fixtures (tests/ui_fakes.py: generated pictures, no network) in a new
 temporary folder; your own AniGUI data and settings are never read. The window is real and visible
@@ -12,17 +15,25 @@ hides).
 What is measured:
 - switch: from asking until Library's next frame is painted into the window. "open Library": the
   top bar's Library tab from Home (the first time also makes the page; that one is reported apart).
-  "chip": each chip in turn (All, Saved, your 5 lists). "sort" and "filter": a sort chosen, a genre
-  ticked. Each frame is checked to show the cards that the chip, sort or filter should. Also: reading
-  your shows from the store (and the SQL statements that takes).
+  "chip": each chip in turn (All, Saved, your 5 lists; "+" opens a window, so it isn't timed). "sort"
+  and "filter": a sort chosen; a genre, one of your tags, "Downloaded on this Mac", a tag and a genre
+  together, then none. Each frame is checked to show the cards that the chip, sort or filter should.
+  Also: reading your shows from the store (and the SQL statements that takes).
 - scroll: All's grid moved down to its end and back twice at a steady speed, once per screen refresh
   as a trackpad moves it; the interval between frames Qt Quick rendered.
 - idle: process CPU time / wall time, and frames drawn by Library, with Library open and still.
+- history: Stats from Home on History (the first time also makes the page and History; reported
+  apart), then the Numbers | History switch both ways: from the click until the view's next frame
+  is painted into the window (Numbers is today's Stats: its first paint; its numbers come from a
+  background job, timed apart). Each History frame is checked to hold every timeline row and moment.
+  Also: reading History from the store.
+- history-idle: CPU and frames with Stats open and still, on History and on Numbers.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import os
 import statistics
 import sys
@@ -46,9 +57,9 @@ LISTS = ("Watching", "Plan to watch", "Completed", "On hold", "Dropped")       #
 
 def parse() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("mode", choices=("switch", "scroll", "idle"))
+    p.add_argument("mode", choices=("switch", "scroll", "idle", "history", "history-idle"))
     p.add_argument("--shows", type=int, default=500, help="how many of your shows")
-    p.add_argument("--runs", type=int, default=10, help="switch: times round every chip, the first untimed")
+    p.add_argument("--runs", type=int, default=10, help="switch, history: times round every case, the first untimed")
     p.add_argument("--speed", type=float, default=1500.0, help="scroll: px a second")
     p.add_argument("--seconds", type=float, default=10.0, help="idle: how long to watch")
     return p.parse_args()
@@ -76,13 +87,23 @@ def spread(values: list[float]) -> list[str]:
         if values else ["–", "–", "–", "0"]
 
 
+TAGS = ("cozy", "rewatch", "with friends", "comfort", "hype", "slow burn")
+MOMENTS = 60
+
+
 def fill(ctx, count: int) -> None:
     """Your shows, every one with AniList's details kept: one in five each watched part way, watched
-    several episodes, saved, in one of your lists (as an AniList import makes them), rated. One in
-    seven is 18+. Every show is also in one of the lists, so each chip has about a fifth of them."""
+    several episodes (its episode list saved, as playing saves it), saved, in one of your lists (as an
+    AniList import makes them), rated. One in seven is 18+, one in three has one of your tags, one in
+    ten an episode on this Mac. Eight in ten are also in one of the lists, so each chip has about a
+    sixth of them; the other two are watched, nothing else (All lists them, as 3.0 Search does). Then
+    90 days of history: what you did spread over them, a day of watching for each watched show, and
+    60 moments with their frames."""
     from core.anilist import Media
     store = ctx.store
     lists = [store.create_list(name) for name in LISTS]
+    frames = Path(os.environ["ANIGUI_HOME"]) / "frames"
+    frames.mkdir(exist_ok=True)
     for i in range(count):
         title = f"{ADJECTIVES[i % len(ADJECTIVES)]} {NOUNS[i // len(ADJECTIVES) % len(NOUNS)]}"
         if i >= len(ADJECTIVES) * len(NOUNS):
@@ -101,13 +122,32 @@ def fill(ctx, count: int) -> None:
         elif kind == 1:
             for ep in range(1, 1 + i % episodes):
                 store.mark_watched(anime_id, str(ep))
+            store.save_episodes(anime_id, [(str(n), f"{anime_id}-{n}", None) for n in range(1, episodes + 1)])
         elif kind == 2:
             store.set_in_library(anime_id, True)
         elif kind == 4:
             store.set_rating(anime_id, 1 + i % 10)
-        store.add_to_list(lists[i % len(lists)], anime_id)
+        if i % 10 not in (5, 6):                    # (those two you've only watched)
+            store.add_to_list(lists[i % len(lists)], anime_id)
         if i % 7 == 0:
             store.set_maturity(anilist_id, True, ("Nudity",))
+        if i % 3 == 0:
+            store.set_tags(anime_id, [TAGS[i % len(TAGS)]])
+        if i % 10 == 3:
+            video = frames / f"{anime_id}-1.mp4"
+            video.write_bytes(b"\0")
+            store.add_download(anime_id, "1", str(video), None, None, 1)
+        if kind in (0, 1):
+            store.log_watch(anime_id, "1", 1400, dt.date.today() - dt.timedelta(days=i % 90))
+    from PySide6.QtGui import QColor, QImage
+    for k in range(MOMENTS):
+        path = frames / f"moment-{k}.jpg"
+        img = QImage(640, 360, QImage.Format.Format_RGB32)
+        img.fill(QColor(f"#{(k * 2654435761) % 0xFFFFFF:06x}"))
+        img.save(str(path), "JPG", 85)
+        store.add_moment(f"bench-{k * 7 % count}", str(1 + k % 12), 60.0 * (k + 1), str(path))
+    with store._tx() as c:                          # what you did, spread over the last 90 days
+        c.execute("UPDATE events SET at = at - (rowid % 90) * 86400 - (rowid % 13) * 3600")
 
 
 def window():
@@ -147,25 +187,36 @@ def cpu_seconds() -> float:
 
 
 class Painted:
-    """Times from an action to Library's next frame painted into the window."""
+    """Times from an action to a page's next frame painted into the window: a Qt Quick view's once it
+    has rendered one, any other widget's next paint (`pages`: each page that can be the one painted)."""
 
-    def __init__(self, page) -> None:
+    def __init__(self, *pages) -> None:
         from PySide6.QtCore import QEvent, QEventLoop, QObject, Qt, QTimer
-        self.page, self.t0, self.rendered, self.painted = page, 0.0, None, None
+        from PySide6.QtQuickWidgets import QQuickWidget
+        self.t0, self.rendered, self.painted = 0.0, None, None
         self.loop = QEventLoop()
         self.guard = QTimer(singleShot=True, interval=2000)
         self.guard.timeout.connect(self.loop.quit)
         outer = self
 
         class Paints(QObject):
+            def __init__(self, quick: bool) -> None:
+                super().__init__()
+                self.quick = quick
+
             def eventFilter(self, _obj, event):
-                if event.type() == QEvent.Type.Paint and outer.rendered is not None and outer.painted is None:
+                if event.type() == QEvent.Type.Paint and outer.t0 and outer.painted is None and (
+                        outer.rendered is not None or not self.quick):
                     outer.painted = time.perf_counter()
                     outer.loop.quit()
                 return False
-        self.filter = Paints()
-        page.installEventFilter(self.filter)
-        page.quickWindow().afterRendering.connect(self._rendered, Qt.ConnectionType.DirectConnection)
+        self.filters = []
+        for page in pages:
+            quick = isinstance(page, QQuickWidget)
+            self.filters.append(Paints(quick))
+            page.installEventFilter(self.filters[-1])
+            if quick:
+                page.quickWindow().afterRendering.connect(self._rendered, Qt.ConnectionType.DirectConnection)
 
     def _rendered(self) -> None:
         if self.t0 and self.rendered is None:
@@ -194,8 +245,10 @@ def store_reads(ctx) -> None:
     ctx.store.your_shows(locked=True)
     ctx.store.list_members()
     conn.set_trace_callback(None)
+    from ui.search_view import up_next_ids
     parts: dict[str, list[float]] = {"your_shows (SQL)": [], "list_members (SQL)": [], "lists (SQL)": [],
-                                     "kept AniList details (SQL + JSON)": [], "refresh, all of it": []}
+                                     "kept AniList details (SQL + JSON)": [], "saved episode lists (SQL + JSON)": [],
+                                     "downloads (SQL + a file check each)": [], "refresh, all of it": []}
     page = ctx.win.quick_library
     for _ in range(20):
         t0 = time.perf_counter()
@@ -207,9 +260,13 @@ def store_reads(ctx) -> None:
         t3 = time.perf_counter()
         ctx.catalog.kept_media_many(o.show.anilist_id for o in shows)
         t4 = time.perf_counter()
-        page.refresh()
+        ctx.catalog.saved_episodes_many(up_next_ids(shows))
         t5 = time.perf_counter()
-        for name, s in zip(parts, ((t1 - t0), (t2 - t1), (t3 - t2), (t4 - t3), (t5 - t4))):
+        [d for d in ctx.store.downloads() if d.present]
+        t6 = time.perf_counter()
+        page.refresh()
+        t7 = time.perf_counter()
+        for name, s in zip(parts, (t1 - t0, t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5, t7 - t6)):
             parts[name].append(s * 1000)
     print(f"\nreading Library from the store: {len(shows)} shows, {len(statements)} SQL statements for the two "
           f"queries, 20 runs (ms)\n")
@@ -239,7 +296,8 @@ def run_switch() -> None:
                                          hiding(ctx), model.list_id, model.sort, model.filters))
         return [c.key for c in view.cards]
 
-    timed: dict[str, list[float]] = {"open Library (from Home)": [], "chip": [], "sort": [], "filter": []}
+    timed: dict[str, list[float]] = {"open Library (from Home)": [], "chip": [], "sort": [], "filter": [],
+                                     "filter: your tag": [], "filter: downloaded": [], "filter: tag and genre": []}
     handled: dict[str, list[float]] = {k: [] for k in timed}
     wrong = missing = 0
     chips = [c.key for c in page.chips.items if c.kind != "new"]       # ("+" opens a window: not a switch)
@@ -250,6 +308,11 @@ def run_switch() -> None:
         cases += [("sort", None, lambda s=s: model.set_sort(s)) for s in sorts]
         cases += [("filter", None, lambda g=g: model.set_filters(Filters().toggled("genre", g)))
                   for g in ("Action", "Drama", "Fantasy")]
+        cases += [("filter: your tag", None, lambda t=t: model.set_filters(Filters().toggled_tag(t)))
+                  for t in ("cozy", "hype")]
+        cases += [("filter: downloaded", None, lambda: model.set_filters(Filters(downloaded=True)))]
+        cases += [("filter: tag and genre", None,
+                   lambda: model.set_filters(Filters().toggled_tag("rewatch").toggled("genre", "Comedy")))]
         cases += [("filter", None, lambda: model.set_filters(Filters()))]
         for name, before, action in cases:
             if before:
@@ -349,8 +412,12 @@ def run_idle() -> None:
     page.quickWindow().afterRendering.connect(lambda: frames.__setitem__(0, frames[0] + 1),
                                               Qt.ConnectionType.DirectConnection)
     rows = []
+    from ui.library_view import Filters
     for case, setup in (("All", lambda: None), ("a list", lambda: page.model.choose(page.chips.items[2].key)),
-                        ("a filter on", lambda: page.model.set_filters(page.model.filters.toggled("genre", "Action")))):
+                        ("a filter on", lambda: page.model.set_filters(page.model.filters.toggled("genre", "Action"))),
+                        ("a tag and downloaded on", lambda: page.model.set_filters(
+                            Filters(downloaded=True).toggled_tag("cozy"))),
+                        ("the Filter panel open", page.model.toggleFilter)):
         setup()
         pump(2.0)
         frames[0] = 0
@@ -363,5 +430,123 @@ def run_idle() -> None:
     ctx.shutdown()
 
 
+# -- Stats: Numbers | History ----------------------------------------------------------------------------------
+
+def history_reads(ctx) -> None:
+    from ui.history_view import HistoryState, history_view
+    store = ctx.store
+    parts: dict[str, list[float]] = {"timeline (SQL)": [], "moments (SQL)": [], "history_view()": [],
+                                     "refresh, all of it": []}
+    history = ctx.win.quick_stats.history
+    for _ in range(20):
+        t0 = time.perf_counter()
+        events = tuple(store.timeline())
+        t1 = time.perf_counter()
+        moments = tuple(store.moments())
+        t2 = time.perf_counter()
+        history_view(HistoryState(events, moments, dt.date.today()))
+        t3 = time.perf_counter()
+        history.refresh()
+        t4 = time.perf_counter()
+        for name, s in zip(parts, (t1 - t0, t2 - t1, t3 - t2, t4 - t3)):
+            parts[name].append(s * 1000)
+    print(f"\nreading History from the store: {len(events)} timeline entries, {len(moments)} moments, 20 runs (ms)\n")
+    table([[name, *spread(values)[:3]] for name, values in parts.items()], ["part", "median", "p95", "max"])
+
+
+def run_history() -> None:
+    from ui.history_view import HistoryState, history_view
+    ctx, win = window()
+    ctx.win = win
+    t0 = time.perf_counter()
+    win.open_stats(view="history")
+    made = (time.perf_counter() - t0) * 1000
+    stats = win.quick_stats
+    history = stats.history
+    pump(2.0)                                           # the first pictures made, every fade over
+    t0 = time.perf_counter()
+    stats.buttons["numbers"].click()
+    numbers_made = (time.perf_counter() - t0) * 1000
+    numbers = stats.numbers
+    computed: list[float] = []
+    numbers.stats = None
+    began = [0.0]
+    real_show = numbers._show
+
+    def show(st):
+        real_show(st)
+        if began[0]:
+            computed.append((time.perf_counter() - began[0]) * 1000)
+    numbers._show = show
+    pump(2.0)
+    timer = Painted(history, numbers.viewport())
+    history_reads(ctx)
+
+    def history_right() -> bool:
+        view = history_view(HistoryState(tuple(ctx.store.timeline()), tuple(ctx.store.moments()), dt.date.today(),
+                                         frozenset(win._hidden_ids())))
+        return (stats.stack.currentWidget() is history and [r.key for r in history.timeline.items] ==
+                [r.key for r in view.rows] and [c.key for c in history.moments.items] == [c.key for c in view.moments])
+
+    timed: dict[str, list[float]] = {"open Stats on History (from Home)": [], "Numbers → History": [],
+                                     "History → Numbers (first paint)": []}
+    handled: dict[str, list[float]] = {k: [] for k in timed}
+    wrong = missing = 0
+    for run in range(ARGS.runs):
+        cases = [("open Stats on History (from Home)", lambda: (win.open_tab("home"), pump(0.3)),
+                  lambda: win.open_stats(view="history"), history_right),
+                 ("History → Numbers (first paint)", None, lambda: stats.buttons["numbers"].click(),
+                  lambda: stats.stack.currentWidget() is numbers),
+                 ("Numbers → History", None, lambda: stats.buttons["history"].click(), history_right)]
+        for name, before, action, right in cases:
+            if before:
+                before()
+            began[0] = time.perf_counter() if name.startswith("History → Numbers") else 0.0
+            result = timer.time(action)
+            if not right():
+                wrong += 1
+            elif result is None:
+                missing += 1
+            elif run:
+                handled[name].append(result[0])
+                timed[name].append(result[1])
+            pump(0.4)
+    rate = history.screen().refreshRate() or 60.0
+    print(f"\nhistory: {ARGS.runs - 1} timed passes (one untimed first), {ARGS.shows} of your shows; {wrong} frames "
+          f"showed the wrong view or rows, {missing} drew no frame within 2 s; screen {rate:.0f} Hz. The first Stats "
+          f"open made the page and History: {made:.0f} ms; the first Numbers: {numbers_made:.0f} ms\n")
+    table([[name, *spread(handled[name])[:1], *spread(values)] for name, values in timed.items()],
+          ["action → (ms)", "handled", "painted median", "p95", "max", "n"])
+    allp = [v for values in timed.values() for v in values]
+    print(f"  painted within 100 ms: {sum(1 for v in allp if v <= 100)} of {len(allp)}")
+    print(f"  Numbers' figures in (its background job, from the click): median {statistics.median(computed):.0f} ms, "
+          f"max {max(computed):.0f} ms, {len(computed)} runs" if computed else "  Numbers' figures: none came")
+    ctx.shutdown()
+
+
+def run_history_idle() -> None:
+    from PySide6.QtCore import Qt
+    ctx, win = window()
+    win.open_stats(view="history")
+    stats = win.quick_stats
+    pump(4.0)
+    frames = [0]
+    stats.history.quickWindow().afterRendering.connect(lambda: frames.__setitem__(0, frames[0] + 1),
+                                                       Qt.ConnectionType.DirectConnection)
+    rows = []
+    for case, setup in (("History", lambda: None), ("Numbers", lambda: stats.show_view("numbers"))):
+        setup()
+        pump(3.0)
+        frames[0] = 0
+        c0, t0 = cpu_seconds(), time.perf_counter()
+        pump(ARGS.seconds)
+        wall = time.perf_counter() - t0
+        rows.append([case, f"{(cpu_seconds() - c0) / wall * 100:.1f}", frames[0]])
+    print(f"\nhistory-idle: Stats open and still, {ARGS.seconds:.0f} s each, {ARGS.shows} of your shows, {W}×{H}\n")
+    table(rows, ["case", "CPU %", "History frames"])
+    ctx.shutdown()
+
+
 if __name__ == "__main__":
-    {"switch": run_switch, "scroll": run_scroll, "idle": run_idle}[ARGS.mode]()
+    {"switch": run_switch, "scroll": run_scroll, "idle": run_idle, "history": run_history,
+     "history-idle": run_history_idle}[ARGS.mode]()
