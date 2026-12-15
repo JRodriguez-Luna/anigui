@@ -8,14 +8,16 @@ Three layers, as on Search (ui/search_view.py):
   first choices), the Remote state of AniList's answer (Loading, Shown, Failed) with answered(), and
   browse_view() for what the page shows.
 - BrowseModel and a HomeCardsModel: what ui/qml/Browse.qml binds to. A choice asks AniList the way
-  today's Search filters do (AniListClient.browse, the same arguments); a reply counts only while
-  its choices are still the ones on show. Year, Format and Sort are native menus, as Library's.
+  today's Search filters do (AniListClient.browse, the same arguments). Each request has a ticket,
+  and only the answer to the request being waited for counts. Year, Format and Sort are native
+  menus, as Library's.
 - QuickBrowsePage: the QQuickWidget, made the first time a See all opens it.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 from dataclasses import dataclass, replace
 
 from PySide6.QtCore import Property, QPoint, QTimer, QUrl, Signal, Slot
@@ -99,17 +101,20 @@ def picker_labels(q: BrowseQuery) -> tuple[str, str, str]:
 
 @dataclass(frozen=True)
 class Loading:
+    ticket: int                        # this request's: the same choices asked again get a new one
     query: BrowseQuery
 
 
 @dataclass(frozen=True)
 class Shown:
+    ticket: int
     query: BrowseQuery
     results: tuple[Media, ...]
 
 
 @dataclass(frozen=True)
 class Failed:
+    ticket: int
     query: BrowseQuery
     message: str                       # AniList's own words: kept, never shown
 
@@ -118,8 +123,9 @@ Remote = Loading | Shown | Failed
 
 
 def answered(remote: Remote, reply: Shown | Failed) -> Remote:
-    """A reply counts only while its choices are the ones being waited for; any other is stale."""
-    return reply if remote == Loading(reply.query) else remote
+    """A reply counts only while its request is the one being waited for; any other is stale, even
+    one for the same choices asked earlier."""
+    return reply if isinstance(remote, Loading) and remote.ticket == reply.ticket else remote
 
 
 # -- the page, pure ---------------------------------------------------------------------------------------
@@ -180,6 +186,7 @@ class BrowseModel(ViewState):
         super().__init__(host)
         self.ctx, self.cards, self.host = ctx, cards, host
         self.remote: Remote | None = None
+        self._tickets = itertools.count(1)
         self.package: HolidayPackage | None = None
         self.menu_test = False                         # tests: build menus without showing them
         self.last_menu: QMenu | None = None
@@ -201,10 +208,11 @@ class BrowseModel(ViewState):
         choices again ask nothing, unless they failed (Try again)."""
         if isinstance(self.remote, (Loading, Shown)) and self.remote.query == query:
             return
-        self.remote = Loading(query)
+        ticket = next(self._tickets)
+        self.remote = Loading(ticket, query)
         self.ctx.runner.submit(self.ctx.catalog.anilist.browse, **query.request(),
-                               on_done=lambda items: self._answered(Shown(query, tuple(items))),
-                               on_error=lambda message: self._answered(Failed(query, message)))
+                               on_done=lambda items: self._answered(Shown(ticket, query, tuple(items))),
+                               on_error=lambda message: self._answered(Failed(ticket, query, message)))
         self._render()
 
     def _answered(self, reply: Shown | Failed) -> None:

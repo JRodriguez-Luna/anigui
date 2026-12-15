@@ -65,24 +65,27 @@ def test_the_pickers_say_what_is_chosen(query, labels):
     assert picker_labels(query) == labels
 
 
-def test_a_reply_counts_only_while_its_choices_are_the_ones_on_show():
+def test_a_reply_counts_only_while_its_request_is_the_one_waited_for():
     old, new = BrowseQuery(), BrowseQuery(genres=frozenset({"Action"}))
-    waiting = Loading(new)
-    assert answered(waiting, Shown(old, (media(1),))) is waiting
-    assert answered(waiting, Failed(old, "AniList error (HTTP 500)")) is waiting
-    assert answered(waiting, Shown(new, (media(2),))) == Shown(new, (media(2),))
-    shown = Shown(new, (media(2),))
-    assert answered(shown, Shown(new, (media(3),))) is shown                 # (already answered)
+    waiting = Loading(2, new)
+    assert answered(waiting, Shown(1, old, (media(1),))) is waiting
+    assert answered(waiting, Failed(1, old, "AniList error (HTTP 500)")) is waiting
+    assert answered(waiting, Shown(2, new, (media(2),))) == Shown(2, new, (media(2),))
+    again = Loading(3, old)                                                  # the old choices, asked again
+    assert answered(again, Failed(1, old, "AniList error (HTTP 500)")) is again
+    assert answered(again, Shown(3, old, (media(1),))) == Shown(3, old, (media(1),))
+    shown = Shown(2, new, (media(2),))
+    assert answered(shown, Shown(2, new, (media(3),))) is shown              # (already answered)
 
 
 def test_placeholders_hold_the_grid_while_anilist_answers():
-    view = browse_view(Loading(BrowseQuery()), True)
+    view = browse_view(Loading(1, BrowseQuery()), True)
     assert (view.cards, view.placeholders, view.message) == ((), PLACEHOLDERS, "")
     assert PLACEHOLDERS == 16                                                 # Browse.png's two rows of 8
 
 
 def test_results_are_posters_with_format_and_year():
-    view = browse_view(Shown(BrowseQuery(), (media(1), media(2, "MOVIE", 2025), media(3, "ONA", None))), True)
+    view = browse_view(Shown(1, BrowseQuery(), (media(1), media(2, "MOVIE", 2025), media(3, "ONA", None))), True)
     assert [(c.key, c.title, c.subtitle) for c in view.cards] == [
         ("anilist:1", "Show 1", "TV · 2026"), ("anilist:2", "Show 2", "Movie · 2025"), ("anilist:3", "Show 3", "ONA")]
     assert view.placeholders == 0 and view.message == "" and view.cards[0].item == media(1)
@@ -90,18 +93,18 @@ def test_results_are_posters_with_format_and_year():
 
 def test_18_plus_shows_are_hidden_and_counted_while_the_setting_is_on():
     results = (media(1), media(2, adult=True), media(3, adult=True))
-    on = browse_view(Shown(BrowseQuery(), results), True)
+    on = browse_view(Shown(1, BrowseQuery(), results), True)
     assert [c.key for c in on.cards] == ["anilist:1"] and on.hidden == 2
-    off = browse_view(Shown(BrowseQuery(), results), False)
+    off = browse_view(Shown(1, BrowseQuery(), results), False)
     assert [(c.key, c.mature) for c in off.cards] == [("anilist:1", False), ("anilist:2", True), ("anilist:3", True)]
     assert off.hidden == 0
-    every = browse_view(Shown(BrowseQuery(), results[1:]), True)
+    every = browse_view(Shown(1, BrowseQuery(), results[1:]), True)
     assert every.cards == () and every.message == ALL_HIDDEN and every.hidden == 2
 
 
 def test_nothing_found_and_failure_say_so_plainly():
-    assert browse_view(Shown(BrowseQuery(), ()), True).message == NOTHING
-    failed = browse_view(Failed(BrowseQuery(), "AniList error (HTTP 500)"), True)
+    assert browse_view(Shown(1, BrowseQuery(), ()), True).message == NOTHING
+    failed = browse_view(Failed(1, BrowseQuery(), "AniList error (HTTP 500)"), True)
     assert (failed.message, failed.retry, failed.cards) == (UNREACHABLE, True, ())
     assert "HTTP" not in UNREACHABLE and "AniList" in UNREACHABLE
 
@@ -254,16 +257,21 @@ class HeldAniList:
 
     def __init__(self, ctx) -> None:
         self.calls: list[tuple[dict, threading.Event]] = []
+        self.failing: set[int] = set()
         self.real = ctx.catalog.anilist.browse
         ctx.catalog.anilist.browse = self.browse
 
     def browse(self, **kwargs):
-        gate = threading.Event()
+        n, gate = len(self.calls), threading.Event()
         self.calls.append((kwargs, gate))
         gate.wait(5)
+        if n in self.failing:
+            raise AniListError("AniList error (HTTP 500)")
         return self.real(**kwargs)
 
-    def release(self, n: int) -> None:
+    def release(self, n: int, fail: bool = False) -> None:
+        if fail:
+            self.failing.add(n)
         self.calls[n][1].set()
 
 
@@ -284,6 +292,27 @@ def test_a_reply_to_older_choices_never_replaces_a_newer_one(ctx, page):
     pump(timeout=0.3)
     assert titles(page) == drama and page.model.get("placeholders") == 0
     assert pump(lambda: drawn(page) == sorted(drama)) and placeholders_drawn(page) == 0
+
+
+def test_back_to_earlier_choices_shows_the_newest_answer_though_the_first_fails_late(ctx, page):
+    """Trending → Drama → Trending again: three requests, two of them for the same choices. The
+    first failing after the third was sent must not stand in for the third's answer."""
+    held = HeldAniList(ctx)
+    page.open_origin(origin("trending"))                                 # request 1
+    assert pump(lambda: len(held.calls) == 1)
+    page.model.toggleGenre("Drama")                                      # request 2
+    assert pump(lambda: len(held.calls) == 2)
+    page.model.toggleGenre("Drama")                                      # Trending again: request 3
+    assert pump(lambda: len(held.calls) == 3)
+    held.release(0, fail=True)                                           # request 1 fails, late
+    pump(timeout=0.3)
+    assert page.model.get("message") == "" and page.model.get("placeholders") == PLACEHOLDERS
+    held.release(2)
+    assert pump(lambda: titles(page)[:3] == ["Starfall Academy", "The Lantern Keeper", "Ashen Blade"])
+    held.release(1)                                                      # Drama's answer, too late
+    ctx.runner.wait(2000)
+    pump(timeout=0.3)
+    assert titles(page)[:1] == ["Starfall Academy"] and page.model.get("genres") == []
 
 
 def test_choosing_while_shown_brings_placeholders_at_once(ctx, page):
