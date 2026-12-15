@@ -25,6 +25,11 @@ Then `v restart`.
 | `Library-More-filter-tag.png` | Library-More.png (panel) | Your tags › cozy: Starfall Academy and Tea House |
 | `Library-More-filter-year-menu.png` | Library-More.png (Year) | "Any year ▾" opens a menu of your shows' years; 2025 ticked reads "2025 ▾", "1 show · 2 filters on" |
 
+The three filter pictures were taken again after the review round, on the same seeded data (and a
+"Movie night" list, as before), when the genre chip became "Slice of life" as the design writes it
+(AniList says "Slice of Life"; what it filters by is unchanged). The Year menu picture is from the
+first run and still has "Slice of Life" in the panel behind the menu.
+
 Also checked in the run: Esc closes the panel; a click outside closes it; the grid behind changes
 as you tick. Typing an emoji list name through the skill crashed its key simulation (a Qt test-lib
 assert in `qasciikey.cpp`, the skill's own typing, not AniGUI), so the list was named in plain
@@ -47,7 +52,10 @@ the pictures above.
   over the episode list on disk). Two lines the wireframe doesn't have: "Caught up" when there's
   nothing left but AniList says the show is still airing (calling it Completed would be wrong), and
   "Episode 7 watched" when neither an episode list nor AniList's count is on disk to say what's
-  next (shows imported from ani-cli's history can be like that).
+  next (shows imported from ani-cli's history can be like that). With no episode list on disk,
+  AniList's count says what's next, and for an airing show only what has aired (its next episode
+  minus one): 9 of 12 aired and 9 watched reads "Caught up", never "Episode 10 next". After a half
+  episode (12.5, a recap) comes "Episode 13 next".
 - The bar sits inside the poster's rounded corners, as on Continue watching. It shows only when
   the total is known; with nothing watched it's the empty track.
 - Filter's Genre lists every genre your shows' kept details have (the wireframe shows six). Year,
@@ -76,19 +84,22 @@ this Mac, the watched ones' episode lists saved.
 
 `bench_library.py switch --shows 500 --runs 10`: 9 timed passes after an untimed one. Each frame
 was checked to show the cards the chip, sort or filter should: none was wrong, none was missing.
+Taken again after the review round (at `d260cff`; load average 2.9, the screen reported 120 Hz this
+time). The first run's medians, at 60 Hz, in brackets.
 
 | From asking to Library painted (ms) | Handled | Median | p95 | Max | Count |
 | --- | --- | --- | --- | --- | --- |
-| Library tab, from Home | 26.6 | 27.7 | 38.4 | 38.4 | 9 |
-| a chip | 14.7 | 18.3 | 21.8 | 23.0 | 63 |
-| a sort | 16.9 | 22.4 | 25.7 | 26.2 | 36 |
-| a genre filter | 16.8 | 20.5 | 23.5 | 24.7 | 36 |
-| one of your tags | 10.7 | 14.4 | 23.9 | 23.9 | 18 |
-| Downloaded on this Mac | 14.7 | 17.4 | 21.6 | 21.6 | 9 |
-| a tag and a genre | 8.7 | 12.5 | 14.0 | 14.0 | 9 |
+| Library tab, from Home | 24.7 | 27.4 (27.7) | 29.6 | 29.6 | 9 |
+| a chip | 15.1 | 18.3 (18.3) | 24.6 | 25.2 | 63 |
+| a sort | 16.9 | 21.6 (22.4) | 25.5 | 29.7 | 36 |
+| a genre filter | 17.1 | 20.6 (20.5) | 23.6 | 28.9 | 36 |
+| one of your tags | 8.9 | 13.7 (14.4) | 22.9 | 22.9 | 18 |
+| Downloaded on this Mac | 13.1 | 16.4 (17.4) | 26.6 | 26.6 | 9 |
+| a tag and a genre | 7.9 | 13.0 (12.5) | 14.0 | 14.0 | 9 |
 
-All 180 were painted within 100 ms. The first time Library opens it's made: 110 ms. The "+" chip
-opens a window, so it isn't a switch and isn't timed.
+All 180 were painted within 100 ms. The first time Library opens it's made: 119 ms (110 the first
+run). The "+" chip opens a window, so it isn't a switch and isn't timed. No measurable difference
+from the first run: the fixes don't touch these paths.
 
 Reading Library from the store, which Library does as it comes into view (that's why the Library
 tab takes longer than a chip), 20 runs:
@@ -119,15 +130,35 @@ own work 0.4 ms (p99 1.9). PR #27's run was on a 120 Hz screen (108 fps, 12 % of
 
 ### Idle CPU
 
-`bench_library.py idle --shows 500 --seconds 10`, Library open and still.
+`bench_library.py idle --shows 500 --seconds 10`, Library open and still (after the review round;
+the first run had 0.0 to 0.1 % too).
 
 | Case | CPU % | Library frames |
 | --- | --- | --- |
 | All | 0.0 | 0 |
-| a list | 0.1 | 0 |
-| a genre filter on | 0.1 | 0 |
-| a tag and downloads on | 0.0 | 0 |
+| a list | 0.0 | 0 |
+| a genre filter on | 0.0 | 0 |
+| a tag and downloads on | 0.1 | 0 |
 | the Filter panel open | 0.0 | 0 |
+
+### Idle CPU while a download makes progress
+
+`bench_library.py download-idle --shows 500 --seconds 10`: Library open and still while a fake
+download reports progress (20 times a second to the download manager, which tells the window at
+most 4 times a second, as for a real one; it told it 35 to 39 times in each 10 s). Before the
+review round (`80bb1f7`) and after (`d260cff`), taking turns, 5 runs each; median CPU % and range.
+
+| Case | Before | After | Library read your shows (before → after) |
+| --- | --- | --- | --- |
+| "Downloaded on this Mac" off | 0.4 (0.3 to 0.5) | 0.4 (0.3 to 0.5) | 0 → 0 |
+| "Downloaded on this Mac" on | 10.0 (9.8 to 10.3) | 1.1 (1.0 to 1.1) | 35 to 37 → 0 |
+
+Before, every progress report with the box ticked read all 500 shows again and redid the page
+(10 % of a core for the whole download). Now Library redoes itself only when the set of shows with
+an episode on this Mac changes. What's left over "off" is that check: it reads the downloads and
+looks for each one's file (50 here) on every report; a profile of the ticked run had nothing else
+from AniGUI's Python (0.23 ms a report measured offscreen; the rest of the 0.7 points isn't
+accounted for). No frame was drawn in either.
 
 ### Launch
 

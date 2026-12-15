@@ -36,8 +36,13 @@ Stats tab opened on Numbers never makes History, and the reverse.
 - The timeline uses today's words: "Saved it", "Rated it ★★★★", "Added to Watching", "Watched
   episodes 1, 2, 3" (the wireframe's "Saved", "Rated ★ 8"). It has no "Kept a moment" or "Finished
   the show" rows: today's timeline has neither (moments are on the right).
-- "Added to <a locked list>" isn't a row at all, whether or not you've opened the list (today's
-  2.x timeline still names it when the show is also in an open list).
+- "Added to <list>" is a row only while that name is one of your open lists. The timeline keeps
+  a list's name as it was when the show was added, so a list since locked (opened or not), renamed
+  or deleted isn't named (today's 2.x timeline still names a locked list when the show is also in
+  an open one).
+- Deleting a moment also deletes the copies History made of its frame (not 30 days later). A
+  frame asked for before mpv has written it (a moment kept while History is on show) is asked for
+  again every half second, five tries in all, so its card fills in.
 - Moments: the real frame; under it "Show · Ep 4" and "14:32 · click to watch from here", or your
   note in place of "click to watch from here". With no moments: today's words.
 - Pointing at a moment draws a hairline round its frame; pointing at a row fills it, as the
