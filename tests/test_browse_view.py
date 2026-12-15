@@ -518,6 +518,36 @@ def test_a_card_opens_the_show_page_and_back_returns_to_browse(win):
     assert win.stack.currentWidget() is win.quick_home
 
 
+class FakeTouchID:
+    def __init__(self, answer: bool) -> None:
+        self.answer, self.asked = answer, []
+
+    def available(self) -> bool:
+        return True
+
+    def ask(self, reason: str, done) -> None:
+        self.asked.append(reason)
+        done(self.answer)
+
+
+def test_an_18_plus_card_asks_the_18_plus_lock_first(win):
+    """Settings › Lock 18+ shows: an 18+ card from Browse asks Touch ID, as from anywhere else."""
+    new_look(win)
+    win.ctx.set_pref("hide_mature", False)
+    win.ctx.set_pref("lock_mature", True)
+    win.gate.backend = touch = FakeTouchID(False)
+    win.quick_home.seeAllRequested.emit("trending")
+    assert pump(lambda: "Pocket Dungeon Diaries" in titles(win.browse))
+    win.browse.model.open(f"anilist:{500 + ui_fakes.MATURE}")
+    assert pump(lambda: touch.asked == ["open 18+ shows"])
+    pump(timeout=0.3)
+    assert on_browse(win)                                                # refused: still on Browse
+    touch.answer = True
+    win.browse.model.open(f"anilist:{500 + ui_fakes.MATURE}")
+    assert pump(lambda: win.stack.currentWidget() is win.quick)
+    assert len(touch.asked) == 2
+
+
 def test_browse_takes_the_holiday_look(win):
     new_look(win)
     win.quick_home.seeAllRequested.emit("trending")
