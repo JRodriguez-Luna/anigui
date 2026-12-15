@@ -193,7 +193,7 @@ class HistoryModel(ViewState):
         row = self.moments.row_of(key)
         if row is None:
             return
-        self.last_menu = menu = moment_menu(self.host, self.ctx.store, self.moments.items[row].moment, self.refresh)
+        self.last_menu = menu = moment_menu(self.host, self.ctx, self.moments.items[row].moment, self.refresh)
         if not self.menu_test:
             menu.exec(QCursor.pos())
 

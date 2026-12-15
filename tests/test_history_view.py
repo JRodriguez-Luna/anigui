@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
+from PySide6.QtCore import QUrl  # noqa: E402
 from PySide6.QtGui import QColor, QImage  # noqa: E402
 from PySide6.QtQuick import QQuickItem  # noqa: E402
 
@@ -201,6 +202,22 @@ def test_a_moment_keeps_todays_menu_a_note_and_delete(ctx, view, monkeypatch):
     view.model.last_menu.actions()[1].trigger()
     assert [c.moment.anime_id for c in view.moments.items] == [TEA]
     assert not Path(starfall.frame).exists() and view.model.get("kept") == "1 kept"
+
+
+def test_deleting_a_moment_deletes_the_pictures_history_made_of_its_frame(ctx, view):
+    starfall = next(c for c in view.moments.items if c.moment.anime_id == STARFALL)
+    tea = next(c for c in view.moments.items if c.moment.anime_id == TEA)
+    made = {}
+    for card in (starfall, tea):
+        key = view.pictures.source_file(card.frame)
+        assert pump(lambda: view.pictures.file(key, 64, 36, 0).startswith("file://")
+                    and view.pictures.file(key, 128, 72, 40).startswith("file://"))
+        made[card.key] = [Path(QUrl(view.pictures.file(key, *size)).toLocalFile()) for size in ((64, 36, 0), (128, 72, 40))]
+    assert all(p.is_file() for paths in made.values() for p in paths)
+    view.model.momentMenu(starfall.key)
+    view.model.last_menu.actions()[1].trigger()
+    assert not any(p.exists() for p in made[starfall.key])
+    assert all(p.is_file() for p in made[tea.key])                 # another moment's stay
 
 
 # -- the page: Numbers | History -------------------------------------------------------------------------

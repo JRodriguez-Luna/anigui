@@ -267,7 +267,7 @@ class ShowPictures(QObject):
         super().__init__(parent)
         self.covers = images.covers
         self.runner = images.runner          # the picture threads (AppContext.shutdown stops them)
-        self.dir = images.covers.dir / "show"
+        self.dir = picture_dir(images)
         self._sources: dict[str, tuple[str, bool]] = {}    # key -> (url, blur)
         self._local: set[str] = set()                        # keys of pictures on this Mac (source_file)
         self._pending: set[Path] = set()
@@ -285,7 +285,7 @@ class ShowPictures(QObject):
         """source() for a picture AniGUI keeps on this Mac (a moment's frame): read, never fetched."""
         if not path:
             return ""
-        key = hashlib.sha1(path.encode("utf-8")).hexdigest()[:20] + "-file"
+        key = _file_key(path)
         self._sources[key] = (path, False)
         self._local.add(key)
         return key
@@ -311,6 +311,23 @@ class ShowPictures(QObject):
             self._failed.add(failed)
         else:
             self.ready.emit(key)
+
+
+def picture_dir(images: ImageLoader) -> Path:
+    """Where ShowPictures writes the pictures it prepares."""
+    return images.covers.dir / "show"
+
+
+def _file_key(path: str) -> str:
+    return hashlib.sha1(path.encode("utf-8")).hexdigest()[:20] + "-file"
+
+
+def forget_file(images: ImageLoader, path: str) -> None:
+    """A picture on this Mac was deleted (a moment's frame): the copies ShowPictures made of it, at
+    each size, go now rather than in 30 days."""
+    for copy in picture_dir(images).glob(_file_key(path) + "-*"):
+        with contextlib.suppress(OSError):
+            copy.unlink()
 
 
 def _prepare(covers, url: str, path: Path, w: int, h: int, blur: bool, radius: int, local: bool = False) -> None:

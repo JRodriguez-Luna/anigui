@@ -216,9 +216,9 @@ class MomentsView(QListView):
     openMoment = Signal(object)
     changed = Signal()
 
-    def __init__(self, store, parent=None) -> None:
+    def __init__(self, ctx: AppContext, parent=None) -> None:
         super().__init__(parent)
-        self.store = store
+        self.ctx = ctx
         self.model_ = QStandardItemModel(self)
         self.setModel(self.model_)
         self.setItemDelegate(MomentDelegate(self))
@@ -246,12 +246,14 @@ class MomentsView(QListView):
         index = self.indexAt(e.pos())
         if not index.isValid():
             return
-        moment_menu(self, self.store, index.data(ROLE), self.changed.emit).exec(e.globalPos())
+        moment_menu(self, self.ctx, index.data(ROLE), self.changed.emit).exec(e.globalPos())
 
 
-def moment_menu(parent, store, m, changed) -> QMenu:
-    """A moment's right-click menu (here and in 3.0's Stats › History): a note, or delete it.
-    `changed` is called once either is done."""
+def moment_menu(parent, ctx: AppContext, m, changed) -> QMenu:
+    """A moment's right-click menu (here and in 3.0's Stats › History): a note, or delete it
+    (its frame too, and the copies History made of it). `changed` is called once either is done."""
+    store = ctx.store
+
     def note() -> None:
         from PySide6.QtWidgets import QInputDialog
         text, ok = QInputDialog.getText(parent, "Moment", "A note for this moment:", text=m.note)
@@ -260,9 +262,11 @@ def moment_menu(parent, store, m, changed) -> QMenu:
             changed()
 
     def delete() -> None:
+        from .show_view import forget_file
         path = store.delete_moment(m.moment_id)
         if path:
             Path(path).unlink(missing_ok=True)
+            forget_file(ctx.images, path)
         changed()
     menu = QMenu(parent)
     menu.addAction("Add a note…").triggered.connect(note)
@@ -339,7 +343,7 @@ class LibraryPage(QWidget):
         self.grid.cardMenuRequested.connect(self._card_menu)
         self.timeline = TimelineView(ctx.images)
         self.timeline.openShow.connect(self._open_id)
-        self.moments = MomentsView(ctx.store)
+        self.moments = MomentsView(ctx)
         self.moments.openMoment.connect(self.openMoment)
         self.moments.changed.connect(self.refresh)
         self.downloads = DownloadsView(ctx, ctx.downloads) if ctx.downloads is not None else None
