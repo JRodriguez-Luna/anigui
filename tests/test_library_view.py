@@ -55,9 +55,9 @@ def episodes(n: int) -> tuple[Episode, ...]:
 
 
 def media(anilist_id: int, genres=(), year: int | None = None, fmt: str | None = None, status: str | None = None,
-          episodes: int | None = None) -> Media:
+          episodes: int | None = None, next_episode: int | None = None) -> Media:
     return Media(anilist_id, None, None, f"Show {anilist_id}", None, (), f"https://img/{anilist_id}.jpg", "#334455",
-                 None, "", episodes, status, fmt, tuple(genres), None, None, year)
+                 None, "", episodes, status, fmt, tuple(genres), None, None, year, next_episode)
 
 
 ALPHA = owned("Alpha", 1, added=10, watched_at=300, watched=3, rating=6)
@@ -205,6 +205,10 @@ def test_the_panel_ticks_what_is_on_and_leaves_out_tags_only_on_hidden_shows():
     (owned("A", last=("8", True)), media(1, status="FINISHED", episodes=12), episodes(8), "Episode 9 next"),
     (owned("A", last=("3", True)), media(1, episodes=12), (), "Episode 4 next"),     # no list on disk: AniList's count
     (owned("A", last=("3", True)), None, (), "Episode 3 watched"),                  # nothing to say what's after
+    (owned("A", last=("9", True)), media(1, status="RELEASING", episodes=12, next_episode=10), (), "Caught up"),
+    (owned("A", last=("7", True)), media(1, status="RELEASING", episodes=12, next_episode=10), (), "Episode 8 next"),
+    (owned("A", last=("9", True)), media(1, status="RELEASING", next_episode=10), (), "Caught up"),   # 9 out so far
+    (owned("A", last=("7", True)), media(1, status="RELEASING", next_episode=10), (), "Episode 8 next"),
     (owned("A", last=("3", True), rewatch="2"), None, episodes(12), "Episode 2 next"),   # rewatching
 ])
 def test_a_card_names_the_episode_play_starts(show, kept, saved, line):

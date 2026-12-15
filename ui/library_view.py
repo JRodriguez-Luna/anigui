@@ -170,7 +170,8 @@ def card_line(s: YourShow, media: Media | None, saved: Sequence[Episode] = ()) -
     """Under a card: the episode Play starts ("Episode 4 next": Catalog.next_episode over the
     episode list on disk, as Search's "Up next"), "Completed" with nothing left ("Caught up" while
     AniList says it's still airing), "Not started" with nothing watched. `saved`: the show's
-    episode list on disk."""
+    episode list on disk. With no list on disk (or one that's older), AniList says how far it goes:
+    its episode count, and for an airing show only what has aired."""
     if s.rewatch:
         return f"Episode {s.rewatch} next"
     last = s.last
@@ -182,10 +183,12 @@ def card_line(s: YourShow, media: Media | None, saved: Sequence[Episode] = ()) -
     if not last.completed:
         return f"Episode {last.episode} next"                     # Play resumes it
     total = media.episodes if media else None
+    aired = media.next_episode - 1 if media and media.next_episode else None      # airing: the next isn't out
+    out = min(total, aired) if total and aired is not None else (total or aired)  # what you can watch
     n = episode_key(last.episode)
-    if total and n < total and n.is_integer():                   # no list on disk, or it's older than AniList's count
+    if out is not None and n < out and n.is_integer():
         return f"Episode {int(n) + 1} next"
-    if not saved and not total:
+    if not saved and out is None:
         return f"Episode {last.episode} watched"                  # what comes after isn't known here
     return "Caught up" if media is not None and media.status == "RELEASING" else "Completed"
 
