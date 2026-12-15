@@ -4,6 +4,7 @@ Numbers | History) with 500 shows of yours.
     .venv/bin/python tools/bench_library.py switch [--shows 500] [--runs 10]
     .venv/bin/python tools/bench_library.py scroll [--shows 500] [--speed 1500]
     .venv/bin/python tools/bench_library.py idle [--shows 500] [--seconds 10]
+    .venv/bin/python tools/bench_library.py download-idle [--shows 500] [--seconds 10]
     .venv/bin/python tools/bench_library.py history [--shows 500] [--runs 10]
     .venv/bin/python tools/bench_library.py history-idle [--shows 500] [--seconds 10]
 
@@ -22,6 +23,10 @@ What is measured:
 - scroll: All's grid moved down to its end and back twice at a steady speed, once per screen refresh
   as a trackpad moves it; the interval between frames Qt Quick rendered.
 - idle: process CPU time / wall time, and frames drawn by Library, with Library open and still.
+- download-idle: the same while a download makes progress (a fake one: the download manager hears of
+  progress 20 times a second and tells the window at most 4 times, as for a real one), with
+  "Downloaded on this Mac" off and on. Also: how often the window heard, and how often Library read
+  your shows again.
 - history: Stats from Home on History (the first time also makes the page and History; reported
   apart), then the Numbers | History switch both ways: from the click until the view's next frame
   is painted into the window (Numbers is today's Stats: its first paint; its numbers come from a
@@ -57,7 +62,7 @@ LISTS = ("Watching", "Plan to watch", "Completed", "On hold", "Dropped")       #
 
 def parse() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("mode", choices=("switch", "scroll", "idle", "history", "history-idle"))
+    p.add_argument("mode", choices=("switch", "scroll", "idle", "download-idle", "history", "history-idle"))
     p.add_argument("--shows", type=int, default=500, help="how many of your shows")
     p.add_argument("--runs", type=int, default=10, help="switch, history: times round every case, the first untimed")
     p.add_argument("--speed", type=float, default=1500.0, help="scroll: px a second")
@@ -430,6 +435,40 @@ def run_idle() -> None:
     ctx.shutdown()
 
 
+def run_download_idle() -> None:
+    from PySide6.QtCore import Qt, QTimer
+    from ui.downloads import Job
+    ctx, win = window()
+    win.open_tab("library")
+    page = win.quick_library
+    pump(4.0)                                         # the pictures in, every fade over
+    frames, heard, reads = [0], [0], [0]
+    page.quickWindow().afterRendering.connect(lambda: frames.__setitem__(0, frames[0] + 1),
+                                              Qt.ConnectionType.DirectConnection)
+    ctx.downloads.changed.connect(lambda: heard.__setitem__(0, heard[0] + 1))
+    your_shows = ctx.store.your_shows
+    ctx.store.your_shows = lambda *a, **k: reads.__setitem__(0, reads[0] + 1) or your_shows(*a, **k)
+    job = Job("bench-downloading", "Downloading", "1", state="saving")
+    ctx.downloads.jobs.append(job)
+    tick = QTimer(interval=50)
+    tick.timeout.connect(lambda: ctx.downloads._on_progress(job, (job.fraction + 0.001) % 0.999))
+    tick.start()
+    rows = []
+    for case, on in (("Downloaded on this Mac off", False), ("Downloaded on this Mac on", True)):
+        page.model.setDownloaded(on)
+        pump(2.0)
+        frames[0] = heard[0] = reads[0] = 0
+        c0, t0 = cpu_seconds(), time.perf_counter()
+        pump(ARGS.seconds)
+        wall = time.perf_counter() - t0
+        rows.append([case, f"{(cpu_seconds() - c0) / wall * 100:.1f}", frames[0], heard[0], reads[0]])
+    tick.stop()
+    print(f"\ndownload-idle: Library open and still while a download makes progress, {ARGS.seconds:.0f} s each, "
+          f"{ARGS.shows} of your shows, {W}×{H}\n")
+    table(rows, ["case", "CPU %", "Library frames", "progress heard", "shows read"])
+    ctx.shutdown()
+
+
 # -- Stats: Numbers | History ----------------------------------------------------------------------------------
 
 def history_reads(ctx) -> None:
@@ -548,5 +587,5 @@ def run_history_idle() -> None:
 
 
 if __name__ == "__main__":
-    {"switch": run_switch, "scroll": run_scroll, "idle": run_idle, "history": run_history,
-     "history-idle": run_history_idle}[ARGS.mode]()
+    {"switch": run_switch, "scroll": run_scroll, "idle": run_idle, "download-idle": run_download_idle,
+     "history": run_history, "history-idle": run_history_idle}[ARGS.mode]()
