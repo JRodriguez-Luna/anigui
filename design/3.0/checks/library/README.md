@@ -1,105 +1,121 @@
-# Library (3.0) checked against the wireframe
+# Library (3.0) checked against the wireframes
 
-The pictures here are the 3.0 Library in the running app, next to `design/3.0/screens/Library.png`.
-All are 1280 × 800 at 2x, made with the verify-anigui skill on its fixture data (invented shows,
-generated pictures, no network):
+The pictures here are the 3.0 Library in the running app, next to `design/3.0/screens/Library.png`
+and, for the Dec 14 follow-ups, `design/3.0/screens/Library-More.png`. All are 1280 × 800, made
+with the verify-anigui skill on its fixture data (invented shows, generated pictures, no network):
 
 	v start --pref new_look=true
 
-Before the pictures, the run's own throwaway database was given lists the way an AniList import
-makes them (▶️ Watching, 📌 Plan to watch, ✅ Completed, ⏸️ On hold), a locked list ("Late
-night", holding one show), an empty one ("Rewatch someday"), every fixture show in one of them,
-AniList's details kept for each, and Starfall Academy's episodes 1 to 3 watched. Then `v restart`.
+## The follow-ups (Library-More)
 
-| Picture | What it shows |
-| --- | --- |
-| `Library-all.png` | All, sorted by Recently watched: 11 shows. Neon Courier is only in the locked list, so All leaves it out, as today's All shows does |
-| `Library-list.png` | the ▶️ Watching chip: 3 shows |
-| `Library-filter.png` | All with Filter › Genre › Action ticked: 2 shows, "Filter · 1" |
-| `Library-empty-list.png` | the empty list: today's words for it |
-| `Library-locked-list.png`, `Library-locked-list-menu.png` | the locked list's chip with its lock, and its right-click menu: today's list menu, with "Remove Touch ID lock" |
+Before these pictures, the run's own throwaway database was given lists the way an AniList import
+makes them (▶️ Watching, 📌 Plan to watch, ✅ Completed, ⏸️ On hold), a locked list ("Late night":
+Neon Courier only there, Tea House also saved), AniList's details kept for every fixture show but
+Paper Crane Requiem and Galaxy Noodle Express, each show's episode list, some episodes watched
+(Tidecaller only watched, nothing else), your tags (cozy, rewatch, with friends), Spirit Rail's
+movie on this Mac (the fixture already has Starfall Academy's episodes 4 and 5), and four moments.
+Then `v restart`.
 
-Not pictured: opening the locked list. On this Mac Touch ID is there, so clicking the chip asks
-for it in a system window that only the developer can answer. `tests/test_library_view.py` checks
-that the chip asks with today's words ("open your list “Late night”"), stays on All when the answer
-is no, and opens the list when it's yes. Also checked in the run: right-clicking a card in a list
-gives today's "Remove from Watching", and clicking a card opens the 3.0 show page.
+| Picture | Beside | What it shows |
+| --- | --- | --- |
+| `Library-More-cards.png` | Library-More.png | All: 11 shows, Tidecaller included (watched only, as 3.0 Search lists it); Neon Courier left out (only in the locked list). "+" after the lists. Each card names the episode Play starts: "Episode 13 next", "Episode 4 next"; "Completed"; "Not started" |
+| `Library-More-plus-window.png`, `Library-More-new-list.png` | Library-More.png | "+" opens today's New list window; "Movie night" made, its chip opened, "+" after it |
+| `Library-More-filter-genre.png` | Library-More.png (panel) | Filter › Fantasy: "Filter · 1", "5 shows · 1 filter on", and "2 shows have no details to filter by. They stay in." (Paper Crane, Galaxy Noodle) |
+| `Library-More-filter.png` | Library-More.png (panel) | The wireframe's state: Fantasy and "Downloaded on this Mac": "Filter · 2", "2 shows · 2 filters on" (Spirit Rail, Starfall Academy). No note: a download is known for every show |
+| `Library-More-filter-tag.png` | Library-More.png (panel) | Your tags › cozy: Starfall Academy and Tea House |
+| `Library-More-filter-year-menu.png` | Library-More.png (Year) | "Any year ▾" opens a menu of your shows' years; 2025 ticked reads "2025 ▾", "1 show · 2 filters on" |
 
-## Differences from the wireframe
+Also checked in the run: Esc closes the panel; a click outside closes it; the grid behind changes
+as you tick. Typing an emoji list name through the skill crashed its key simulation (a Qt test-lib
+assert in `qasciikey.cpp`, the skill's own typing, not AniGUI), so the list was named in plain
+letters; `tests/test_library_view.py` names one with an emoji through today's window.
 
-- Chips are All, Saved, then your lists in their order. The wireframe's Watching, Plan to watch,
-  Completed and On hold are lists here (AniGUI has no watch status of its own), with the emoji an
-  AniList import gives them.
-- There's no "+" chip. Where making a new list goes is a question in the PR.
-- A locked list's chip has a padlock before its name.
-- Under each poster: how far you are, in the show page's words ("3 of 24 watched"), not "Episode 2
-  next". With no total known (no AniList details kept and no saved episode list), it says "2
-  episodes watched", "Started" or "Not started".
-- The bar sits inside the poster's rounded corners, as on Continue watching. It shows only when the
-  total is known; with nothing watched it's the empty track.
-- Sort and Filter open native menus. The wireframe shows only the buttons. Filter has Genre, Year,
-  Format and Status, each listing what your shows' kept details have, and "Clear filters".
-- With filters on, the button reads "Filter · 1" with an accent outline.
-- When a filter is on and some shows have no details to check it against, the count says so: "12
-  shows · 3 without details to filter by". Those shows stay in.
-- Filtered down to nothing, Library says "No shows here match these filters." with "Clear filters".
+## Pictures from the first 3.0 Library (PR #27)
+
+`Library-list.png`, `Library-empty-list.png`, `Library-locked-list.png` and
+`Library-locked-list-menu.png` were made before the follow-ups: they have no "+" chip and the old
+card line ("3 of 24 watched"). The chips, the empty list's words and the locked list's menu are
+unchanged. `Library-all.png` and `Library-filter.png` (the native Filter menu) are replaced by
+the pictures above.
+
+## Differences from the wireframes
+
+- Chips are All, Saved, then your lists in their order, then "+". The wireframe's Watching, Plan to
+  watch and Completed are lists here (AniGUI has no watch status of its own), with the emoji an
+  AniList import gives them. A locked list's chip has a padlock before its name.
+- Under each poster, the episode Play starts, worked out as Search's "Up next" (Catalog.next_episode
+  over the episode list on disk). Two lines the wireframe doesn't have: "Caught up" when there's
+  nothing left but AniList says the show is still airing (calling it Completed would be wrong), and
+  "Episode 7 watched" when neither an episode list nor AniList's count is on disk to say what's
+  next (shows imported from ani-cli's history can be like that).
+- The bar sits inside the poster's rounded corners, as on Continue watching. It shows only when
+  the total is known; with nothing watched it's the empty track.
+- Filter's Genre lists every genre your shows' kept details have (the wireframe shows six). Year,
+  Format and Status open native menus where you can tick more than one; two ticked read "TV +1".
+  Your tags lists the tags you've given your shows, the most used first; with none it says "Tag
+  shows on their page, under Yours."
+- "Clear" shows only while a filter is on. Its colour is the accent, lightened, so a holiday or
+  your own accent changes it with the rest (the wireframe's #FF8559).
+- The note under the panel counts only shows a ticked detail filter (genre, year, format, status)
+  couldn't check; your tags and downloads are known for every show.
+- Sort opens a native menu.
 - Your 18+ shows have the badge, and their picture is blurred while Hide 18+ shows is on, as on
   Home and Search.
-- The title, chips and grid scroll together. The wireframe doesn't scroll.
+- The title, chips and grid scroll together; the panel holds the grid still while it's open.
 - The fixture's pictures have the show's name printed on them. Real covers don't.
 
 ## Measurements
 
-Run on the developer's Mac, a 120 Hz screen, with the window in front, on 14 December 2026. The tool
-is `tools/bench_library.py`. It uses 500 generated shows of yours in a new temporary folder, every
-one with AniList's details kept and in one of 5 lists.
+Run on the developer's Mac with the window in front, on 14 December 2026 (load average about 2.5
+on 14 cores; the screen reported 60 Hz). The tool is `tools/bench_library.py`. It uses 500
+generated shows of yours in a new temporary folder: every one with AniList's details kept, eight in
+ten in one of 5 lists, two in ten only watched, one in three tagged, one in ten with an episode on
+this Mac, the watched ones' episode lists saved.
 
-### Switching to Library and between chips
+### Switching to Library, between chips, sorts and filters
 
-`bench_library.py switch --shows 500 --runs 10`: 9 timed passes after an untimed one. Each frame was
-checked to show the cards the chip, sort or filter should. None was wrong, and none was missing.
+`bench_library.py switch --shows 500 --runs 10`: 9 timed passes after an untimed one. Each frame
+was checked to show the cards the chip, sort or filter should: none was wrong, none was missing.
 
 | From asking to Library painted (ms) | Handled | Median | p95 | Max | Count |
 | --- | --- | --- | --- | --- | --- |
-| Library tab, from Home | 19.5 | 22.3 | 23.7 | 23.7 | 9 |
-| a chip | 15.9 | 19.0 | 22.5 | 26.2 | 63 |
-| a sort | 16.2 | 20.8 | 25.4 | 29.5 | 36 |
-| a genre filter | 16.0 | 19.0 | 23.2 | 23.4 | 36 |
+| Library tab, from Home | 26.6 | 27.7 | 38.4 | 38.4 | 9 |
+| a chip | 14.7 | 18.3 | 21.8 | 23.0 | 63 |
+| a sort | 16.9 | 22.4 | 25.7 | 26.2 | 36 |
+| a genre filter | 16.8 | 20.5 | 23.5 | 24.7 | 36 |
+| one of your tags | 10.7 | 14.4 | 23.9 | 23.9 | 18 |
+| Downloaded on this Mac | 14.7 | 17.4 | 21.6 | 21.6 | 9 |
+| a tag and a genre | 8.7 | 12.5 | 14.0 | 14.0 | 9 |
 
-All 144 were painted within 100 ms. The first time Library opens it's made: 97 ms. "Handled" is
-the time until the click has been dealt with, before Qt Quick draws. In a profile of a chip switch
-(offscreen, 8 ms), about 4 ms was the grid making the cards on screen, 2 ms the window's check for
-shows only in locked lists (one query per list), and 2 ms `library_view()` over 500 shows.
+All 180 were painted within 100 ms. The first time Library opens it's made: 110 ms. The "+" chip
+opens a window, so it isn't a switch and isn't timed.
 
-Reading Library from the store on a refresh (Library coming into view, or your lists changing),
-20 runs:
+Reading Library from the store, which Library does as it comes into view (that's why the Library
+tab takes longer than a chip), 20 runs:
 
 | Part (ms) | Median | p95 | Max |
 | --- | --- | --- | --- |
-| `owned_shows` (SQL) | 1.9 | 4.0 | 4.0 |
-| `list_members` (SQL) | 0.2 | 0.5 | 0.5 |
-| `lists` (SQL) | 0.0 | 0.1 | 0.1 |
-| kept AniList details (SQL and JSON) | 3.9 | 7.7 | 7.7 |
-| the whole refresh | 8.4 | 14.4 | 14.4 |
+| `your_shows` (SQL) | 4.5 | 4.8 | 4.8 |
+| `list_members` (SQL) | 0.2 | 0.3 | 0.3 |
+| `lists` (SQL) | 0.0 | 0.0 | 0.0 |
+| kept AniList details (SQL and JSON) | 4.2 | 4.5 | 4.5 |
+| saved episode lists, for the card line (SQL and JSON) | 0.6 | 0.8 | 0.8 |
+| downloads (SQL, and a file check each) | 0.3 | 0.4 | 0.4 |
+| the whole refresh | 12.5 | 13.5 | 13.5 |
 
-A chip, sort or filter doesn't read the store again. It works from what the last refresh read.
+Before the follow-ups the whole refresh was 8.4 ms (`owned_shows` 1.9 ms). Library now reads 3.0
+Search's query, which also finds where you are in each show and its first list. That query took
+8.6 ms at first: a subquery per show looked for its first list, scanning every list item each time
+(4.8 ms of it, profiled). It now finds them all in one pass, with the same rows (checked field by
+field on these 500 shows): 4.5 ms.
 
 ### Scrolling
 
 `bench_library.py scroll --shows 500`: All (500 shows, 16,496 px) moved down and back twice at
-1,500 px a second, once a screen refresh, as a trackpad moves it.
-
-| Run | fps | Median frame (ms) | p99 (ms) | Max (ms) | Slow frames, over 12.5 ms |
-| --- | --- | --- | --- | --- | --- |
-| as built | 108 | 8.3 | 24.3 | 44.4 | 594 of 4,894 |
-| pictures off (a test, not shipped) | 110 | 8.3 | 23.6 | 25.9 | 518 of 4,927 |
-| cards not reused (a test, not shipped) | 110 | 8.3 | 23.3 | 25.6 | 519 of 4,922 |
-
-Each frame's own work is 0.1 ms (p99 0.8), and each move 0.2 ms (p99 1.2). About 2.4 frames are
-slow for each new row that comes into view. Turning the pictures off or not reusing cards barely
-changes that, so neither is the cause. The same tool gives Home 114 fps with 6 to 8 % slow frames
-(`design/3.0/checks/home/README.md`), so Library is a little behind it. What causes the slow frames
-isn't known yet: it isn't in the frame work this tool measures.
+1,500 px a second, once a screen refresh. The screen reported 60 Hz this time (16.7 ms a frame):
+2,990 frames, median 16.1 ms apart, p99 25.3, max 83.1; 36 frames (1.2 %) over 25 ms. Each frame's
+own work 0.4 ms (p99 1.9). PR #27's run was on a 120 Hz screen (108 fps, 12 % of frames over
+12.5 ms), so the two aren't compared.
 
 ### Idle CPU
 
@@ -109,12 +125,15 @@ isn't known yet: it isn't in the frame work this tool measures.
 | --- | --- | --- |
 | All | 0.0 | 0 |
 | a list | 0.1 | 0 |
-| a filter on | 0.0 | 0 |
+| a genre filter on | 0.1 | 0 |
+| a tag and downloads on | 0.0 | 0 |
+| the Filter panel open | 0.0 | 0 |
 
 ### Launch
 
-Library is made the first time it opens: `tests/test_library_view.py` and
-`tests/test_lazy_pages.py` check that it isn't made at launch, and launch doesn't load
-`ui/library_view.py` at all. `bench_home.py launch --runs 5`, New look on, Home's first paint (ms):
-`origin/v3` 690 (671 to 699), this branch 700 (674 to 721). The ranges overlap, and the branch runs
-no new code at launch.
+Library is made the first time it opens; a New look launch loads none of `ui/library_view.py`,
+`ui/search_view.py`, `ui/stats_view.py` or `ui/history_view.py` (checked in a launched window's
+`sys.modules`), and `tests/test_lazy_pages.py` checks that no page but Home is made.
+`bench_home.py launch --runs 5`, `origin/v3` and this branch taking turns twice, New look's Home
+first frame (ms): `origin/v3` 722 (708 to 755) and 705 (701 to 721); this branch 704 (689 to 710)
+and 705 (699 to 722). Today's Home: 599 and 592 against 592 and 598. No measurable difference.
