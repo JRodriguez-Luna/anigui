@@ -193,21 +193,24 @@ def test_trending_shows_anilists_answer_with_the_title_and_pickers(ctx, page):
 
 def test_each_picker_changes_the_anilist_request(ctx, page):
     sent = asked(ctx)
-    page.open_origin(origin("trending"))
     model = page.model
-    model.toggleGenre("Action")
-    model.toggleGenre("Sci-Fi")
-    model.chooseSeason("SPRING")
-    model.yearMenu(0, 0)
-    choose_from(model.last_menu, "2024")
-    model.formatMenu(0, 0)
-    choose_from(model.last_menu, "Movie")
-    model.sortMenu(0, 0)
-    assert [a.text() for a in model.last_menu.actions()] == ["Most popular", "Top rated", "Trending", "Newest"]
-    choose_from(model.last_menu, "Top rated")
-    model.toggleGenre("Action")                                           # off again
-    model.chooseSeason("")                                                # Any season
-    model.anyGenre()
+
+    def sort_menu():
+        model.sortMenu(0, 0)
+        assert [a.text() for a in model.last_menu.actions()] == ["Most popular", "Top rated", "Trending", "Newest"]
+        choose_from(model.last_menu, "Top rated")
+    for n, choice in enumerate((lambda: page.open_origin(origin("trending")),
+                                lambda: model.toggleGenre("Action"),
+                                lambda: model.toggleGenre("Sci-Fi"),
+                                lambda: model.chooseSeason("SPRING"),
+                                lambda: (model.yearMenu(0, 0), choose_from(model.last_menu, "2024")),
+                                lambda: (model.formatMenu(0, 0), choose_from(model.last_menu, "Movie")),
+                                sort_menu,
+                                lambda: model.toggleGenre("Action"),                 # off again
+                                lambda: model.chooseSeason(""),                      # Any season
+                                model.anyGenre), 1):
+        choice()
+        assert pump(lambda: len(sent) == n)                               # (each after the wait for more)
     page_vars = [{k: v for k, v in s.items() if k not in ("page", "perPage")} for s in sent]
     assert page_vars == [
         {"sort": ["TRENDING_DESC"]},
@@ -229,8 +232,27 @@ def test_each_picker_changes_the_anilist_request(ctx, page):
     assert [a.text() for a in model.last_menu.actions() if a.isChecked()] == ["Top rated"]
     model.yearMenu(0, 0)
     choose_from(model.last_menu, "Any year")
+    assert pump(lambda: len(sent) == 11)
     assert sent[-1]["sort"] == ["SCORE_DESC"] and "year" not in sent[-1]
     assert model.get("yearLabel") == "Year: Any"
+
+
+def test_quick_choices_ask_anilist_once_for_the_last_of_them(ctx, page):
+    """Fast clicks share the runner with Play's stream lookup: only the last of them goes out, and
+    the placeholders still come at the first click."""
+    sent = asked(ctx)
+    page.open_origin(origin("trending"))                                 # a See all asks at once
+    assert pump(lambda: len(sent) == 1)
+    page.model.toggleGenre("Action")
+    assert page.model.get("placeholders") == PLACEHOLDERS and titles(page) == []
+    page.model.toggleGenre("Drama")
+    page.model.chooseSeason("FALL")
+    assert pump(lambda: len(sent) == 2)
+    pump(timeout=0.5)
+    assert len(sent) == 2
+    assert {k: v for k, v in sent[-1].items() if k not in ("page", "perPage")} == {
+        "genres": ["Action", "Drama"], "season": "FALL", "sort": ["TRENDING_DESC"]}
+    assert pump(lambda: page.model.get("placeholders") == 0)
 
 
 def test_browse_asks_anilist_exactly_what_todays_search_filters_ask(ctx, page):
@@ -326,6 +348,7 @@ def test_choosing_while_shown_brings_placeholders_at_once(ctx, page):
     choose_from(page.model.last_menu, "Movie")
     assert titles(page) == [] and page.model.get("placeholders") == PLACEHOLDERS
     assert pump(lambda: placeholders_drawn(page) == PLACEHOLDERS and drawn(page) == [])
+    assert pump(lambda: len(held.calls) == 1)
     held.release(0)
     assert pump(lambda: titles(page) == ["Spirit Rail"])
 

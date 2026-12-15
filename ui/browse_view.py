@@ -8,9 +8,10 @@ Three layers, as on Search (ui/search_view.py):
   first choices), the Remote state of AniList's answer (Loading, Shown, Failed) with answered(), and
   browse_view() for what the page shows.
 - BrowseModel and a HomeCardsModel: what ui/qml/Browse.qml binds to. A choice asks AniList the way
-  today's Search filters do (AniListClient.browse, the same arguments). Each request has a ticket,
-  and only the answer to the request being waited for counts. Year, Format and Sort are native
-  menus, as Library's.
+  today's Search filters do (AniListClient.browse, the same arguments). Placeholders come at once;
+  the request waits CHOICE_WAIT_MS for more choices, so quick clicks send one (ctx.runner is shared
+  with Play's stream lookup). Each request has a ticket, and only the answer to the request being
+  waited for counts. Year, Format and Sort are native menus, as Library's.
 - QuickBrowsePage: the QQuickWidget, made the first time a See all opens it.
 """
 
@@ -41,6 +42,7 @@ GENRE_CHIPS = ("Action", "Adventure", "Comedy", "Drama", "Fantasy", "Mystery", "
                "Sports")
 BROWSE_SORTS = [(label, value) for label, value in SORTS if value]     # no "Best match": nothing is typed
 PLACEHOLDERS = 16          # two rows of 8 hold the grid's shape while AniList answers
+CHOICE_WAIT_MS = 300       # a choice asks AniList once no other came this long after it
 NOTHING = "No shows match these choices. Try fewer of them."
 ALL_HIDDEN = "Every show here is 18+, and your setting hides those."
 UNREACHABLE = "Couldn't load shows from AniList. Check your connection, then try again."
@@ -198,6 +200,8 @@ class BrowseModel(ViewState):
         self.ctx, self.cards, self.host = ctx, cards, host
         self.remote: Remote | None = None
         self._tickets = itertools.count(1)
+        self._ask_later = QTimer(self, singleShot=True, interval=CHOICE_WAIT_MS)
+        self._ask_later.timeout.connect(self._ask)
         self.package: HolidayPackage | None = None
         self.menu_test = False                         # tests: build menus without showing them
         self.last_menu: QMenu | None = None
@@ -212,18 +216,27 @@ class BrowseModel(ViewState):
         """A See all: its title, and its choices from the start."""
         self.set("title", where.title)
         self.opened.emit()
-        self.choose(where.query)
+        self.choose(where.query, now=True)
 
-    def choose(self, query: BrowseQuery) -> None:
-        """Show these choices: placeholders at once, AniList's answer when it comes. The same
-        choices again ask nothing, unless they failed (Try again)."""
+    def choose(self, query: BrowseQuery, now: bool = False) -> None:
+        """Show these choices: placeholders at once, AniList's answer when it comes. AniList is
+        asked once no other choice came for CHOICE_WAIT_MS (`now`: at once). The same choices again
+        ask nothing, unless they failed (Try again)."""
         if isinstance(self.remote, (Loading, Shown)) and self.remote.query == query:
             return
-        ticket = next(self._tickets)
-        self.remote = Loading(ticket, query)
-        self.ctx.runner.submit(fetch, self.ctx.catalog.anilist, ticket, query, on_done=self._answered,
-                               on_error=lambda message: self._answered(Failed(ticket, query, message)))
+        self.remote = Loading(next(self._tickets), query)
         self._render()
+        if now:
+            self._ask()
+        else:
+            self._ask_later.start()
+
+    def _ask(self) -> None:
+        self._ask_later.stop()
+        if isinstance(self.remote, Loading):
+            ticket, query = self.remote.ticket, self.remote.query
+            self.ctx.runner.submit(fetch, self.ctx.catalog.anilist, ticket, query, on_done=self._answered,
+                                   on_error=lambda message: self._answered(Failed(ticket, query, message)))
 
     def _answered(self, reply: Shown | Failed) -> None:
         remote = answered(self.remote, reply)
@@ -281,7 +294,7 @@ class BrowseModel(ViewState):
 
     @Slot()
     def tryAgain(self) -> None:
-        self.choose(self.query)
+        self.choose(self.query, now=True)
 
     @Slot(str)
     def open(self, key: str) -> None:
