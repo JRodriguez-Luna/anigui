@@ -246,6 +246,8 @@ def saved_badge(saved: str | None) -> str:
 # -- pictures ----------------------------------------------------------------------------------------
 
 KEEP_PICTURES_S = 30 * 24 * 3600    # prepared pictures are deleted after 30 days (DESIGN.md: covers)
+LOCAL_RETRY_MS = 500                # a picture on this Mac that isn't there yet: ask again after this,
+LOCAL_TRIES = 5                     # up to this many tries in all
 
 
 class ShowPictures(QObject):
@@ -255,13 +257,15 @@ class ShowPictures(QObject):
     with its corners rounded (radius in thousandths of the width, so nothing masks or clips while
     drawing): a file:// URL once it's on disk, "" until then. The first ask starts one job on the
     picture threads (download through the cover cache, crop, soften if the key says blur, round,
-    write); ready(key) says when to ask again. A URL that fails keeps its placeholder colour.
+    write); ready(key) says when to ask again. A URL that fails keeps its placeholder colour. A
+    picture on this Mac that fails is asked for again a few times: a moment is kept before mpv has
+    written its frame (screenshot-to-file doesn't wait), and History may ask for it at once.
 
     No Python may run on Qt Quick's image thread: an image provider written in Python froze the
     page for good (that thread waited for Python while holding the lock the UI thread, running
     Python, needed to load the next picture)."""
 
-    ready = Signal(str)                      # key: a picture of it is on disk now
+    ready = Signal(str)                      # key: a picture of it is on disk now (or may be: ask again)
 
     def __init__(self, images: ImageLoader, parent=None) -> None:
         super().__init__(parent)
@@ -271,7 +275,8 @@ class ShowPictures(QObject):
         self._sources: dict[str, tuple[str, bool]] = {}    # key -> (url, blur)
         self._local: set[str] = set()                        # keys of pictures on this Mac (source_file)
         self._pending: set[Path] = set()
-        self._failed: set[str] = set()                       # URLs
+        self._failed: set[str] = set()                       # URLs (never a picture on this Mac)
+        self._tries: dict[str, int] = {}                     # local keys: reads that failed so far
         self.runner.submit(_sweep, self.dir, time.time() - KEEP_PICTURES_S)
 
     def source(self, url: str | None, blur: bool = False) -> str:
@@ -307,10 +312,13 @@ class ShowPictures(QObject):
 
     def _finished(self, key: str, path: Path, failed: str | None = None) -> None:
         self._pending.discard(path)
-        if failed:
-            self._failed.add(failed)
-        else:
+        if not failed:
             self.ready.emit(key)
+        elif key not in self._local:
+            self._failed.add(failed)
+        elif (tries := self._tries.get(key, 0) + 1) < LOCAL_TRIES:
+            self._tries[key] = tries
+            QTimer.singleShot(LOCAL_RETRY_MS, self, lambda: self.ready.emit(key))
 
 
 def picture_dir(images: ImageLoader) -> Path:

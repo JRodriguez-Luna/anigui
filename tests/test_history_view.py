@@ -26,6 +26,7 @@ from test_step4 import pump, win  # noqa: E402,F401
 from ui.history_view import (EMPTY_MOMENTS, EMPTY_TIMELINE, HistoryState, QuickHistoryView, clock,  # noqa: E402
                              history_view)
 from ui.stats_page import StatsPage  # noqa: E402
+from ui.show_view import ShowPictures  # noqa: E402
 from ui.stats_view import QuickStatsPage  # noqa: E402
 
 SHOWS = ui_fakes.SHOWS
@@ -175,6 +176,23 @@ def test_a_moments_frame_is_read_from_this_mac(ctx, view):
                                 next(r for r, n in view.moments.roleNames().items() if n == b"picture"))
     assert picture and key.startswith("moment:")
     assert pump(lambda: view.pictures.file(picture, 64, 36, 0).startswith("file://"))
+
+
+def test_a_frame_still_being_written_shows_once_it_is_there(ctx, tmp_path):
+    """A moment is kept before mpv has written its frame (screenshot-to-file doesn't wait), and
+    History, if it's on show, asks for the picture at once."""
+    pictures = ShowPictures(ctx.images)
+    later = tmp_path / "later.jpg"
+    key = pictures.source_file(str(later))
+    asked = []
+
+    def ask() -> None:                                             # as Picture.qml does
+        asked.append(pictures.file(key, 64, 36, 0))
+    pictures.ready.connect(lambda k: k == key and ask())
+    ask()
+    assert pump(lambda: ctx.images.runner.pending() == 0) and asked == [""]     # not there yet
+    frame(tmp_path, "later")                                       # mpv wrote it
+    assert pump(lambda: asked[-1].startswith("file://"), timeout=5)
 
 
 def test_a_row_opens_its_show_and_a_moment_plays_from_its_second(ctx, view):
