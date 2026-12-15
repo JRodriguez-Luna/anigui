@@ -11,7 +11,8 @@ visible at 1280×800, New look on: measure on a quiet Mac with the window in fro
 windows it hides).
 
 What is measured:
-- switch: from an action until Browse's next frame is painted into the window.
+- switch: from an action until Browse's next frame is painted into the window ("handled": until the
+  page has dealt with it; "rendered": until Qt Quick has drawn that frame, before it's on the window).
   "choice → placeholders": a genre chip, a season, a year, a format or a sort chosen while AniList
   hasn't answered; each frame is checked to draw the 16 placeholders and no card.
   "answer → grid": from AniList's answer reaching the page (its callback on the UI thread) until the
@@ -149,6 +150,7 @@ class Frames:
         self.t0 = 0.0
         self.rendered: float | None = None
         self.painted: float | None = None
+        self.last_rendered = 0.0                 # ms from the mark to Qt Quick's render, last wait()
         self.loop = QEventLoop()
         self.guard = QTimer(singleShot=True, interval=2000)
         self.guard.timeout.connect(self.loop.quit)
@@ -179,7 +181,10 @@ class Frames:
             self.loop.exec()
             self.guard.stop()
         t0, self.t0 = self.t0, 0.0
-        return (self.painted - t0) * 1000 if self.painted is not None else None
+        if self.painted is None:
+            return None
+        self.last_rendered = (self.rendered - t0) * 1000
+        return (self.painted - t0) * 1000
 
 
 def drawn(page) -> tuple[int, int]:
@@ -244,6 +249,7 @@ def run_switch() -> None:
 
     timed_ms: dict[str, list[float]] = {"choice → placeholders": [], "answer → grid": [], "open Browse": []}
     handled: dict[str, list[float]] = {k: [] for k in timed_ms}
+    rendered: dict[str, list[float]] = {k: [] for k in timed_ms}
     wrong = missing = 0
     shown = len(browse_view(model.remote, hiding(ctx)).cards)
     sorts = [value for _label, value in BROWSE_SORTS if value != "TRENDING_DESC"]
@@ -262,6 +268,7 @@ def run_switch() -> None:
             elif run:
                 handled["choice → placeholders"].append(h)
                 timed_ms["choice → placeholders"].append(ms)
+                rendered["choice → placeholders"].append(frames.last_rendered)
             anilist.hold = False
             answered_at.clear()
             listening[0] = True
@@ -278,6 +285,7 @@ def run_switch() -> None:
             elif run:
                 handled["answer → grid"].append(h)
                 timed_ms["answer → grid"].append(ms)
+                rendered["answer → grid"].append(frames.last_rendered)
             pump(0.25)
         for where in ("season", "trending"):                        # Home, then See all again
             win.open_tab("home")
@@ -294,6 +302,7 @@ def run_switch() -> None:
             elif run:
                 handled["open Browse"].append(h)
                 timed_ms["open Browse"].append(ms)
+                rendered["open Browse"].append(frames.last_rendered)
             pump(0.5)
     rate = page.screen().refreshRate() or 60.0
     print(f"\nswitch: {ARGS.runs - 1} timed passes (one untimed first), {ARGS.results} shows an answer, "
@@ -301,8 +310,9 @@ def run_switch() -> None:
           f"within 2 s; AniList asked {anilist.asked} times; screen {rate:.0f} Hz. "
           f"The first See all made the page: {first_open:.0f} ms to its first frame painted"
           f"{'' if made else ' (WRONG PAGE)'}\n")
-    table([[name, *spread(handled[name])[:1], *spread(values)] for name, values in timed_ms.items()],
-          ["action → (ms)", "handled", "painted median", "p95", "max", "n"])
+    table([[name, *spread(handled[name])[:1], *spread(rendered[name])[:1], *spread(values)]
+           for name, values in timed_ms.items()],
+          ["action → (ms)", "handled", "rendered", "painted median", "p95", "max", "n"])
     allp = [v for values in timed_ms.values() for v in values]
     print(f"  painted within 100 ms: {sum(1 for v in allp if v <= 100)} of {len(allp)}")
     ctx.shutdown()
