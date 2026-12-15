@@ -32,7 +32,7 @@ Rectangle {
         id: chip
         property alias text: label.text
         property bool on: false
-        signal clicked()
+        signal clicked(real x, real y)
         height: Theme.browseChip
         width: label.implicitWidth + 2 * Theme.browseChipPad
         radius: height / 2
@@ -42,7 +42,11 @@ Rectangle {
         Accessible.name: label.text
         Accessible.checkable: true
         Accessible.checked: on
-        Accessible.onPressAction: chip.clicked()
+        Accessible.onPressAction: chip.activate()
+        function activate() {
+            const p = chip.mapToItem(root, 0, chip.height + 4)
+            chip.clicked(p.x, p.y)
+        }
 
         Text {
             id: label
@@ -56,7 +60,7 @@ Rectangle {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: chip.clicked()
+            onClicked: chip.activate()
         }
     }
 
@@ -246,6 +250,12 @@ Rectangle {
                         on: browse.genres.indexOf(modelData.value) >= 0
                         onClicked: browse.toggleGenre(modelData.value)
                     }
+                }
+                Chip {
+                    objectName: "more"
+                    text: browse.moreLabel
+                    on: browse.moreOn
+                    onClicked: (x, y) => browse.moreMenu(x, y)
                 }
             }
 

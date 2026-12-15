@@ -59,6 +59,8 @@ from .widgets import Toast
 SEARCHES = ("search", "quick_search")       # today's Search page and the 3.0 one
 LIBRARIES = ("library", "quick_library")     # today's Library and the 3.0 one
 STATS = ("stats", "quick_stats")             # today's Stats and the 3.0 one (Numbers | History)
+NEW_LOOK_PAGES = frozenset({"quick_home", "quick", "quick_search", "quick_library", "quick_stats", "browse"})
+TODAY_PAGES = frozenset({"home", "search", "library", "stats"})
 
 
 class Page:
@@ -478,6 +480,19 @@ class MainWindow(QMainWindow):
         elif key in ("library", "quick_library", "stats", "quick_stats", "calendar"):
             page.refresh()
 
+    def _page_in_look(self, page) -> bool:
+        """True if `page` belongs to the look that's on. Shared pages do; today's show page does
+        with New look on only while the built-in player plays there."""
+        key = self._key(page)
+        if self.ctx.pref("new_look"):
+            if key in NEW_LOOK_PAGES:
+                return True
+            if key == "detail":
+                playing = self._playing_show()
+                return playing is not None and getattr(page, "anime_id", None) == playing
+            return key not in TODAY_PAGES
+        return key not in NEW_LOOK_PAGES
+
     def back(self) -> None:
         if self._is_show_page(self.stack.currentWidget()) and self.show_history:
             # back to the show we came from (it was already allowed when opened)
@@ -485,9 +500,10 @@ class MainWindow(QMainWindow):
             return
         while self.history:
             page = self.history.pop()
-            if page is not self.stack.currentWidget():
-                self.go(page, remember=False)
-                return
+            if page is self.stack.currentWidget() or not self._page_in_look(page):
+                continue
+            self.go(page, remember=False)
+            return
         self.go(self._home(), remember=False)
 
     def open_item(self, item, autoplay: bool | str = False) -> None:

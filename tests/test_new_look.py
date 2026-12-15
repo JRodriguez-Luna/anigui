@@ -171,7 +171,7 @@ def test_cmd_f_and_cmd_2_put_the_cursor_in_the_bar(win):
 def test_esc_in_the_box_empties_it_then_goes_back_to_where_you_were(win):
     new_look(win)
     front(win)
-    win.go(win.stats)
+    win.go(win.quick_stats)
     QTest.keyClick(win, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier)
     QTest.keyClicks(win.topbar, "ne")
     assert pump(lambda: win.stack.currentWidget() is win.quick_search)
@@ -180,7 +180,7 @@ def test_esc_in_the_box_empties_it_then_goes_back_to_where_you_were(win):
     assert win.stack.currentWidget() is win.quick_search and QApplication.focusWidget() is win.topbar
     assert win.quick_search.mine.items == [] and win.quick_search.found.items == []
     QTest.keyClick(win.topbar, Qt.Key.Key_Escape)
-    assert pump(lambda: win.stack.currentWidget() is win.stats)
+    assert pump(lambda: win.stack.currentWidget() is win.quick_stats)
     assert QApplication.focusWidget() is not win.topbar
 
 
@@ -322,8 +322,8 @@ def test_with_it_off_shows_open_in_the_2x_page(win):
 
 def test_back_goes_through_the_shows_you_opened(win):
     new_look(win)
-    win.go(win.library)
-    win.library.openItem.emit(win.ctx.store.get_show(STARFALL))
+    win.go(win.quick_library)
+    win.quick_library.openItem.emit(win.ctx.store.get_show(STARFALL))
     showing(win, STARFALL)
     win.quick.openItem.emit(lantern(win))                   # a related show
     assert showing(win, LANTERN) is win.quick
@@ -331,7 +331,7 @@ def test_back_goes_through_the_shows_you_opened(win):
     assert showing(win, STARFALL) is win.quick
     front(win)
     QTest.keyClick(win, Qt.Key.Key_Escape)                                     # Esc is Back too
-    assert pump(lambda: win.stack.currentWidget() is win.library)
+    assert pump(lambda: win.stack.currentWidget() is win.quick_library)
     assert open_tab(win) == ["Library"]
 
 
@@ -372,7 +372,7 @@ def test_an_outside_player_stays_on_the_new_page(win):
 
 def test_turning_it_off_and_on_keeps_the_show(win):
     new_look(win)
-    win.go(win.stats)
+    win.go(win.quick_stats)
     win.home.openItem.emit(win.ctx.store.get_show(STARFALL))
     showing(win, STARFALL)
     new_look(win, False)
@@ -380,7 +380,72 @@ def test_turning_it_off_and_on_keeps_the_show(win):
     new_look(win)
     assert showing(win, STARFALL) is win.quick
     win.back()
-    assert pump(lambda: win.stack.currentWidget() is win.stats)
+    assert pump(lambda: win.stack.currentWidget() is win.quick_stats)
+
+
+def test_back_after_turning_new_look_off_skips_3_0_pages(win):
+    new_look(win)
+    win.go(win.quick_library)
+    win.go(win.quick_stats)
+    new_look(win, False)
+    assert win.stack.currentWidget() is win.stats
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.home)
+
+
+def test_back_after_turning_new_look_off_goes_to_todays_page_in_history(win):
+    win.go(win.library)
+    new_look(win)
+    win.go(win.quick_stats)
+    new_look(win, False)
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.library)
+
+
+def test_back_after_turning_new_look_on_skips_todays_pages(win):
+    win.open_item(win.ctx.store.get_show(STARFALL))
+    win.go(win.library)
+    new_look(win)
+    assert win.stack.currentWidget() is win.quick_library
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.quick_home)
+
+
+def test_back_after_turning_new_look_on_skips_todays_pages_and_keeps_3_0_ones(win):
+    new_look(win)
+    win.go(win.quick_library)
+    new_look(win, False)
+    new_look(win)
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.quick_home)
+
+
+def test_back_with_empty_history_goes_to_the_looks_home(win):
+    win.go(win.library)
+    win.history.clear()
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.home)
+    new_look(win)
+    win.go(win.quick_library)
+    win.history.clear()
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.quick_home)
+
+
+def test_back_without_switching_walks_the_same_looks_history(win):
+    win.go(win.library)
+    win.go(win.search)
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.library)
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.home)
+    new_look(win)
+    win.go(win.quick_library)
+    win.go(win.quick_search)
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.quick_library)
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.quick_home)
 
 
 def test_settings_and_your_data_reach_the_new_page(win):
