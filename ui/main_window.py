@@ -445,8 +445,8 @@ class MainWindow(QMainWindow):
         plain page (or goes back to it, at the top, when Browse is already open)."""
         if key == "browse":
             if self.ctx.pref("new_look"):
-                self.browse.open_plain()
-                self.go(self.browse)
+                from .browse_view import PLAIN
+                self._open_browse(PLAIN)
             return
         self.open_page(self._home() if key == "home" else self._search() if key == "search"
                        else self._library() if key == "library" else self._stats() if key == "stats"
@@ -1237,13 +1237,17 @@ class MainWindow(QMainWindow):
             home.load_remote()
         home.refresh_local()
 
+    def _open_browse(self, where) -> None:
+        """Open Browse with a starting state: PLAIN from the tab, origin() from a Home See all."""
+        self.browse.open(where)
+        self.go(self.browse)
+
     def _see_all(self, where: str) -> None:
         """A 3.0 Home row's See all. With New look on, an AniList row's opens Browse."""
         if self.ctx.pref("new_look"):
             from .browse_view import origin
             if (found := origin(where)) is not None:
-                self.browse.open_origin(found)
-                self.go(self.browse)
+                self._open_browse(found)
                 return
         if where == "library":
             self.open_library(None)

@@ -145,7 +145,6 @@ def test_browse_tab_opens_the_plain_page_underlined_and_back_works(win):
     assert (model.get("genres"), model.get("season")) == ([], "")
     assert (model.get("yearLabel"), model.get("formatLabel"), model.get("sortLabel")) == (
         "Year: Any", "Format: Any", "Sort: Most popular")
-    assert model.get("backVisible") is False
     win.back()
     assert pump(lambda: win.stack.currentWidget() is win.quick_home and open_tab(win) == ["Home"])
 

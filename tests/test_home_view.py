@@ -495,7 +495,8 @@ def test_see_all_opens_existing_pages(win):
     assert win.stack.currentWidget() is win.quick_library               # New look: the 3.0 Library
     win.quick_home.seeAllRequested.emit("trending")
     assert win.stack.currentWidget() is win.browse                       # New look: the 3.0 Browse
-    assert win.browse.model.get("title") == "Trending"
+    assert win.browse.model.get("title") == "Browse"
+    assert win.browse.model.get("sortLabel") == "Sort: Trending"
 
 
 def test_cards_open_the_new_show_page(win):

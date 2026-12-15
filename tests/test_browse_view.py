@@ -45,9 +45,8 @@ def media(anilist_id: int, fmt: str | None = "TV", year: int | None = 2026, adul
 
 def test_trending_and_this_season_open_browse_and_your_own_rows_dont():
     trending, season = origin("trending", DEC14), origin("season", DEC14)
-    assert (trending.title, trending.query) == ("Trending", BrowseQuery(sort="TRENDING_DESC"))
-    assert (season.title, season.query) == ("This season", BrowseQuery(season="WINTER", year=2027,
-                                                                         sort="POPULARITY_DESC"))
+    assert trending == BrowseOrigin(BrowseQuery(sort="TRENDING_DESC"))
+    assert season == BrowseOrigin(BrowseQuery(season="WINTER", year=2027, sort="POPULARITY_DESC"))
     assert origin("season", dt.date(2026, 7, 1)).query.season == "SUMMER"
     assert {where for where in SEE_ALL.values() if origin(where)} == {"trending", "season"}
     for where in ("library", "saved", "list:3", "holidays"):            # Library and the Holidays page
@@ -55,7 +54,7 @@ def test_trending_and_this_season_open_browse_and_your_own_rows_dont():
 
 
 def test_the_browse_tab_opens_plain_with_most_popular():
-    assert PLAIN == BrowseOrigin("Browse", BrowseQuery(sort="POPULARITY_DESC"))
+    assert PLAIN == BrowseOrigin(BrowseQuery(sort="POPULARITY_DESC"))
     assert PLAIN.query.request() == {"genres": None, "year": None, "season": None, "formats": None,
                                      "sort": "POPULARITY_DESC"}
 
@@ -207,16 +206,16 @@ def choose_from(menu, label: str) -> None:
 
 
 def test_trending_shows_anilists_answer_with_the_title_and_pickers(ctx, page):
-    page.open_origin(origin("trending"))
+    page.open(origin("trending"))
     assert page.errors() == []
     assert pump(lambda: titles(page))
     model = page.model
-    assert model.get("title") == "Trending" and model.get("sortLabel") == "Sort: Trending"
+    assert model.get("title") == "Browse" and model.get("sortLabel") == "Sort: Trending"
     assert (model.get("yearLabel"), model.get("formatLabel"), model.get("season"), model.get("genres")) == (
         "Year: Any", "Format: Any", "", [])
     assert titles(page)[:3] == ["Starfall Academy", "The Lantern Keeper", "Ashen Blade"]
     assert pump(lambda: "Starfall Academy" in drawn(page))
-    assert page.rootObject().findChild(QQuickItem, "title").property("text") == "Trending"
+    assert page.rootObject().findChild(QQuickItem, "title").property("text") == "Browse"
 
 
 def test_each_picker_changes_the_anilist_request(ctx, page):
@@ -227,7 +226,7 @@ def test_each_picker_changes_the_anilist_request(ctx, page):
         model.sortMenu(0, 0)
         assert [a.text() for a in model.last_menu.actions()] == ["Most popular", "Top rated", "Trending", "Newest"]
         choose_from(model.last_menu, "Top rated")
-    for n, choice in enumerate((lambda: page.open_origin(origin("trending")),
+    for n, choice in enumerate((lambda: page.open(origin("trending")),
                                 lambda: model.toggleGenre("Action"),
                                 lambda: model.toggleGenre("Sci-Fi"),
                                 lambda: model.chooseSeason("SPRING"),
@@ -282,7 +281,7 @@ def test_more_menu_lists_the_eight_genres_outside_the_chips(ctx, page):
 
 def test_more_genre_changes_the_request_the_chip_and_any_genre_clears_it(ctx, page):
     sent = asked(ctx)
-    page.open_origin(origin("trending"))
+    page.open(origin("trending"))
     assert pump(lambda: len(sent) == 1)
     model = page.model
     more = page.rootObject().findChild(QQuickItem, "more")
@@ -316,7 +315,7 @@ def test_quick_choices_ask_anilist_once_for_the_last_of_them(ctx, page):
     """Fast clicks share the runner with Play's stream lookup: only the last of them goes out, and
     the placeholders still come at the first click."""
     sent = asked(ctx)
-    page.open_origin(origin("trending"))                                 # a See all asks at once
+    page.open(origin("trending"))                                             # a See all asks at once
     assert pump(lambda: len(sent) == 1)
     page.model.toggleGenre("Action")
     assert page.model.get("placeholders") == PLACEHOLDERS and titles(page) == []
@@ -333,7 +332,7 @@ def test_quick_choices_ask_anilist_once_for_the_last_of_them(ctx, page):
 def test_browse_asks_anilist_exactly_what_todays_search_filters_ask(ctx, page):
     """The same choices, the same request: Browse reuses AniListClient.browse as Search does."""
     sent = asked(ctx)
-    page.open_origin(origin("trending"))
+    page.open(origin("trending"))
     page.model.toggleGenre("Comedy")
     page.model.chooseSeason("FALL")
     page.model.yearMenu(0, 0)
@@ -380,7 +379,7 @@ class HeldAniList:
 
 def test_a_reply_to_older_choices_never_replaces_a_newer_one(ctx, page):
     held = HeldAniList(ctx)
-    page.open_origin(origin("trending"))
+    page.open(origin("trending"))
     assert pump(lambda: len(held.calls) == 1)
     assert page.model.get("placeholders") == PLACEHOLDERS and titles(page) == []
     assert pump(lambda: placeholders_drawn(page) == PLACEHOLDERS)
@@ -401,7 +400,7 @@ def test_back_to_earlier_choices_shows_the_newest_answer_though_the_first_fails_
     """Trending → Drama → Trending again: three requests, two of them for the same choices. The
     first failing after the third was sent must not stand in for the third's answer."""
     held = HeldAniList(ctx)
-    page.open_origin(origin("trending"))                                 # request 1
+    page.open(origin("trending"))                                             # request 1
     assert pump(lambda: len(held.calls) == 1)
     page.model.toggleGenre("Drama")                                      # request 2
     assert pump(lambda: len(held.calls) == 2)
@@ -419,7 +418,7 @@ def test_back_to_earlier_choices_shows_the_newest_answer_though_the_first_fails_
 
 
 def test_choosing_while_shown_brings_placeholders_at_once(ctx, page):
-    page.open_origin(origin("trending"))
+    page.open(origin("trending"))
     assert pump(lambda: titles(page))
     held = HeldAniList(ctx)
     page.model.formatMenu(0, 0)
@@ -432,7 +431,7 @@ def test_choosing_while_shown_brings_placeholders_at_once(ctx, page):
 
 
 def test_18_plus_shows_are_left_out_with_a_note_that_shows_them(ctx, page):
-    page.open_origin(origin("trending"))
+    page.open(origin("trending"))
     assert pump(lambda: titles(page))
     assert "Pocket Dungeon Diaries" not in titles(page)                  # 18+ (ui_fakes.MATURE)
     assert page.model.get("hiddenNote") == "1 result hidden by your 18+ setting"
@@ -454,7 +453,7 @@ def test_anilist_unreachable_says_so_plainly_and_try_again_asks_again(ctx, page,
     def down(**_kwargs):
         raise AniListError("AniList error (HTTP 500)")
     monkeypatch.setattr(ctx.catalog.anilist, "browse", down)
-    page.open_origin(origin("trending"))
+    page.open(origin("trending"))
     assert pump(lambda: page.model.get("message") == UNREACHABLE)
     assert page.model.get("retry") and page.model.get("placeholders") == 0 and titles(page) == []
     message = page.rootObject().findChild(QQuickItem, "message")
@@ -468,7 +467,7 @@ def test_anilist_unreachable_says_so_plainly_and_try_again_asks_again(ctx, page,
 def test_anilist_rate_limiting_says_its_busy_not_to_check_your_connection(ctx, page):
     ctx.catalog.anilist.cache = None
     ctx.catalog.anilist.transport = lambda _payload: Response(429, {"retry-after": "120"}, b"{}")
-    page.open_origin(origin("trending"))
+    page.open(origin("trending"))
     assert pump(lambda: page.model.get("message") == BUSY)
     assert "connection" not in BUSY and page.model.get("retry") and titles(page) == []
 
@@ -478,7 +477,7 @@ def test_an_answer_after_the_page_is_gone_is_dropped(ctx, monkeypatch):
     monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     held = HeldAniList(ctx)
     gone = QuickBrowsePage(ctx)
-    gone.open_origin(origin("trending"))
+    gone.open(origin("trending"))
     assert pump(lambda: len(held.calls) == 1)
     gone.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
@@ -492,7 +491,7 @@ def test_a_card_opens_its_show_and_home_asks_to_go_back(ctx, page):
     opened, back = [], []
     page.openItem.connect(opened.append)
     page.backRequested.connect(lambda: back.append(1))
-    page.open_origin(origin("trending"))
+    page.open(origin("trending"))
     assert pump(lambda: titles(page))
     page.model.open("anilist:502")
     assert [m.display_title for m in opened] == ["Ashen Blade"] and isinstance(opened[0], Media)
@@ -519,24 +518,28 @@ def test_launch_doesnt_make_browse(tmp_path):
     w.deleteLater()
 
 
-def test_see_all_with_new_look_on_opens_browse_titled_after_its_row(win):
+def test_see_all_with_new_look_on_opens_browse_with_its_choices_and_title_browse(win):
     new_look(win)
     assert win.built("browse") is None
     win.quick_home.seeAllRequested.emit("trending")
-    assert on_browse(win) and win.browse.model.get("title") == "Trending"
+    assert on_browse(win) and win.browse.model.get("title") == "Browse"
+    assert win.browse.model.get("sortLabel") == "Sort: Trending"
+    model = win.browse.model
+    assert (model.get("genres"), model.get("season"), model.get("yearLabel"), model.get("formatLabel")) == (
+        [], "", "Year: Any", "Format: Any")
     assert win.topbar.model.get("current") == "browse"                   # Browse tab underlined
     assert pump(lambda: open_tab(win) == ["Browse"])
-    assert win.browse.model.get("backVisible") is True
-    back = win.browse.rootObject().findChild(QQuickItem, "back")
-    assert pump(lambda: back.isVisible())
-    assert pump(lambda: win.browse.rootObject().findChild(QQuickItem, "title").property("text") == "Trending")
+    assert win.browse.rootObject().findChild(QQuickItem, "back") is None
+    assert pump(lambda: win.browse.rootObject().findChild(QQuickItem, "title").property("text") == "Browse")
     assert pump(lambda: titles(win.browse)[:1] == ["Starfall Academy"])
     assert win.built("search") is None                                   # today's Search isn't made
     win.back()
     win.quick_home.seeAllRequested.emit("season")
-    assert on_browse(win) and win.browse.model.get("title") == "This season"
+    assert on_browse(win) and win.browse.model.get("title") == "Browse"
     assert win.topbar.model.get("current") == "browse"
-    assert win.browse.model.get("backVisible") is True
+    season_name, year = current_season()
+    assert (win.browse.model.get("season"), win.browse.model.get("yearLabel"),
+            win.browse.model.get("sortLabel")) == (season_name, f"Year: {year}", "Sort: Most popular")
     season = [SHOWS[i][0] for i in sorted(ui_fakes.SEASON) if i != ui_fakes.MATURE]
     assert pump(lambda: titles(win.browse) == season)
     assert win.browse.model.get("hiddenNote") == "1 result hidden by your 18+ setting"
@@ -553,9 +556,7 @@ def test_browse_tab_opens_the_plain_page_and_underlines_browse(win):
     assert (model.get("genres"), model.get("season")) == ([], "")
     assert (model.get("yearLabel"), model.get("formatLabel"), model.get("sortLabel")) == (
         "Year: Any", "Format: Any", "Sort: Most popular")
-    assert model.get("backVisible") is False
-    back = win.browse.rootObject().findChild(QQuickItem, "back")
-    assert pump(lambda: not back.isVisible())
+    assert win.browse.rootObject().findChild(QQuickItem, "back") is None
     assert pump(lambda: len(sent) == 1)
     assert sent[0].get("sort") == ["POPULARITY_DESC"]
     assert {k: v for k, v in sent[0].items() if k not in ("page", "perPage")} == {"sort": ["POPULARITY_DESC"]}
@@ -580,7 +581,6 @@ def test_clicking_browse_tab_while_on_browse_returns_to_plain_at_the_top(win):
     assert pump(lambda: model.get("genres") == [] and model.get("title") == "Browse")
     assert (model.get("season"), model.get("yearLabel"), model.get("formatLabel"), model.get("sortLabel")) == (
         "", "Year: Any", "Format: Any", "Sort: Most popular")
-    assert model.get("backVisible") is False
     assert pump(lambda: abs(grid.property("contentY") - top) < 1)
     assert pump(lambda: open_tab(win) == ["Browse"])
 
@@ -588,10 +588,9 @@ def test_clicking_browse_tab_while_on_browse_returns_to_plain_at_the_top(win):
 def test_clicking_browse_tab_after_see_all_is_plain_and_back_still_works(win):
     new_look(win)
     win.quick_home.seeAllRequested.emit("trending")
-    assert pump(lambda: on_browse(win) and win.browse.model.get("title") == "Trending")
+    assert pump(lambda: on_browse(win) and win.browse.model.get("sortLabel") == "Sort: Trending")
     click(win, "Browse")
     assert pump(lambda: win.browse.model.get("title") == "Browse")
-    assert win.browse.model.get("backVisible") is False
     assert win.browse.model.get("sortLabel") == "Sort: Most popular"
     assert pump(lambda: win.topbar.model.get("current") == "browse")
     win.back()
@@ -617,10 +616,10 @@ def test_see_all_starts_from_its_rows_choices_each_time(win):
     assert win.browse.model.get("genres") == [] and win.browse.model.get("sortLabel") == "Sort: Trending"
 
 
-def test_home_breadcrumb_back_and_esc_return_home(win):
+def test_back_and_esc_return_home(win):
     new_look(win)
     home = win.quick_home
-    for leave in (lambda: win.browse.model.back(),                       # ‹ Home
+    for leave in (lambda: win.browse.model.back(),                       # the page's Back
                   lambda: win.go_actions["Back"].trigger(),              # ⌘[
                   lambda: (front(win), QTest.keyClick(win, Qt.Key.Key_Escape))):
         home.seeAllRequested.emit("trending")

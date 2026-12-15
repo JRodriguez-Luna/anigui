@@ -1,6 +1,6 @@
-// AniGUI 3.0's Browse (design/3.0/screens/Browse): the page a Home row's See all opens. Back to Home,
-// the row's title, genre chips, the season switch, Year, Format and Sort, then AniList's shows as
-// posters, placeholders holding their places while AniList answers. `browse` is
+// AniGUI 3.0's Browse (design/3.0/screens/Browse): the Browse tab's page and where a Home row's
+// See all opens. The title "Browse", genre chips, the season switch, Year, Format and Sort, then
+// AniList's shows as posters, placeholders holding their places while AniList answers. `browse` is
 // ui/browse_view.BrowseModel, `cards` its shows. The grid is a GridView: only the rows on screen (and
 // a little past them) have cards. Nothing animates or ticks while nothing changes.
 import QtQuick
@@ -148,44 +148,7 @@ Rectangle {
             spacing: Theme.browseGap
             bottomPadding: Theme.browseGap
 
-            // ‹ Home
-            Item {
-                objectName: "back"
-                visible: browse.backVisible
-                width: backRow.implicitWidth
-                height: backRow.implicitHeight
-                Accessible.role: Accessible.Link
-                Accessible.name: "Back to Home"
-                Accessible.onPressAction: browse.back()
-                Row {
-                    id: backRow
-                    spacing: 6
-                    Icon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        path: "m15 18-6-6 6-6"
-                        size: 16
-                        color: backLabel.color
-                    }
-                    Text {
-                        id: backLabel
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Home"
-                        color: backArea.containsMouse ? Theme.text : Theme.textSecondary
-                        font { family: Theme.font; pixelSize: Theme.size13 }
-                        textFormat: Text.PlainText
-                    }
-                }
-                MouseArea {
-                    id: backArea
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: browse.back()
-                }
-            }
-
-            // the row's title; at the right, where the shows come from (and the 18+ ones hidden)
+            // the title ("Browse"); at the right, where the shows come from (and the 18+ ones hidden)
             Item {
                 width: parent.width
                 height: title.implicitHeight
