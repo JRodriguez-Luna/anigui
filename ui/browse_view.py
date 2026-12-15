@@ -25,6 +25,7 @@ from PySide6.QtCore import Property, QPoint, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QMenu
+from shiboken6 import isValid
 
 from core.anilist import AniListBusy, AniListError, Media, current_season
 
@@ -239,6 +240,8 @@ class BrowseModel(ViewState):
                                    on_error=lambda message: self._answered(Failed(ticket, query, message)))
 
     def _answered(self, reply: Shown | Failed) -> None:
+        if not isValid(self):                      # the page was closed (AniGUI quit) before AniList answered
+            return
         remote = answered(self.remote, reply)
         if remote != self.remote:
             self.remote = remote

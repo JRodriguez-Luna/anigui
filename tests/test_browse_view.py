@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, Qt  # noqa: E402
 from PySide6.QtQuick import QQuickItem  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
@@ -25,7 +25,7 @@ from core.anilist import GENRES, AniListError, Media, current_season  # noqa: E4
 from core.http import Response  # noqa: E402
 import ui_fakes  # noqa: E402
 from test_new_look import front, new_look  # noqa: E402
-from test_step4 import pump, win  # noqa: E402,F401
+from test_step4 import pump, win as step4_win  # noqa: E402,F401
 from ui.browse_view import (ALL_HIDDEN, BUSY, GENRE_CHIPS, NOTHING, PLACEHOLDERS, UNREACHABLE, BrowseQuery,  # noqa: E402
                             Failed, Loading, QuickBrowsePage, Shown, answered, browse_view, origin, picker_labels)
 from ui.home_view import SEE_ALL  # noqa: E402
@@ -114,6 +114,14 @@ def test_nothing_found_and_failure_say_so_plainly():
 
 # -- the page ------------------------------------------------------------------------------------------
 
+def settle(ctx) -> None:
+    """Let every background job finish and call back while its page is still there, so none lands
+    in the next test after the page is gone (as tests/test_library_view.py's fixtures do)."""
+    def idle() -> bool:
+        return all(r.wait(0) and not r.pending() for r in (ctx.runner, ctx.images.runner))
+    pump(idle, 5)
+
+
 @pytest.fixture
 def ctx(tmp_path):
     c = ui_fakes.fake_context(tmp_path)
@@ -130,9 +138,17 @@ def page(ctx):
     p.show()
     p.model.menu_test = True
     yield p
+    settle(ctx)
     p.close()
     p.deleteLater()
     ctx.runner.wait(2000)
+
+
+@pytest.fixture
+def win(step4_win):
+    """tests/test_step4.py's window, settled before it's closed."""
+    yield step4_win
+    settle(step4_win.ctx)
 
 
 def asked(ctx) -> list[dict]:
@@ -393,6 +409,21 @@ def test_anilist_rate_limiting_says_its_busy_not_to_check_your_connection(ctx, p
     page.open_origin(origin("trending"))
     assert pump(lambda: page.model.get("message") == BUSY)
     assert "connection" not in BUSY and page.model.get("retry") and titles(page) == []
+
+
+def test_an_answer_after_the_page_is_gone_is_dropped(ctx, monkeypatch):
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+    held = HeldAniList(ctx)
+    gone = QuickBrowsePage(ctx)
+    gone.open_origin(origin("trending"))
+    assert pump(lambda: len(held.calls) == 1)
+    gone.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    held.release(0)
+    ctx.runner.wait(2000)
+    pump(timeout=0.3)
+    assert errors == []
 
 
 def test_a_card_opens_its_show_and_home_asks_to_go_back(ctx, page):
