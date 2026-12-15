@@ -88,6 +88,7 @@ class MainWindow(QMainWindow):
     quick_search = Page()     # New look: Search
     quick_library = Page()    # New look: Library
     quick_stats = Page()      # New look: Stats (Numbers | History)
+    browse = Page()           # New look: Browse, where an AniList row's See all goes
 
     def __init__(self, ctx: AppContext) -> None:
         super().__init__()
@@ -369,6 +370,14 @@ class MainWindow(QMainWindow):
         page.listsChanged.connect(self._lists_changed)
         page.newList.connect(self._new_list)
         page.hidden = self._hidden_ids
+        page.set_holiday(self.holiday_pkg)
+        return page
+
+    def _make_browse(self):
+        from .browse_view import QuickBrowsePage
+        page = QuickBrowsePage(self.ctx)
+        page.openItem.connect(self.open_item)
+        page.backRequested.connect(self.back)
         page.set_holiday(self.holiday_pkg)
         return page
 
@@ -983,7 +992,7 @@ class MainWindow(QMainWindow):
             host.set_mode("theater")
         elif host.active and host.controls.countdown:
             host._up_next(False)
-        elif self._is_show_page(self.stack.currentWidget()):
+        elif self._is_show_page(self.stack.currentWidget()) or self._showing("browse"):
             self.back()
         elif self._showing("quick_library"):
             self.quick_library.close_filter()
@@ -1068,7 +1077,7 @@ class MainWindow(QMainWindow):
         self.holiday_pkg = holiday_package.active(str(self.ctx.pref("holiday_theme", "auto")), today) if on else None
         self._holiday_day = today
         self._home_holiday(today)
-        for page in filter(None, (self.built("quick"), self.built("quick_search"), self.built("quick_library"))):
+        for page in filter(None, map(self.built, ("quick", "quick_search", "quick_library", "browse"))):
             page.set_holiday(self.holiday_pkg)
         self._sidebar_lights()
         self.countdown.setVisible(on)
@@ -1164,7 +1173,7 @@ class MainWindow(QMainWindow):
             self.content_col.insertWidget(0, self.topbar)
         if self.topbar is not None:
             self.topbar.setVisible(on)
-        was_home = self._showing("home") or self._showing("quick_home")
+        was_home = any(map(self._showing, ("home", "quick_home", "browse")))      # (Browse is Home's)
         searched = self.stack.currentWidget() if self._key(self.stack.currentWidget()) in SEARCHES else None
         shelved = self._shown_library()
         stats_shown = any(self._showing(k) for k in STATS)
@@ -1207,7 +1216,13 @@ class MainWindow(QMainWindow):
         home.refresh_local()
 
     def _see_all(self, where: str) -> None:
-        """A 3.0 Home row's See all."""
+        """A 3.0 Home row's See all. With New look on, an AniList row's opens Browse."""
+        if self.ctx.pref("new_look"):
+            from .browse_view import origin
+            if (found := origin(where)) is not None:
+                self.browse.open_origin(found)
+                self.go(self.browse)
+                return
         if where == "library":
             self.open_library(None)
         elif where == "saved":
@@ -1231,8 +1246,8 @@ class MainWindow(QMainWindow):
             return
         shown = self.stack.currentWidget()
         key = self._key(shown)
-        current = {"quick_home": "home", "quick_search": "search", "quick_library": "library",
-                   "quick_stats": "stats"}.get(key, key)
+        current = {"quick_home": "home", "browse": "home", "quick_search": "search",
+                   "quick_library": "library", "quick_stats": "stats"}.get(key, key)
         if current not in ("home", "library", "calendar", "stats", "search"):
             current = ""
         countdown = self.countdown.text() if not self.countdown.isHidden() else ""

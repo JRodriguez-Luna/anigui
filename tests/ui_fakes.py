@@ -14,7 +14,7 @@ from PySide6.QtCore import QSettings
 
 from core import http
 from core.ani_cli import StreamInfo
-from core.anilist import AniListClient
+from core.anilist import AniListClient, current_season
 from core.catalog import Catalog
 from core.covers import CoverCache
 from core.hianime import Episode, SearchResult
@@ -41,6 +41,7 @@ SHOWS = [
 ]
 
 MATURE = 8   # Pocket Dungeon Diaries
+SEASON = (10, 3, 6, 1, 8, 11, 2)   # this season's shows: Home's row, and Browse's This season
 MATURE_TAGS = [{"name": "Nudity", "rank": 88, "isAdult": False}, {"name": "Hypersexuality", "rank": 65, "isAdult": True},
                {"name": "Gore", "rank": 62, "isAdult": False},
                {"name": "Torture", "rank": 70, "isAdult": False, "isMediaSpoiler": True}]
@@ -85,14 +86,19 @@ def fake_anilist_transport(payload: bytes) -> http.Response:
         data = {"Page": {"pageInfo": {"hasNextPage": False}, "airingSchedules": sorted(items, key=lambda x: x["airingAt"])}}
     elif "media(type: ANIME, isAdult: false" in q:   # filtered browse (only set filters are sent)
         assert all(value is not None for value in v.values()), "AniList 500s on null arguments"
+        _time.sleep(float(os.environ.get("ANIGUI_FAKE_BROWSE_DELAY", "0")))    # (to see what waiting looks like)
         hits = []
+        this_season = (v.get("season"), v.get("year")) == current_season()
         for i, (title, _r, fmt, _e, score, year, genres, _c) in enumerate(SHOWS):
             m = media_json(i)
             if v.get("search") and v.get("search").lower() not in title.lower():
                 continue
             if v.get("genres") and not set(v.get("genres")) <= set(genres):
                 continue
-            if v.get("year") and year != v.get("year"):
+            if this_season:                     # Home's season row, whatever their year says
+                if i not in SEASON:
+                    continue
+            elif v.get("year") and year != v.get("year") or v.get("season") and m["season"] != v.get("season"):
                 continue
             if v.get("formats") and fmt not in v.get("formats"):
                 continue
@@ -111,7 +117,7 @@ def fake_anilist_transport(payload: bytes) -> http.Response:
         media = [media_json(i) for i in range(len(SHOWS))]
         data = {"Page": {"media": media}}
     elif "seasonYear: $year" in q:
-        data = {"Page": {"media": [media_json(i) for i in (10, 3, 6, 1, 8, 11, 2)]}}
+        data = {"Page": {"media": [media_json(i) for i in SEASON]}}
     elif "relations {" in q:
         i = v["id"] - 500
         node = lambda j: {"type": "ANIME", **media_json(j)}  # noqa: E731

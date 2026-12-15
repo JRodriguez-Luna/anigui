@@ -204,7 +204,7 @@ def search_view(query: str, mine: Sequence[Mine], remote: Remote, hide_mature: b
             return SearchView(cards, (), 0, ANILIST, message if vpn else f"Search failed: {message}", vpn, "")
         case Found(query=q, results=results):
             fresh = [(r, is_mature(r)) for r in results if not _listed(r, mine)]
-            shown = [_found_card(r, mature) for r, mature in fresh if not (hide_mature and mature)]
+            shown = [found_card(r, mature) for r, mature in fresh if not (hide_mature and mature)]
             message = ("" if shown or (results and not fresh) else
                        f"Every result for “{q}” is 18+, and your setting hides those." if fresh else
                        f"No results for “{q}”. Try the Japanese title or fewer words.")
@@ -233,7 +233,8 @@ def hidden_note(count: int) -> str:
     return f"{count} result{'s' if count != 1 else ''} hidden by your 18+ setting" if count else ""
 
 
-def _found_card(result: Media | SearchResult, mature: bool) -> CardView:
+def found_card(result: Media | SearchResult, mature: bool) -> CardView:
+    """An AniList result's poster card, "Format · Year" under it (also Browse's)."""
     if isinstance(result, Media):
         sub = " · ".join(b for b in (format_label(result.format), str(result.year) if result.year else None) if b)
         return CardView(f"anilist:{result.anilist_id}", result.display_title, sub, result.cover, result.cover_color,
