@@ -378,11 +378,19 @@ class LibraryModel(ViewState):
         aired = store.saved_episode_counts(o.show.anime_id for o in shows
                                            if not getattr(kept.get(o.show.anilist_id or -1), "episodes", None))
         saved = catalog.saved_episodes_many(up_next_ids(shows))
-        downloaded = frozenset(d.anime_id for d in store.downloads() if d.present)
-        self._data = (tuple(shows), tuple(lists), store.list_members(), kept, aired, saved, downloaded)
+        self._data = (tuple(shows), tuple(lists), store.list_members(), kept, aired, saved, self._downloaded())
         self._render(fresh=False)
         self._check_maturity([o.show for o in shows])
         self._lookup_missing_covers([o.show for o in shows])
+
+    def _downloaded(self) -> frozenset[str]:
+        return frozenset(d.anime_id for d in self.ctx.store.downloads() if d.present)
+
+    def downloads_changed(self) -> None:
+        """A download moved on, finished or went. Progress (four times a second) changes nothing
+        here: only a different set of shows on this Mac does."""
+        if self._data is None or self._downloaded() != self._data[-1]:
+            self.refresh()
 
     def _render(self, fresh: bool) -> None:
         """fresh: another chip, sort or filter (the grid starts again from the top)."""
@@ -606,6 +614,9 @@ class QuickLibraryPage(QQuickWidget):
 
     def refresh(self) -> None:
         self.model.refresh()
+
+    def downloads_changed(self) -> None:
+        self.model.downloads_changed()
 
     def show_overview(self) -> None:
         self.model.show_overview()

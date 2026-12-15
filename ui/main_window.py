@@ -714,7 +714,7 @@ class MainWindow(QMainWindow):
         if self._showing("library") and self.library.list_id is None and self.library.tab == "downloads":
             self.library.refresh_downloads()
         if self._showing("quick_library") and self.quick_library.downloaded_only:
-            self.quick_library.refresh()        # (New look: "Downloaded on this Mac" is where downloads are)
+            self.quick_library.downloads_changed()     # (New look: "Downloaded on this Mac" is where downloads are)
 
     def open_wrapped(self, year: int | None = None) -> None:
         """Your year in anime (worked out in the background: genres may need AniList's cache)."""

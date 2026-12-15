@@ -698,6 +698,29 @@ def test_a_download_changing_updates_library_while_downloaded_is_ticked(win, tmp
     assert shown(page) == ["Tea House on Cloud Street"]
 
 
+def test_download_progress_doesnt_redo_library_only_a_finished_or_removed_one_does(win, tmp_path, monkeypatch):
+    new_look(win)
+    win.open_tab("library")
+    page = win.quick_library
+    page.model.setDownloaded(True)
+    reads = []
+    your_shows = win.ctx.store.your_shows
+    monkeypatch.setattr(win.ctx.store, "your_shows", lambda *a, **k: reads.append(1) or your_shows(*a, **k))
+    for _tick in range(4):                                         # a download making progress
+        win.ctx.downloads.changed.emit()
+    assert reads == []
+    video = tmp_path / "tea-1.mp4"
+    video.write_bytes(b"\0")
+    win.ctx.store.add_download(TEA, "1", str(video), None, None, 1)
+    win.ctx.downloads.changed.emit()                               # it finished
+    assert len(reads) == 1 and shown(page) == ["Tea House on Cloud Street"]
+    win.ctx.downloads.changed.emit()
+    assert len(reads) == 1
+    video.unlink()                                                 # its file went
+    win.ctx.downloads.changed.emit()
+    assert len(reads) == 2 and shown(page) == []
+
+
 def test_turning_new_look_on_or_off_keeps_the_list_youre_on(win):
     lid = win.ctx.store.create_list("Plan to watch")
     win.open_library(lid)
