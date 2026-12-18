@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AniGUI 3.0 Settings · holiday snow</title>
+<meta name="viewport" content="width=1280">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#EDEEF1}a:hover{color:#FFFFFF}
+.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8px;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.top{display:flex;align-items:center;height:56px;padding:0 14px;box-sizing:border-box;color:#A3A6B0;text-decoration:none;font-size:14px;font-weight:500;border-bottom:2px solid transparent}
+.top:hover{color:#EDEEF1}
+.top[aria-current]{color:#EDEEF1;font-weight:600;border-bottom-color:#FF7A3D}
+.iconbtn{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#A3A6B0;text-decoration:none}
+.iconbtn:hover{background:#1A1C22;color:#EDEEF1}
+.iconbtn[aria-current]{background:#1A1C22;color:#EDEEF1}
+.navitem{display:flex;align-items:center;height:36px;padding:0 12px;border-radius:10px;color:#A3A6B0;font:500 13px Inter,system-ui,sans-serif;text-decoration:none}
+.navitem:hover{background:#1A1C22;color:#EDEEF1}
+.navitem[aria-current]{background:#1A1C22;color:#EDEEF1;font-weight:600}
+.row{display:flex;align-items:flex-start;gap:28px;padding:16px 18px}
+.row + .row{border-top:1px solid #24262E}
+.toggle{position:relative;width:26px;height:15px;border-radius:8px;background:#3A3D47}
+.toggle.on{background:#FF7A3D}
+.toggle span{position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#EDEEF1}
+.toggle.on span{left:13px}
+.togglebtn{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border-radius:7px;background:#1A1C22;border:1px solid #2A2C34;color:#A3A6B0;font:600 12px Inter,system-ui,sans-serif}
+.seg{display:flex;gap:2px;padding:3px;border-radius:10px;background:rgba(255,255,255,0.08)}
+.seg button{height:30px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:#A3A6B0;font:600 13px Inter,system-ui,sans-serif}
+.seg button[aria-pressed="true"]{background:rgba(255,255,255,0.16);color:#EDEEF1}
+</style>
+</head>
+<body>
+<template id="dc">
+<div style="width: 1280px; height: 800px; display: flex; flex-direction: column; background: #0E0F13; color: #EDEEF1; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 20px; padding: 0 20px 0 28px; background: #121318; border-bottom: 1px solid #24262E; position: relative; z-index: 2">
+<div style="font-size: 20px; font-weight: 800; margin-right: 8px">Ani<span style="color: #FF7A3D">GUI</span></div>
+<nav aria-label="Main" style="display: flex; align-self: stretch"><a class="top" href="Main.dc.html">Home</a><a class="top" href="Library-More.dc.html">Library</a><a class="top" href="Main.dc.html">Calendar</a><a class="top" href="Stats-History.dc.html">Stats</a></nav>
+<div style="flex-grow: 1"></div>
+<a href="Search.dc.html" style="display: flex; align-items: center; gap: 10px; width: 260px; height: 38px; padding: 0 14px; box-sizing: border-box; border-radius: 19px; background: #1A1C22; border: 1px solid #2A2C34; color: #8A8E9A; text-decoration: none; font-size: 13px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span style="flex-grow: 1">Search shows</span><span style="font-size: 12px">⌘K</span></a>
+<a class="iconbtn" href="Snow-Settings.dc.html" aria-label="Settings" aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></a>
+</header>
+<main style="flex-grow: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden">
+<nav aria-label="Settings sections" style="width: 212px; flex-shrink: 0; padding: 24px 16px 24px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #A3A6B0; padding: 0 12px 8px">Settings</div>
+<a class="navitem" href="Snow-Settings.dc.html">Playback</a>
+<a class="navitem" href="Snow-Settings.dc.html">Skipping</a>
+<a class="navitem" href="Snow-Settings.dc.html">Content</a>
+<a class="navitem" href="Snow-Settings.dc.html">Privacy</a>
+<a class="navitem" href="Snow-Settings.dc.html">Make it yours</a>
+<a class="navitem" href="Snow-Settings.dc.html">Your data</a>
+<a class="navitem" href="Snow-Settings.dc.html" aria-current="page">Appearance</a>
+<a class="navitem" href="Snow-Settings.dc.html">New Episodes</a>
+<a class="navitem" href="Snow-Settings.dc.html">History</a>
+<a class="navitem" href="Snow-Settings.dc.html">Connection</a>
+<a class="navitem" href="Snow-Settings.dc.html">Updates</a>
+</nav>
+<section style="flex-grow: 1; min-width: 0; min-height: 0; padding: 28px 32px 28px 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; overflow: hidden">
+<h1 style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em">Appearance</h1>
+<div style="background: #1A1C22; border: 1px solid #2A2C34; border-radius: 16px; overflow: hidden">
+<div class="row">
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 14px; font-weight: 700; line-height: 20px">New look (preview)</div>
+<div style="margin-top: 2px; font-size: 13px; line-height: 19px; color: #A3A6B0">Tries the AniGUI 3.0 look: tabs along the top, a floating search box, and the new show page. Other pages keep today's look for now.</div>
+</div>
+<div class="togglebtn" role="switch" aria-checked="true" aria-label="New look"><span class="toggle on"><span></span></span>On</div>
+</div>
+<div class="row">
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 14px; font-weight: 700; line-height: 20px">Holiday theme</div>
+<div style="margin-top: 2px; font-size: 13px; line-height: 19px; color: #A3A6B0">Red-and-green colors, snow on Home and a few festive touches. Auto starts the day after Thanksgiving (Nov 27); Early starts Nov 1. Both end after New Year's Day.<br>Snow and lights use a little more battery. Turn the holiday theme off to save it.<br>Snow and lights use less battery now, and hold still in Low Power Mode.</div>
+</div>
+<div class="seg" role="group" aria-label="Holiday theme">
+<button aria-pressed="true">Auto</button><button aria-pressed="false">Early</button><button aria-pressed="false">Off</button>
+</div>
+</div>
+<div class="row">
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 14px; font-weight: 700; line-height: 20px">Lights around the player</div>
+<div style="margin-top: 2px; font-size: 13px; line-height: 19px; color: #A3A6B0">With the holiday theme: lights above the built-in player and a garland under it.</div>
+</div>
+<div class="togglebtn" role="switch" aria-checked="true" aria-label="Lights around the player"><span class="toggle on"><span></span></span>On</div>
+</div>
+<div class="row">
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 14px; font-weight: 700; line-height: 20px">Snow around the player</div>
+<div style="margin-top: 2px; font-size: 13px; line-height: 19px; color: #A3A6B0">Light snow beside the built-in player (never over the picture).</div>
+</div>
+<div class="togglebtn" role="switch" aria-checked="true" aria-label="Snow around the player"><span class="toggle on"><span></span></span>On</div>
+</div>
+</div>
+</section>
+</main>
+</div>
+</template>
+<script>
+// Expands the wireframe's single screen template (the same way the other design pages do).
+(function () {
+  const tpl = document.getElementById('dc');
+  Array.from(tpl.content.childNodes).forEach((n) => document.body.appendChild(n.cloneNode(true)));
+})();
+</script>
+</body>
+</html>
