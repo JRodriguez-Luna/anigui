@@ -56,7 +56,7 @@ def click(win, name: str) -> None:
 
 def open_tab(win) -> list[str]:
     """The tabs drawn underlined (open), as a screen reader hears them."""
-    tabs = ("Home", "Library", "Calendar", "Stats")
+    tabs = ("Home", "Browse", "Library", "Calendar", "Stats")
     return [accessible(i, "name") for i in bar_items(win) if accessible(i, "name") in tabs and accessible(i, "selected")]
 
 
@@ -114,12 +114,39 @@ def test_the_bar_replaces_the_sidebar_above_the_banner_and_back(win):
 
 def test_each_tab_opens_its_page(win):
     new_look(win)
-    assert [t["label"] for t in win.topbar.model.tabs] == ["Home", "Library", "Calendar", "Stats"]
+    assert [t["label"] for t in win.topbar.model.tabs] == ["Home", "Browse", "Library", "Calendar", "Stats"]
     for name, page in (("Library", win.quick_library), ("Calendar", win.calendar), ("Stats", win.quick_stats),
                        ("Home", win.quick_home)):
         click(win, name)
         assert pump(lambda: win.stack.currentWidget() is page), name
         assert pump(lambda: open_tab(win) == [name]), name
+
+
+def test_browse_tab_exists_only_while_new_look_is_on(win):
+    new_look(win)
+    assert [t["label"] for t in win.topbar.model.tabs] == ["Home", "Browse", "Library", "Calendar", "Stats"]
+    assert on_bar(win, "Browse")
+    new_look(win, False)
+    assert pump(lambda: win.sidebar.isVisible() and not win.topbar.isVisible())
+    assert [t["label"] for t in win.topbar.model.tabs] == ["Home", "Library", "Calendar", "Stats"]
+    assert not on_bar(win, "Browse")
+    assert win.built("browse") is None
+    new_look(win)
+    assert pump(lambda: on_bar(win, "Browse") and not win.sidebar.isVisible())
+
+
+def test_browse_tab_opens_the_plain_page_underlined_and_back_works(win):
+    new_look(win)
+    click(win, "Browse")
+    assert pump(lambda: win.stack.currentWidget() is win.browse)
+    assert pump(lambda: open_tab(win) == ["Browse"])
+    model = win.browse.model
+    assert model.get("title") == "Browse"
+    assert (model.get("genres"), model.get("season")) == ([], "")
+    assert (model.get("yearLabel"), model.get("formatLabel"), model.get("sortLabel")) == (
+        "Year: Any", "Format: Any", "Sort: Most popular")
+    win.back()
+    assert pump(lambda: win.stack.currentWidget() is win.quick_home and open_tab(win) == ["Home"])
 
 
 def test_the_underline_follows_every_way_of_getting_around(win):

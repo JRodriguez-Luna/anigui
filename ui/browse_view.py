@@ -1,18 +1,18 @@
-"""AniGUI 3.0's Browse in Qt Quick (design/3.0/screens/Browse), behind `new_look`: the page a Home
-row's "See all" opens (Trending, This season), to browse AniList by genre, season, year, format and
-sort.
+"""AniGUI 3.0's Browse in Qt Quick (design/3.0/screens/Browse), behind `new_look`: the Browse tab and
+the page a Home row's "See all" opens (Trending, This season), to browse AniList by genre, season,
+year, format and sort.
 
 Three layers, as on Search (ui/search_view.py):
 
-- Pure, no Qt: BrowseQuery (the choices on show), origin() (each See all: the page's title and its
-  first choices), the Remote state of AniList's answer (Loading, Shown, Failed) with answered(), and
-  browse_view() for what the page shows.
+- Pure, no Qt: BrowseQuery (the choices on show), origin() (each See all's first choices), the
+  Remote state of AniList's answer (Loading, Shown, Failed) with answered(), and browse_view() for
+  what the page shows.
 - BrowseModel and a HomeCardsModel: what ui/qml/Browse.qml binds to. A choice asks AniList the way
   today's Search filters do (AniListClient.browse, the same arguments). Placeholders come at once;
   the request waits CHOICE_WAIT_MS for more choices, so quick clicks send one (ctx.runner is shared
   with Play's stream lookup). Each request has a ticket, and only the answer to the request being
   waited for counts. Year, Format and Sort are native menus, as Library's.
-- QuickBrowsePage: the QQuickWidget, made the first time a See all opens it.
+- QuickBrowsePage: the QQuickWidget, made the first time Browse opens.
 """
 
 from __future__ import annotations
@@ -71,8 +71,7 @@ class BrowseQuery:
 
 @dataclass(frozen=True)
 class BrowseOrigin:
-    """Where Browse was opened from: its title, and the choices it starts with."""
-    title: str
+    """Where Browse was opened from: the choices it starts with."""
     query: BrowseQuery
 
 
@@ -80,9 +79,16 @@ def origin(see_all: str, today: dt.date | None = None) -> BrowseOrigin | None:
     """The Home row whose See all this is (home_view.SEE_ALL), if it's one of AniList's; None for
     your own rows (Library, Saved, your lists) and the holiday's (the Holidays page)."""
     season, year = current_season(today)
-    return {"trending": BrowseOrigin("Trending", BrowseQuery(sort="TRENDING_DESC")),
-            "season": BrowseOrigin("This season", BrowseQuery(season=season, year=year, sort="POPULARITY_DESC")),
+    return {"trending": BrowseOrigin(BrowseQuery(sort="TRENDING_DESC")),
+            "season": BrowseOrigin(BrowseQuery(season=season, year=year, sort="POPULARITY_DESC")),
             }.get(see_all)
+
+
+# The Browse tab: opened plain (Any genre, Any season, Year: Any, Format: Any, Sort: Most popular).
+PLAIN = BrowseOrigin(BrowseQuery(sort="POPULARITY_DESC"))
+
+
+TITLE = "Browse"
 
 
 def genre_label(genre: str) -> str:
@@ -180,9 +186,9 @@ class BrowseModel(ViewState):
 
     openItem = Signal(object)          # Media: its show page
     backRequested = Signal()
-    opened = Signal()                  # a See all opened it: back to the top
+    opened = Signal()                  # Browse opened (the tab or a See all): back to the top
 
-    title, titleChanged = _prop("title", str, "")
+    title, titleChanged = _prop("title", str, TITLE)
     genres, genresChanged = _prop("genres", "QVariantList", [])          # the genres chosen
     season, seasonChanged = _prop("season", str, "")                     # "" for any season
     yearLabel, yearLabelChanged = _prop("yearLabel", str, "Year: Any")
@@ -222,9 +228,10 @@ class BrowseModel(ViewState):
     def query(self) -> BrowseQuery:
         return self.remote.query if self.remote is not None else BrowseQuery()
 
-    def open_origin(self, where: BrowseOrigin) -> None:
-        """A See all: its title, and its choices from the start."""
-        self.set("title", where.title)
+    def open_with(self, where: BrowseOrigin) -> None:
+        """Open Browse with `where`'s choices picked, at the top. The tab passes PLAIN; a Home
+        row's See all passes its origin()."""
+        self.set("title", TITLE)
         self.opened.emit()
         self.choose(where.query, now=True)
 
@@ -357,7 +364,7 @@ class BrowseModel(ViewState):
 # -- the page ------------------------------------------------------------------------------------------
 
 class QuickBrowsePage(QQuickWidget):
-    """The 3.0 Browse. The window opens a See all on it (open_origin) and answers what it asks for
+    """The 3.0 Browse. The window opens it with choices (open) and answers what it asks for
     (openItem, backRequested)."""
 
     openItem = Signal(object)
@@ -381,8 +388,8 @@ class QuickBrowsePage(QQuickWidget):
         for err in self.errors():
             print(f"browse (3.0): {err.toString()}", flush=True)
 
-    def open_origin(self, where: BrowseOrigin) -> None:
-        self.model.open_origin(where)
+    def open(self, where: BrowseOrigin) -> None:
+        self.model.open_with(where)
 
     def set_holiday(self, package: HolidayPackage | None) -> None:
         self.model.set_holiday(package)

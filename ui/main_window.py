@@ -441,7 +441,13 @@ class MainWindow(QMainWindow):
 
     def open_tab(self, key: str) -> None:
         """A tab by its key: the sidebar's, the top bar's, the Go menu's. Home and Search are the
-        ones on show."""
+        ones on show. Browse is a top-bar tab only while New look is on; clicking it opens the
+        plain page (or goes back to it, at the top, when Browse is already open)."""
+        if key == "browse":
+            if self.ctx.pref("new_look"):
+                from .browse_view import PLAIN
+                self._open_browse(PLAIN)
+            return
         self.open_page(self._home() if key == "home" else self._search() if key == "search"
                        else self._library() if key == "library" else self._stats() if key == "stats"
                        else self.page(key))
@@ -1231,13 +1237,17 @@ class MainWindow(QMainWindow):
             home.load_remote()
         home.refresh_local()
 
+    def _open_browse(self, where) -> None:
+        """Open Browse with a starting state: PLAIN from the tab, origin() from a Home See all."""
+        self.browse.open(where)
+        self.go(self.browse)
+
     def _see_all(self, where: str) -> None:
         """A 3.0 Home row's See all. With New look on, an AniList row's opens Browse."""
         if self.ctx.pref("new_look"):
             from .browse_view import origin
             if (found := origin(where)) is not None:
-                self.browse.open_origin(found)
-                self.go(self.browse)
+                self._open_browse(found)
                 return
         if where == "library":
             self.open_library(None)
@@ -1262,13 +1272,14 @@ class MainWindow(QMainWindow):
             return
         shown = self.stack.currentWidget()
         key = self._key(shown)
-        current = {"quick_home": "home", "browse": "home", "quick_search": "search",
-                   "quick_library": "library", "quick_stats": "stats"}.get(key, key)
-        if current not in ("home", "library", "calendar", "stats", "search"):
+        current = {"quick_home": "home", "quick_search": "search", "quick_library": "library",
+                   "quick_stats": "stats"}.get(key, key)
+        if current not in ("home", "browse", "library", "calendar", "stats", "search"):
             current = ""
         countdown = self.countdown.text() if not self.countdown.isHidden() else ""
         emoji, _, words = countdown.partition(" ")          # the bar draws its own tree
         bar = self.topbar.model
+        bar.set("browseOn", bool(self.ctx.pref("new_look")))
         bar.set("current", current)
         bar.set("searchText", shown.query() if current == "search" else "")
         bar.set("selecting", key == "quick_search" and shown.selecting())

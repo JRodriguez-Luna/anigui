@@ -15,12 +15,19 @@ late, so the placeholders can be seen:
 | `Browse-18-shown.png` | This season after "Show them": Hide 18+ shows is off, and the show is there with its 18+ mark |
 | `Browse-genre-format.png` | Trending with Action and Format › TV chosen: 2 shows |
 | `Browse-format-menu.png` | the Format menu (a native menu, as Library's Sort and Filter) |
+| `Browse-Tab.png` | the Browse tab opened plain: title "Browse", Sort: Most popular, no ‹ Home link |
+| `Browse-Tab-trending.png` | Trending's See all: title "Browse", Sort: Trending, no ‹ Home link |
 
 Also done in the run: two genres clicked one after the other before AniList answered the first;
 only the shows for both were shown. A card opened the 3.0 show page, Esc went back to Browse, ⌘[
-went back to Home, and from Home's See all again, Esc went back to Home. The top bar underlines
-Home all along (Browse.png). `v stop`: AniGUI quit normally, 0 errors in its log, the developer's
-own AniGUI data unchanged.
+went back to Home, and from Home's See all again, Esc went back to Home. The first run's `v stop`:
+AniGUI quit normally, 0 errors in its log, the developer's own AniGUI data unchanged.
+
+Browse as a top-bar tab (Dec 15, `design/3.0/screens/Browse-Tab.png` and its spec): the top bar is
+Home · Browse · Library · Calendar · Stats, and the Browse tab is underlined whenever the page is
+open, from the tab or from a Home row's See all, as the spec says. Browse is one page with one
+title: "Browse" from both, with no ‹ Home link. The two pictures above were taken on the same
+fixture run, at 1280 × 800 and 2x, with New look on.
 
 Not pictured: AniList unreachable or busy. The fixture can't make it fail;
 `tests/test_browse_view.py` checks that the page then says "Couldn't load shows from AniList. Check
@@ -45,7 +52,7 @@ rate-limits AniGUI, it says "AniList is busy right now. Try again in a minute." 
   year back to 1970, as today's Search filter. Sort has Most popular, Top rated, Trending and Newest
   (Search's sorts without "Best match", which needs typed words).
 - This season starts on Winter, Year 2027 and Sort: Most popular, the order Home's row has.
-- Chips, seasons, pickers and ‹ Home have hover states, as Library's; the wireframe has none.
+- Chips, seasons and pickers have hover states, as Library's; the wireframe has none.
 - The chips come out a little narrower than in the wireframe's browser rendering (Qt draws Inter a
   touch tighter): "Sports" ends about 33 px sooner. Sizes, padding and gaps are the wireframe's.
 - Nothing found says "No shows match these choices. Try fewer of them."

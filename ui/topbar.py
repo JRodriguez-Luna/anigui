@@ -13,7 +13,8 @@ from PySide6.QtQuickWidgets import QQuickWidget
 from .holiday_package import theme_tokens
 from .quick_player import QML_DIR, ViewState, _prop, load_inter, use_opengl
 
-TABS = (("home", "Home"), ("library", "Library"), ("calendar", "Calendar"), ("stats", "Stats"))
+TABS = (("home", "Home"), ("browse", "Browse"), ("library", "Library"), ("calendar", "Calendar"),
+        ("stats", "Stats"))
 
 
 class TopBarModel(ViewState):
@@ -29,15 +30,17 @@ class TopBarModel(ViewState):
     focusSearch = Signal()                # to the QML: put the cursor in the search box
 
     current, currentChanged = _prop("current", str, "")              # the open page's key, "" for others
+    browseOn, browseOnChanged = _prop("browseOn", bool, True)        # Browse is a tab only while New look is on
     searchText, searchTextChanged = _prop("searchText", str, "")
     holidayLabel, holidayLabelChanged = _prop("holidayLabel", str, "")   # "" hides the button
     privateOn, privateOnChanged = _prop("privateOn", bool, False)
     selecting, selectingChanged = _prop("selecting", bool, False)    # a result is selected: ← → move it, not the cursor
     tokens, tokensChanged = _prop("tokens", "QVariantMap", theme_tokens(None, "#FF7A3D"))   # Theme.apply
 
-    @Property("QVariantList", constant=True)
+    @Property("QVariantList", notify=browseOnChanged)
     def tabs(self) -> list:
-        return [{"key": key, "label": label} for key, label in TABS]
+        return [{"key": key, "label": label} for key, label in TABS
+                if key != "browse" or self.browseOn]
 
     @Slot(str)
     def openTab(self, key: str) -> None:
