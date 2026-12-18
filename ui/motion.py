@@ -9,6 +9,8 @@ lifts and shimmer are skipped, and only short fades remain (what Apple asks of a
 
 from __future__ import annotations
 
+import ctypes
+import ctypes.util
 import os
 import subprocess
 import sys
@@ -50,6 +52,126 @@ def set_reduce_motion(value: bool | None) -> None:
     """Tests: force it (None: read the setting again)."""
     global _reduce
     _reduce = value
+
+
+# -- Low Power Mode (macOS 12+) ------------------------------------------------------------------
+
+_low_power: bool | None = None
+_low_power_listeners: list = []
+_low_power_observer: object = None
+
+
+def _system_low_power_mode() -> bool:
+    """NSProcessInfo.isLowPowerModeEnabled, through Foundation and ctypes (no pmset parsing)."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc")
+                                       or "/usr/lib/libobjc.A.dylib")
+        ctypes.cdll.LoadLibrary("/System/Library/Frameworks/Foundation.framework/Foundation")
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        send = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
+            ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value)
+        send_bool = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)(
+            ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value)
+        info_cls = objc.objc_getClass(b"NSProcessInfo")
+        info = send(info_cls, objc.sel_registerName(b"processInfo"))
+        return bool(send_bool(info, objc.sel_registerName(b"isLowPowerModeEnabled"))) if info else False
+    except (OSError, AttributeError):
+        return False
+
+
+def low_power_mode() -> bool:
+    """macOS's Low Power Mode (read once). ANIGUI_LOW_POWER_MODE=1/0 overrides it."""
+    global _low_power
+    if _low_power is None:
+        env = os.environ.get("ANIGUI_LOW_POWER_MODE")
+        if env is not None:
+            _low_power = env == "1"
+        else:
+            _low_power = _system_low_power_mode()
+    return _low_power
+
+
+def set_low_power_mode(value: bool | None) -> None:
+    """Tests: force it (None: read the setting again)."""
+    global _low_power
+    _low_power = value
+
+
+def refresh_low_power_mode() -> bool:
+    """Read Low Power Mode again (the system says it changed) and tell listeners if it did."""
+    global _low_power
+    was = low_power_mode()
+    env = os.environ.get("ANIGUI_LOW_POWER_MODE")
+    now = env == "1" if env is not None else _system_low_power_mode()
+    _low_power = now
+    if now != was:
+        for listener in list(_low_power_listeners):
+            listener()
+    return now
+
+
+def on_low_power_changed(listener) -> None:
+    """Call `listener()` whenever macOS Low Power Mode turns on or off."""
+    _low_power_listeners.append(listener)
+    watch_low_power_mode()
+
+
+def off_low_power_changed(listener) -> None:
+    if listener in _low_power_listeners:
+        _low_power_listeners.remove(listener)
+
+
+def watch_low_power_mode() -> None:
+    """Ask Foundation to tell us when Low Power Mode changes, once per process."""
+    global _low_power_observer
+    if _low_power_observer is not None or sys.platform != "darwin" \
+            or os.environ.get("ANIGUI_LOW_POWER_MODE") is not None:
+        return
+    _low_power_observer = False
+    try:
+        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc")
+                                       or "/usr/lib/libobjc.A.dylib")
+        foundation = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/Foundation.framework/Foundation")
+        system = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        addr = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
+        send = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(addr)
+        send_4 = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                  ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                  ctypes.c_void_p)(addr)
+
+        class _Descriptor(ctypes.Structure):
+            _fields_ = [("reserved", ctypes.c_ulong), ("size", ctypes.c_ulong)]
+
+        class _Block(ctypes.Structure):
+            _fields_ = [("isa", ctypes.c_void_p), ("flags", ctypes.c_int), ("reserved", ctypes.c_int),
+                        ("invoke", ctypes.c_void_p), ("descriptor", ctypes.POINTER(_Descriptor))]
+
+        handler = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p)(
+            lambda _block, _note: refresh_low_power_mode())
+        desc = _Descriptor(0, ctypes.sizeof(_Block))
+        global_block = ctypes.addressof(ctypes.c_void_p.in_dll(system, "_NSConcreteGlobalBlock"))
+        block = _Block(global_block, 1 << 28, 0, ctypes.cast(handler, ctypes.c_void_p).value,
+                       ctypes.pointer(desc))
+        name = ctypes.c_void_p.in_dll(foundation, "NSProcessInfoPowerStateDidChangeNotification").value
+        center = send(objc.objc_getClass(b"NSNotificationCenter"),
+                      objc.sel_registerName(b"defaultCenter"))
+        queue = send(objc.objc_getClass(b"NSOperationQueue"),
+                     objc.sel_registerName(b"mainQueue"))
+        observer = send_4(center, objc.sel_registerName(b"addObserverForName:object:queue:usingBlock:"),
+                          name, None, queue, ctypes.addressof(block))
+        if observer:
+            _low_power_observer = (observer, handler, desc, block)     # (keep the block alive)
+    except (OSError, AttributeError, ValueError):
+        pass
 
 
 def ease(t: float) -> float:

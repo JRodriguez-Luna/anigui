@@ -18,6 +18,7 @@ ShowPictures as finished files; the AniList cover colour shows until they're the
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field, replace
 from typing import Literal, Mapping
 
@@ -44,6 +45,8 @@ from .show_view import REST_MS, ShowPictures, _find_streamable, minutes_left
 FEATURED = "Featured this season"
 MAX_CONTINUE = 20
 MAX_COVER_LOOKUPS = 12
+HOLIDAY_MS = 33             # snow and twinkle advance about 30 times a second, not at screen rate
+HOLIDAY_FREE_S = 0.45       # after any other Home change or input, draw at the screen's rate this long
 
 
 # -- the view, pure ------------------------------------------------------------------------------
@@ -224,12 +227,13 @@ Effects = Literal["running", "paused", "still"]
 
 
 def effects_mode(window_active: bool, minimized: bool, covered_by_video: bool, home_visible: bool,
-                 reduce_motion: bool) -> Effects:
+                 reduce_motion: bool, low_power: bool = False) -> Effects:
     """How the holiday decorations behave: "still" with Reduce motion (they show and never move),
-    "paused" while nobody can see them move (frozen where they are), else "running"."""
+    "paused" while nobody can see them move or in Low Power Mode (frozen where they are), else
+    "running"."""
     if reduce_motion:
         return "still"
-    if minimized or not window_active or covered_by_video or not home_visible:
+    if low_power or minimized or not window_active or covered_by_video or not home_visible:
         return "paused"
     return "running"
 
@@ -312,6 +316,7 @@ class HomeModel(ViewState):
     holiday, holidayChanged = _prop("holiday", "QVariantMap", {})       # holiday_package.for_qml
     effects, effectsChanged = _prop("effects", str, "running")
     drawn, drawnChanged = _prop("drawn", bool, False)      # the first frame is out: pictures fade in after it
+    touched = Signal()                  # a value changed: Home may be animating something besides the holiday
 
     def __init__(self, ctx, playback, rows: HomeRowsModel, pictures: ShowPictures, host) -> None:
         super().__init__(host)
@@ -332,6 +337,12 @@ class HomeModel(ViewState):
         self._rest.timeout.connect(self._rested)
         self._restyle()
         ctx.events.changed.connect(self._pref_changed)
+
+    def set(self, name: str, value) -> None:
+        changed = name not in self._values or self._values.get(name) != value
+        super().set(name, value)
+        if changed:
+            self.touched.emit()
 
     # -- what Home shows -------------------------------------------------------------------------
 
@@ -658,12 +669,21 @@ class QuickHomePage(QQuickWidget):
         self.rootContext().setContextProperty("home", self.model)
         self.rootContext().setContextProperty("rows", self.rows)
         self.model.load_snapshot()                              # never an empty Home: disk first
+        self._holiday_free_until = time.monotonic() + 1.0      # let the first frame and its pictures in
+        self._holiday_next = 0.0
         self.setSource(QUrl.fromLocalFile(str(QML_DIR / "Home.qml")))
         for err in self.errors():
             print(f"home (3.0): {err.toString()}", flush=True)
+        self.model.touched.connect(self._holiday_activity)
+        self.pictures.ready.connect(self._holiday_activity)
+        for signal in (self.rows.modelReset, self.rows.rowsInserted, self.rows.rowsRemoved,
+                       self.rows.dataChanged, self.rows.layoutChanged):
+            signal.connect(self._holiday_activity)
         self.quickWindow().afterRendering.connect(self._drawn)
         motion.on_quiet_changed(self.update_effects)
-        self.destroyed.connect(lambda: motion.off_quiet_changed(self.update_effects))
+        motion.on_low_power_changed(self.update_effects)
+        self.destroyed.connect(lambda: (motion.off_quiet_changed(self.update_effects),
+                                        motion.off_low_power_changed(self.update_effects)))
         self.update_effects()
 
     def _drawn(self) -> None:
@@ -695,13 +715,103 @@ class QuickHomePage(QQuickWidget):
     def set_holiday(self, package: HolidayPackage | None) -> None:
         self.model.set_holiday(package)
 
+    # -- holiday motion is drawn at about 30 frames a second while nothing else is moving -------------
+
+    def _holiday_moving(self) -> bool:
+        pkg = self.model.package
+        return (self.model.get("effects") == "running" and pkg is not None
+                and (pkg.snow is not None
+                     or (pkg.lights is not None and pkg.lights.twinkle is not None)))
+
+    def _holiday_activity(self, *_args) -> None:
+        """Something besides the holiday changed (input, rows, pictures): draw at the screen's rate
+        for a moment, so nothing else on Home is ever held to the holiday's frame rate."""
+        self._holiday_free_until = max(self._holiday_free_until, time.monotonic() + HOLIDAY_FREE_S)
+
+    def mouseMoveEvent(self, event) -> None:
+        self._holiday_activity()
+        super().mouseMoveEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        self._holiday_activity()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._holiday_activity()
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        self._holiday_activity()
+        super().mouseDoubleClickEvent(event)
+
+    def wheelEvent(self, event) -> None:
+        self._holiday_activity()
+        super().wheelEvent(event)
+
+    def keyPressEvent(self, event) -> None:
+        self._holiday_activity()
+        super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event) -> None:
+        self._holiday_activity()
+        super().keyReleaseEvent(event)
+
+    def hoverMoveEvent(self, event) -> None:
+        self._holiday_activity()
+        super().hoverMoveEvent(event)
+
+    def enterEvent(self, event) -> None:
+        self._holiday_activity()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._holiday_activity()
+        super().leaveEvent(event)
+
+    def resizeEvent(self, event) -> None:
+        self._holiday_activity()
+        super().resizeEvent(event)
+
+    def focusInEvent(self, event) -> None:
+        self._holiday_activity()
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:
+        self._holiday_activity()
+        super().focusOutEvent(event)
+
+    def contextMenuEvent(self, event) -> None:
+        self._holiday_activity()
+        super().contextMenuEvent(event)
+
+    def timerEvent(self, event) -> None:
+        # A running ParticleSystem asks QQuickWidget to draw again on every sync (the 5 ms timer in
+        # QQuickWidget). Swallow those extra draws while only the holiday is moving and let one
+        # through every HOLIDAY_MS, so snow and twinkle are drawn ~30 times a second, not at the
+        # screen's rate. While anything else on Home is changing (input, rows, pictures), let Qt
+        # draw normally.
+        if not self._holiday_moving():
+            self._holiday_next = 0.0
+            return super().timerEvent(event)
+        now = time.monotonic()
+        if now < self._holiday_free_until:
+            self._holiday_next = now + HOLIDAY_MS / 1000.0
+            return super().timerEvent(event)
+        if now < self._holiday_next:
+            return
+        period = HOLIDAY_MS / 1000.0
+        self._holiday_next = max(self._holiday_next + period, now + period / 2.0)
+        super().timerEvent(event)
+
     def update_effects(self) -> None:
         reasons = motion.quiet_reasons()
         self.model.set("effects", effects_mode(window_active="away" not in reasons, minimized="minimized" in reasons,
                                                covered_by_video="video" in reasons, home_visible=self.isVisible(),
-                                               reduce_motion=motion.reduce_motion()))
+                                               reduce_motion=motion.reduce_motion(),
+                                               low_power=motion.low_power_mode()))
 
     def showEvent(self, event) -> None:
+        self._holiday_activity()
         super().showEvent(event)
         self.update_effects()
 

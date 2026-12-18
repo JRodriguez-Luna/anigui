@@ -7,6 +7,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # runners have it on, so the decorations' tests passed on Linux and failed there). A test that
 # wants it on says so with motion.set_reduce_motion(True) or ANIGUI_REDUCE_MOTION=1.
 os.environ.setdefault("ANIGUI_REDUCE_MOTION", "0")
+# Low Power Mode starts off in every run too (a Mac in Low Power Mode pauses the holiday
+# decorations, so the tests must not depend on the machine's setting).
+os.environ.setdefault("ANIGUI_LOW_POWER_MODE", "0")
 
 try:
     from PySide6.QtWidgets import QApplication

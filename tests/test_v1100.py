@@ -446,6 +446,8 @@ def test_the_holiday_theme_setting_says_what_it_costs_in_battery(win):
     from ui.settings_dialog import SettingRow
     dlg = win.open_settings("Appearance")
     row = next(r for r in dlg.findChildren(SettingRow) if r.title.text() == "Holiday theme")
-    assert row.detail.text().splitlines()[-1] == ("Snow and lights use a little more battery. "
-                                                  "Turn the holiday theme off to save it.")
+    lines = row.detail.text().splitlines()
+    assert lines[-1] == "Snow and lights use less battery now, and hold still in Low Power Mode."
+    assert lines[-2] == ("Snow and lights use a little more battery. "
+                         "Turn the holiday theme off to save it.")
     assert row.detail.objectName() == "Muted" and row.detail.isVisibleTo(dlg)
