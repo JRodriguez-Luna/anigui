@@ -32,7 +32,7 @@ class Release:
 RELEASES: tuple[Release, ...] = (
     Release("3.0.0", "December 18, 2026", (
         Change("A new look", "AniGUI now opens in the new 3.0 look, with tabs along the top for Home, Browse, "
-                             "Library, Calendar and Stats. Want the old look back? Turn off Use the 3.0 look in "
+                             "Library, Calendar and Stats. Want the old look back? Turn off 'Use the 3.0 look' in "
                              "Settings › Appearance. The old look will be removed in a future update."),
         Change("Browse", "Find new shows by genre, season, year and format, all in one place."),
         Change("Minor fixes", "Small fixes and improvements."),
