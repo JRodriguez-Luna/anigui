@@ -138,7 +138,7 @@ def test_greeting_lines():
 # -- the sidebar ---------------------------------------------------------------------------------
 
 def test_holidays_page_only_while_festive(win, plain_theme, fake_advent):
-    btn = win.nav_buttons[win.holidays]
+    btn = win.nav_buttons["holidays"]
     assert btn.isHidden() and win.countdown.isHidden() and win.lights.isHidden()
     festive(win)
     assert not btn.isHidden() and not win.countdown.isHidden() and not win.lights.isHidden()
@@ -440,3 +440,12 @@ def test_because_rows_on_home(win):
     for r in shown:
         picks = [c.payload.anilist_id for c in r.view.cards.cards()]
         assert len(picks) >= 4 and 500 not in picks
+
+
+def test_the_holiday_theme_setting_says_what_it_costs_in_battery(win):
+    from ui.settings_dialog import SettingRow
+    dlg = win.open_settings("Appearance")
+    row = next(r for r in dlg.findChildren(SettingRow) if r.title.text() == "Holiday theme")
+    assert row.detail.text().splitlines()[-1] == ("Snow and lights use a little more battery. "
+                                                  "Turn the holiday theme off to save it.")
+    assert row.detail.objectName() == "Muted" and row.detail.isVisibleTo(dlg)

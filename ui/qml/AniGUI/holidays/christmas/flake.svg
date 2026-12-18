@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Stand-in art (see NOTE.md): one snowflake, a soft white dot. Qt Quick Particles draws it at each
+       flake's size and opacity. -->
+  <defs><radialGradient id="f"><stop offset="0.45" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs>
+  <circle cx="8" cy="8" r="8" fill="url(#f)"/>
+</svg>

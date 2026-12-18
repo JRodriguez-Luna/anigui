@@ -45,6 +45,16 @@ def media_title(title: str, episode: str) -> str:
     return f"{title} — Episode {episode}"
 
 
+def resume_point(p) -> float | None:
+    """Where an episode you're partway through resumes (a core.store.Progress), or None: not
+    in the first 30 seconds, nor in the last minute (credits)."""
+    if not p or p.completed or p.position < RESUME_MIN_S:
+        return None
+    if p.duration and p.position > p.duration - RESUME_TAIL_S:
+        return None
+    return p.position
+
+
 # -- Resolving ----------------------------------------------------------------------------
 
 @dataclass
@@ -460,7 +470,10 @@ class Session(QObject):
     def _on_connected(self) -> None:
         # eof-reached: IINA keeps the window open at the end of a file (mpv's keep-open), and
         # then mpv reports the end through this property instead of an end-file event.
-        for name in ("time-pos", "duration", "pause", "eof-reached"):
+        # The 3.0 player asks for the position; today's is told of every change, as before
+        new = self.embedded and bool(self.ctx.pref("new_player", False))
+        (self.ipc.poll if new else self.ipc.observe)("time-pos")
+        for name in ("duration", "pause", "eof-reached"):
             self.ipc.observe(name)
 
     def _on_gave_up(self) -> None:
@@ -495,6 +508,7 @@ class Session(QObject):
             self._lookup_skips()
         elif name == "pause":
             n.paused = value is True
+            self.ipc.set_polling(not n.paused)
             if n.paused:
                 self.save()
         elif name == "eof-reached" and value is True and not self.loading:
@@ -518,6 +532,8 @@ class Session(QObject):
                 self.notice.emit("The player couldn't play this stream.", True)
             elif not self.loading:
                 self.save()
+        elif name == "playback-restart":
+            self.ipc.ask()                   # a seek while paused still moves the bar
         elif name == "shutdown":
             self._on_closed()
 
@@ -811,12 +827,7 @@ class PlaybackController(QObject):
             self.resolver.warm(anime_id, title, episode)
 
     def resume_position(self, anime_id: str, episode: str) -> float | None:
-        p = self.ctx.store.get_progress(anime_id, episode)
-        if not p or p.completed or p.position < RESUME_MIN_S:
-            return None
-        if p.duration and p.position > p.duration - RESUME_TAIL_S:
-            return None
-        return p.position
+        return resume_point(self.ctx.store.get_progress(anime_id, episode))
 
     def _start(self, job: ResolveJob, info: StreamInfo) -> None:
         if job is not self._job:

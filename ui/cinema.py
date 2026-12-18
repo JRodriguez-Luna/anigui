@@ -272,7 +272,7 @@ class Ambient(QWidget):
         copying the finished picture is fast, and the window repaints often while a video plays."""
         s = self.source
         urls = (s.image_url, s.fallback_url, s.tint.name() if s.tint else None, s.dim) if s is not None else None
-        key = (self.mode, id(s), urls, w, h, theme.HOLIDAY, theme.BG)
+        key = (self.mode, id(s), urls, w, h, theme.HOLIDAY, theme.BG, self.sidebar_width)
         if self._layer is not None and self._layer[0] == key:
             return self._layer[1]
         dpr = self.devicePixelRatioF()

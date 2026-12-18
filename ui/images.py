@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QImage, QPixmap
@@ -23,6 +24,11 @@ Key = tuple[str, int, int]
 def load_cropped(covers: CoverCache, url: str, w: int, h: int, dpr: float) -> QImage:
     """Worker-thread safe: QImage (unlike QPixmap) can be used off the UI thread."""
     return _crop(covers.get(url), url, w, h, dpr)
+
+
+def load_cropped_file(path: str | Path, w: int, h: int, dpr: float) -> QImage:
+    """load_cropped for a picture AniGUI keeps on this Mac (a moment's frame): never fetched."""
+    return _crop(path, str(path), w, h, dpr)
 
 
 def _from_disk(covers: CoverCache, url: str, w: int, h: int, dpr: float) -> QImage | None:
@@ -46,6 +52,15 @@ def _crop(path, url: str, w: int, h: int, dpr: float) -> QImage:
     x = (scaled.width() - tw) // 2
     y = (scaled.height() - th) // 3  # bias toward the top; faces and titles live there
     return scaled.copy(QRect(x, max(0, y), tw, th))
+
+
+def soften(img: QImage) -> QImage:
+    """The same picture, heavily blurred (18+ posters, Spoiler shield). Shrinking to a few pixels
+    and scaling back up with smoothing is a cheap, strong blur. Safe off the UI thread."""
+    tiny = img.scaled(max(1, img.width() // 18), max(1, img.height() // 18),
+                      Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    return tiny.scaled(img.width(), img.height(), Qt.AspectRatioMode.IgnoreAspectRatio,
+                       Qt.TransformationMode.SmoothTransformation)
 
 
 class ImageLoader(QObject):
@@ -99,12 +114,7 @@ class ImageLoader(QObject):
         hit = self._cache.get(key)
         if hit is not None:
             return hit
-        img = pm.toImage()
-        tiny = img.scaled(max(1, img.width() // 18), max(1, img.height() // 18),
-                          Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        soft = tiny.scaled(img.width(), img.height(), Qt.AspectRatioMode.IgnoreAspectRatio,
-                           Qt.TransformationMode.SmoothTransformation)
-        out = QPixmap.fromImage(soft)
+        out = QPixmap.fromImage(soften(pm.toImage()))
         out.setDevicePixelRatio(pm.devicePixelRatio())
         self._put(key, out)
         return out

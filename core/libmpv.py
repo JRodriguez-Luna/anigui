@@ -314,14 +314,24 @@ class GlRenderer:
             self.ctx = c_void_p()
 
 
-def gl_proc_address():
-    """get_proc_address for macOS: every GL function lives in the OpenGL framework."""
+def gl_proc_address(gpu_timers: bool = True):
+    """get_proc_address for macOS: every GL function lives in the OpenGL framework.
+
+    gpu_timers=False: mpv's timing of its own drawing does nothing. mpv times every pass for its
+    stats page, which AniGUI can't open, and on macOS each timing ends a batch of work for the
+    graphics chip: the many small batches cost 2 points of CPU, 8 with Sharper picture on (3.0
+    player). The picture is the same."""
+    # A function that does nothing with the (int, int) it's given. Not a Python one: mpv would
+    # wait for Python's lock in the middle of drawing.
+    nothing = None if gpu_timers else ctypes.cast(ctypes.CDLL(None).abs, c_void_p).value
     if sys.platform == "darwin":
         gl = ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL")
     else:
         gl = ctypes.CDLL(ctypes.util.find_library("GL") or "libGL.so.1")
 
     def get(name: bytes) -> int:
+        if nothing is not None and name in (b"glBeginQuery", b"glEndQuery"):
+            return nothing
         try:
             return ctypes.cast(getattr(gl, name.decode()), c_void_p).value or 0
         except AttributeError:

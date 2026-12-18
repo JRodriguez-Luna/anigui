@@ -28,11 +28,13 @@ a = Analysis(
         (str(ROOT / "core" / "bin" / "anigui-mpv-shim"), "core/bin"),
         (str(ROOT / "packaging" / "AniGUI.png"), "packaging"),
         (str(ROOT / "assets" / "anime4k"), "assets/anime4k"),
+        (str(ROOT / "ui" / "qml"), "ui/qml"),                # the 3.0 player (preview)
     ],
-    hiddenimports=["PySide6.QtNetwork", "PySide6.QtOpenGL", "PySide6.QtOpenGLWidgets"],
+    hiddenimports=["PySide6.QtNetwork", "PySide6.QtOpenGL", "PySide6.QtOpenGLWidgets",
+                   "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuickWidgets"],
     excludes=[
         "pytest", "tkinter", "unittest", "pydoc_data",
-        "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQml", "PySide6.QtQuick",
+        "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets",
         "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtPdf", "PySide6.QtCharts",
         "PySide6.QtDataVisualization", "PySide6.QtBluetooth", "PySide6.QtSql", "PySide6.QtTest",
     ],

@@ -119,6 +119,17 @@ class FilterBar(QWidget):
         self._quiet = False
         self._changed()
 
+    def set_values(self, **values) -> None:
+        """Only these filters (year=2027, season="WINTER", sort="TRENDING_DESC"), the rest cleared."""
+        self._quiet = True
+        for a in self.genre_actions:
+            a.setChecked(False)
+        for name in ("year", "season", "format", "status", "sort"):
+            box = getattr(self, name)
+            box.setCurrentIndex(max(0, box.findData(values.get(name))))
+        self._quiet = False
+        self._changed()
+
     def clear(self) -> None:
         self._quiet = True
         for a in self.genre_actions:
@@ -204,6 +215,21 @@ class SearchPage(QWidget):
     def focus_search(self) -> None:
         self.box.setFocus()
         self.box.selectAll()
+
+    def show_filters(self, **values) -> None:
+        """Browse AniList with these filters and an empty box (3.0 Home's See all: Trending, the season)."""
+        self.box.setText("")
+        self.filter_bar.set_values(**values)
+
+    def query(self) -> str:
+        return self.box.text()
+
+    def set_query(self, text: str, now: bool = False) -> None:
+        """Search for `text` as if typed in this page's box (New look types in the top bar's).
+        `now`: Return, no waiting for more typing."""
+        self.box.setText(text)
+        if now:
+            self._search()
 
     def _search(self) -> None:
         self._debounce.stop()

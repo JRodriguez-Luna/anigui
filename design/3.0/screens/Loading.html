@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AniGUI 3.0 Loading and speed states</title>
+<meta name="viewport" content="width=1280">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ph{background:#1C1E25;border:1px dashed #3A3D47;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8A8E9A;font-size:11px;letter-spacing:.06em;text-transform:uppercase;box-sizing:border-box;text-align:center;padding:8px}
+.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8px;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.cap{font-size:13px;color:#A3A6B0;line-height:1.45}
+.step{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#FF7A3D}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 20px;border-radius:12px;font:700 14px Inter,sans-serif;border:0;box-sizing:border-box}
+</style>
+</head>
+<body>
+<template id="dc">
+<div style="width: 1280px; height: 800px; box-sizing: border-box; padding: 40px 48px; background: #0E0F13; color: #EDEEF1; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 36px; overflow: hidden">
+<section aria-label="A poster card" style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 700">A poster card, moment by moment</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px">
+<div style="display: flex; gap: 18px; align-items: flex-start">
+<div style="width: 120px; aspect-ratio: 2 / 3; flex-shrink: 0; border-radius: 10px; background: #3A2C25"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span class="step">0 ms</span><strong style="font-size: 15px">Cover colour</strong><span class="cap">The card paints AniList's colour for the cover at once, with its title. No grey box, ever.</span></div>
+</div>
+<div style="display: flex; gap: 18px; align-items: flex-start">
+<div class="ph" style="width: 120px; aspect-ratio: 2 / 3; flex-shrink: 0">Card-size image</div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span class="step">≤ 150 ms after scrolling stops</span><strong style="font-size: 15px">Sized image fades in</strong><span class="cap">From disk, or AniList's medium cover. Decoded off the UI thread, 120 ms fade.</span></div>
+</div>
+<div style="display: flex; gap: 18px; align-items: flex-start">
+<div class="ph" style="width: 120px; aspect-ratio: 2 / 3; flex-shrink: 0; border-style: solid">Hero size</div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span class="step">Only where it's big</span><strong style="font-size: 15px">Full-size art</strong><span class="cap">Loaded only for the hero and the show header. Off-screen textures are freed after 30 s.</span></div>
+</div>
+</div>
+</section>
+<div style="height: 1px; background: #24262E"></div>
+<section aria-label="The Play button" style="display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 700">The Play button, moment by moment</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<span class="step">Link warm</span>
+<div class="btn" style="background: #FF7A3D; color: #1A0E07; align-self: flex-start"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="fill: currentColor; stroke: none"><path d="M7 4v16l13-8z"></path></svg>Resume episode 6</div>
+<span class="cap">Warmed on hover or at 80% of the last episode. First frame within 1.5 s; the button never changes.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<span class="step">Cold</span>
+<div class="btn" style="background: #FF7A3D; color: #1A0E07; align-self: flex-start"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4px; stroke-linecap: round"><path d="M12 3a9 9 0 1 1-9 9" style="opacity: 0.9"></path></svg>Starting…</div>
+<span class="cap">Only after 400 ms without a frame, so a fast start never flashes it. Target within 3.5 s.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<span class="step">Resolver fails</span>
+<div class="btn" style="background: #FF7A3D; color: #1A0E07; align-self: flex-start"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4px; stroke-linecap: round"><path d="M12 3a9 9 0 1 1-9 9"></path></svg>Starting…</div>
+<span class="cap">ani-cli takes over quietly. Same button, nothing to read: it is just a slower start.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<span class="step">Still nothing</span>
+<div style="display: flex; gap: 8px; align-items: center">
+<div class="btn" style="background: #1F2128; color: #EDEEF1; font-weight: 600">Trying another source…</div>
+<button class="btn" style="background: transparent; color: #A3A6B0; font-weight: 600; padding: 0 12px; cursor: pointer">Cancel</button>
+</div>
+<span class="cap">Shown only when both paths are slow. Cancel returns to the show with nothing lost.</span>
+</div>
+</div>
+</section>
+<div style="height: 1px; background: #24262E"></div>
+<section aria-label="Never in 3.0" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 700">Never shown in 3.0</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px">
+<span class="cap">An empty Home row on launch: rows come from disk first.</span>
+<span class="cap">A spinner over a whole page: only the piece that's waiting shows it.</span>
+<span class="cap">Layout jumps when results arrive: placeholders hold the shape.</span>
+<span class="cap">The picture dimmed under the player controls.</span>
+</div>
+</section>
+</div>
+</template>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+<script>
+// Fills in the wireframe's sample data ({{ }}, <sc-for>, <sc-if>) the way the design canvas does.
+class DCLogic {}
+(function () {
+  const logic = document.querySelector('script[type="text/x-dc"]');
+  let vals = {};
+  if (logic) { const Component = new Function('DCLogic', logic.textContent + '\nreturn Component;')(DCLogic); vals = new Component().renderVals() || {}; }
+  const ev = (src, scope) => new Function('scope', 'with (scope) { return (' + src + '); }')(scope);
+  const fill = (text, scope) => text.replace(/\{\{\s*([\s\S]+?)\s*\}\}/g, (_, e) => { const v = ev(e, scope); return v == null ? '' : String(v); });
+  const bare = (text) => text.replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, '');
+  function expand(node, scope) {
+    if (node.nodeType === 3) return [document.createTextNode(fill(node.textContent, scope))];
+    if (node.nodeType !== 1) return [];
+    const tag = node.tagName.toLowerCase();
+    const kids = (s) => Array.from(node.childNodes).flatMap((c) => expand(c, s));
+    if (tag === 'sc-for') {
+      const list = ev(bare(node.getAttribute('list')), scope) || [];
+      const as = node.getAttribute('as') || 'item';
+      return list.flatMap((item, i) => kids(Object.assign({}, scope, { [as]: item, index: i })));
+    }
+    if (tag === 'sc-if') return ev(bare(node.getAttribute('value')), scope) ? kids(scope) : [];
+    const el = node.cloneNode(false);
+    for (const a of Array.from(el.attributes)) {
+      if (a.name.startsWith('hint-')) el.removeAttribute(a.name); else el.setAttribute(a.name, fill(a.value, scope));
+    }
+    kids(scope).forEach((k) => el.appendChild(k));
+    return [el];
+  }
+  const tpl = document.getElementById('dc');
+  Array.from(tpl.content.childNodes).flatMap((c) => expand(c, vals)).forEach((n) => document.body.appendChild(n));
+})();
+</script>
+</body>
+</html>

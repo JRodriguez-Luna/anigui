@@ -38,6 +38,8 @@ class EpisodeItem:
     christmas: bool = False      # a Christmas episode (tagged while the holiday theme is on)
     shield: bool = False         # Spoiler shield (2.0): picture blurred, title hidden until you get there
     saved: str | None = None     # Downloads (2.0): "saved" | "waiting" | "42%"
+    new: bool = False            # 3.0: out since you last opened the show
+    left: int | None = None      # 3.0: minutes left in an episode you're partway through
 
 
 def add_download_actions(menu: QMenu, number: str, saved: str | None, emit) -> None:

@@ -113,7 +113,7 @@ def test_cmd_2_puts_the_cursor_in_the_search_box(win):
     win.search.box.setText("frieren")
     find = next(s for s in win.findChildren(QShortcut) if s.key() == QKeySequence(QKeySequence.StandardKey.Find))
     for go_there in (win.go_actions["Search"].trigger,                    # ⌘2
-                     win.nav_buttons[win.search].click,                   # clicking Search
+                     win.nav_buttons["search"].click,                   # clicking Search
                      find.activated.emit):                                # ⌘F
         for start in (win.home, win.search):
             win.go(start)

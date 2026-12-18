@@ -320,49 +320,45 @@ class YourNotes(QFrame):
                 self.store.set_note(self.anime_id, text)
 
 
-class ListsButton(QPushButton):
-    """“Lists ▾”: put this show in any of your lists, or a new one."""
+def lists_text(store, anime_id: str | None) -> str:
+    """'In 2 lists' (your own lists this show is in), or 'Lists'."""
+    mine = store.lists_for(anime_id) - {SAVED} if anime_id else set()
+    return f"In {len(mine)} list{'s' if len(mine) != 1 else ''}" if mine else "Lists"
+
+
+class ListsMenu(QMenu):
+    """Your queue and your own lists, for one show: tick a list to put the show in it, or make a
+    new one. Built each time it opens. (The Lists ▾ button's menu, and the 3.0 show page's.)"""
 
     changed = Signal()
 
     def __init__(self, store, parent=None) -> None:
-        super().__init__("☰  Lists ▾", parent, objectName="Glass", cursor=Qt.CursorShape.PointingHandCursor)
+        super().__init__(parent)
         self.store = store
         self.anime_id: str | None = None
         self.episode_for = lambda: None     # the episode a queued show starts at (the page's Play)
-        self.setToolTip("Add to one of your lists, or your queue")
-        self.menu_ = QMenu(self)
-        self.menu_.aboutToShow.connect(self._build)
-        self.setMenu(self.menu_)
-
-    def set_show(self, anime_id: str | None) -> None:
-        self.anime_id = anime_id
-        self._label()
-
-    def _label(self) -> None:
-        mine = self.store.lists_for(self.anime_id) - {SAVED} if self.anime_id else set()
-        self.setText(f"☰  In {len(mine)} list{'s' if len(mine) != 1 else ''}" if mine else "☰  Lists")
+        self.aboutToShow.connect(self._build)
 
     def _build(self) -> None:
-        self.menu_.clear()
+        self.clear()
         if not self.anime_id:
             return
         mine = self.store.lists_for(self.anime_id)
         if self.store.in_queue(self.anime_id):
-            self.menu_.addAction("✓  In your queue (remove)").triggered.connect(self._unqueue)
+            self.addAction("✓  In your queue (remove)").triggered.connect(self._unqueue)
         else:
-            self.menu_.addAction("⏭  Add to your queue").triggered.connect(self._queue)
-        self.menu_.addSeparator()
+            self.addAction("⏭  Add to your queue").triggered.connect(self._queue)
+        self.addSeparator()
         for sl in self.store.lists():
             if sl.list_id == SAVED:
                 continue
-            act = self.menu_.addAction(list_label(sl))
+            act = self.addAction(list_label(sl))
             act.setCheckable(True)
             act.setChecked(sl.list_id in mine)
             act.toggled.connect(lambda on, lid=sl.list_id: self._toggle(lid, on))
-        if len(self.menu_.actions()):
-            self.menu_.addSeparator()
-        self.menu_.addAction("New list…").triggered.connect(self._new)
+        if len(self.actions()):
+            self.addSeparator()
+        self.addAction("New list…").triggered.connect(self._new)
 
     def _queue(self) -> None:
         self.store.enqueue(self.anime_id, str(self.episode_for() or "1"))
@@ -374,15 +370,48 @@ class ListsButton(QPushButton):
 
     def _toggle(self, list_id: int, on: bool) -> None:
         (self.store.add_to_list if on else self.store.remove_from_list)(list_id, self.anime_id)
-        self._label()
         self.changed.emit()
 
     def _new(self) -> None:
-        lid = ask_new_list(self.store, self.window())
+        host = self.parentWidget()
+        lid = ask_new_list(self.store, host.window() if host is not None else None)
         if lid is not None and self.anime_id:
             self.store.add_to_list(lid, self.anime_id)
-            self._label()
             self.changed.emit()
+
+
+class ListsButton(QPushButton):
+    """“Lists ▾”: put this show in any of your lists, or a new one."""
+
+    changed = Signal()
+
+    def __init__(self, store, parent=None) -> None:
+        super().__init__("☰  Lists ▾", parent, objectName="Glass", cursor=Qt.CursorShape.PointingHandCursor)
+        self.store = store
+        self.anime_id: str | None = None
+        self.setToolTip("Add to one of your lists, or your queue")
+        self.menu_ = ListsMenu(store, self)
+        self.menu_.changed.connect(self._label)
+        self.menu_.changed.connect(self.changed)
+        self.setMenu(self.menu_)
+
+    @property
+    def episode_for(self):
+        return self.menu_.episode_for
+
+    @episode_for.setter
+    def episode_for(self, fn) -> None:
+        self.menu_.episode_for = fn
+
+    def set_show(self, anime_id: str | None) -> None:
+        self.anime_id = self.menu_.anime_id = anime_id
+        self._label()
+
+    def _label(self) -> None:
+        self.setText(f"☰  {lists_text(self.store, self.anime_id)}")
+
+    def _build(self) -> None:
+        self.menu_._build()
 
 
 def ask_new_list(store, parent) -> int | None:

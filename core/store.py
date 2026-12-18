@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from . import paths
 
@@ -141,6 +141,11 @@ CREATE TABLE IF NOT EXISTS cache (
     value      TEXT NOT NULL,
     expires_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS episodes (             -- 3.0: the show page paints its episodes from here
+    anime_id   TEXT PRIMARY KEY REFERENCES shows(anime_id) ON DELETE CASCADE,
+    episodes   TEXT NOT NULL,             -- JSON: [[number, episode id, title], …] as last fetched
+    fetched_at REAL NOT NULL
+);
 """
 
 
@@ -266,6 +271,24 @@ def episode_key(number: str | None) -> float:
 class ContinueItem:
     show: Show
     last: Progress  # most recently touched episode; the catalog decides what plays next
+
+
+@dataclass(frozen=True)
+class YourShow:
+    """A show that's yours, as 3.0's Search and Library list it: where you are with it, where you
+    keep it, and what Library sorts and filters by."""
+    show: Show
+    last: Progress | None        # the episode you touched last
+    rewatch: str | None          # the episode up next while you're rewatching it
+    first_list: str | None       # the first of your lists it's in, in their order (Saved and locked lists aside)
+    mature: bool                 # 18+, as far as it's been looked up
+    allowed: bool                # "Don't ask again for this show"
+    added: float                 # when it became yours: saved, listed, rated, tagged, noted or queued, the
+                                 # latest; a show you've only watched: when you first watched it
+    watched_at: float | None     # the last time you watched any of it
+    watched: int                 # episodes finished
+    rating: int | None           # 1..10 half stars
+    tags: tuple[str, ...]        # your tags on it
 
 
 class Store:
@@ -473,6 +496,17 @@ class Store:
                ORDER BY mine DESC""").fetchall()
         return [_show(r) for r in rows]
 
+    def list_members(self) -> dict[int, dict[str, float]]:
+        """Every list's shows with when each was added (Saved's too), newest first."""
+        c = self._conn()
+        members: dict[int, dict[str, float]] = {SAVED: {}}
+        for r in c.execute("SELECT anime_id, library_added_at FROM shows WHERE in_library = 1 "
+                           "ORDER BY library_added_at DESC"):
+            members[SAVED][r[0]] = r[1] or 0.0
+        for r in c.execute("SELECT list_id, anime_id, added_at FROM list_items ORDER BY added_at DESC"):
+            members.setdefault(r[0], {})[r[1]] = r[2]
+        return members
+
     def get_list(self, list_id: int) -> "ShowList | None":
         return next((sl for sl in self.lists() if sl.list_id == list_id), None)
 
@@ -554,7 +588,7 @@ class Store:
         r = self._conn().execute("SELECT * FROM show_notes WHERE anime_id = ?", (anime_id,)).fetchone()
         if r is None:
             return ShowNotes(None, (), "")
-        return ShowNotes(r["rating"], tuple(t for t in r["tags"].split("|") if t), r["note"])
+        return ShowNotes(r["rating"], _tags(r["tags"]), r["note"])
 
     def _save_notes(self, anime_id: str, **changes) -> None:
         old = self.notes(anime_id)
@@ -877,6 +911,50 @@ class Store:
         ).fetchall()
         return [ContinueItem(_show(r), _progress(r)) for r in rows]
 
+    def your_shows(self, locked: bool = False) -> list[YourShow]:
+        """Every show that's yours: watched, saved, in one of your lists, rated, tagged, noted or
+        queued. Newest first: the last time you watched, saved, listed, noted or queued it. A show
+        that's yours only through a locked list isn't here (`locked`: it is, for 3.0's Library,
+        which keeps it to that list's chip until the list is opened), and a locked list is never
+        named."""
+        rows = self._conn().execute(
+            """WITH last AS (
+                   SELECT *, ROW_NUMBER() OVER (PARTITION BY anime_id ORDER BY updated_at DESC) AS rn FROM progress),
+               done AS (SELECT anime_id, SUM(completed) AS n, MIN(updated_at) AS first FROM progress GROUP BY anime_id),
+               listed AS (
+                   SELECT i.anime_id, MAX(l.locked = 0) AS open, MAX(CASE WHEN l.locked = 0 THEN i.added_at END) AS at,
+                          MAX(i.added_at) AS any_at
+                   FROM list_items i JOIN lists l USING (list_id) GROUP BY i.anime_id),
+               firsts AS (
+                   SELECT i.anime_id, l.name, ROW_NUMBER() OVER (PARTITION BY i.anime_id ORDER BY l.position, l.list_id) AS rn
+                   FROM list_items i JOIN lists l USING (list_id) WHERE l.locked = 0)
+               SELECT s.*, p.episode AS p_episode, p.position AS p_position, p.duration AS p_duration,
+                      p.completed AS p_completed, p.source AS p_source, p.updated_at AS p_at, r.episode AS rewatch,
+                      f.name AS first_list, m.mature, m.allowed, d.n AS watched, n.rating, n.tags,
+                      COALESCE(NULLIF(MAX(COALESCE(s.library_added_at, 0), COALESCE(li.any_at, 0),
+                                          COALESCE(n.updated_at, 0), COALESCE(q.added_at, 0)), 0), d.first, 0) AS added,
+                      MAX(COALESCE(p.updated_at, 0), COALESCE(s.library_added_at, 0), COALESCE(li.at, 0),
+                          COALESCE(n.updated_at, 0), COALESCE(q.added_at, 0)) AS at
+               FROM shows s
+               LEFT JOIN last p ON p.anime_id = s.anime_id AND p.rn = 1
+               LEFT JOIN done d ON d.anime_id = s.anime_id
+               LEFT JOIN rewatch r ON r.anime_id = s.anime_id AND r.episode != ''
+               LEFT JOIN listed li ON li.anime_id = s.anime_id
+               LEFT JOIN firsts f ON f.anime_id = s.anime_id AND f.rn = 1
+               LEFT JOIN show_notes n ON n.anime_id = s.anime_id
+               LEFT JOIN queue q ON q.anime_id = s.anime_id
+               LEFT JOIN mature_flags m ON m.anilist_id = s.anilist_id
+               WHERE p.anime_id IS NOT NULL OR s.in_library = 1 OR li.open = 1
+                  OR ((n.anime_id IS NOT NULL OR q.anime_id IS NOT NULL) AND li.anime_id IS NULL)
+                  OR (? AND li.anime_id IS NOT NULL)
+               ORDER BY at DESC""", (int(locked),)).fetchall()
+        return [YourShow(
+            _show(r),
+            Progress(r["anime_id"], r["p_episode"], r["p_position"], r["p_duration"], bool(r["p_completed"]),
+                     r["p_source"], r["p_at"]) if r["p_episode"] is not None else None,
+            r["rewatch"], r["first_list"], bool(r["mature"]), bool(r["allowed"]), r["added"], r["p_at"],
+            r["watched"] or 0, r["rating"], _tags(r["tags"])) for r in rows]
+
     def forget_show_progress(self, anime_id: str, history: str | Path | None = None) -> None:
         """Remove a show from Continue Watching and drop its episode progress."""
         hidden = [(a, e) for e, a, _t in self._ani_cli_entries(history) if a == anime_id]
@@ -971,6 +1049,59 @@ class Store:
                 c.execute("UPDATE episode_watch SET notified = latest WHERE anime_id = ?", (r["anime_id"],))
         return [NewEpisodes(_show(r), r["w_latest"], r["w_seen"]) for r in fresh]
 
+    # -- episode lists (3.0) ------------------------------------------------------------
+    # The table is new in 3.0 but needs no schema bump: CREATE IF NOT EXISTS adds it, and 2.x
+    # opens the database as before (it never reads the table).
+
+    def save_episodes(self, anime_id: str, episodes: list[tuple[str, str, str | None]]) -> None:
+        """(number, episode id, title) for every episode, as just fetched. Only for a show
+        that's saved in shows (like set_latest)."""
+        with self._tx() as c:
+            c.execute("""INSERT INTO episodes (anime_id, episodes, fetched_at)
+                         SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM shows WHERE anime_id = ?)
+                         ON CONFLICT(anime_id) DO UPDATE SET episodes = excluded.episodes,
+                                                             fetched_at = excluded.fetched_at""",
+                      (anime_id, json.dumps([list(e) for e in episodes], separators=(",", ":")),
+                       time.time(), anime_id))
+
+    def saved_episodes(self, anime_id: str) -> tuple[list[tuple[str, str, str | None]], float] | None:
+        """The episodes save_episodes() kept, and when they were fetched; None if none (or damaged)."""
+        row = self._conn().execute("SELECT episodes, fetched_at FROM episodes WHERE anime_id = ?",
+                                   (anime_id,)).fetchone()
+        if row is None:
+            return None
+        try:
+            return [(str(n), str(i), t) for n, i, t in json.loads(row["episodes"])], row["fetched_at"]
+        except (ValueError, TypeError):
+            return None
+
+    def saved_episode_counts(self, anime_ids: Iterable[str]) -> dict[str, int]:
+        """How many episodes each show's saved list has (3.0 Library's total when AniList's isn't
+        kept), counted by SQLite without reading the lists; a show with none, or a damaged one, is left out."""
+        ids = list(dict.fromkeys(anime_ids))
+        if not ids:
+            return {}
+        rows = self._conn().execute(
+            f"""SELECT anime_id, json_array_length(episodes) FROM episodes
+                WHERE anime_id IN ({','.join('?' * len(ids))}) AND json_valid(episodes)""", ids).fetchall()
+        return {r[0]: r[1] for r in rows if r[1]}
+
+    def saved_episodes_many(self, anime_ids: Iterable[str]) -> dict[str, list[tuple[str, str, str | None]]]:
+        """saved_episodes for many shows in one query (without when they were fetched); a show with
+        none, or damaged ones, is left out."""
+        ids = list(dict.fromkeys(anime_ids))
+        if not ids:
+            return {}
+        rows = self._conn().execute(
+            f"SELECT anime_id, episodes FROM episodes WHERE anime_id IN ({','.join('?' * len(ids))})", ids).fetchall()
+        saved = {}
+        for r in rows:
+            try:
+                saved[r["anime_id"]] = [(str(n), str(i), t) for n, i, t in json.loads(r["episodes"])]
+            except (ValueError, TypeError):
+                continue
+        return saved
+
     # -- ani-cli history -----------------------------------------------------------
 
     def import_ani_cli_history(self, path: str | Path | None = None) -> int:
@@ -1030,6 +1161,13 @@ class Store:
             "SELECT value FROM cache WHERE key = ? AND expires_at > ?", (key, time.time())
         ).fetchone()
         return row["value"] if row else None
+
+    def cache_get_many(self, keys: list[str]) -> dict[str, str]:
+        """cache_get for many keys in one query; keys missing or expired are left out."""
+        rows = self._conn().execute(
+            f"SELECT key, value FROM cache WHERE expires_at > ? AND key IN ({','.join('?' * len(keys))})",
+            (time.time(), *keys)).fetchall()
+        return {r["key"]: r["value"] for r in rows}
 
     def cache_put(self, key: str, value: str, ttl: float) -> None:
         with self._tx() as c:
@@ -1108,6 +1246,11 @@ def _show(row: sqlite3.Row) -> Show:
         match_manual=bool(row["match_manual"]), in_library=bool(row["in_library"]),
         library_added_at=row["library_added_at"],
     )
+
+
+def _tags(raw: str | None) -> tuple[str, ...]:
+    """show_notes.tags as stored ("cozy|rewatch")."""
+    return tuple(t for t in (raw or "").split("|") if t)
 
 
 def _progress(row: sqlite3.Row) -> Progress:

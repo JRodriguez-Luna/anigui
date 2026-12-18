@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AniGUI 3.0 Show</title>
+<meta name="viewport" content="width=1280">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#EDEEF1}a:hover{color:#FFFFFF}
+.ph{background:#1C1E25;border:1px dashed #3A3D47;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8A8E9A;font-size:11px;letter-spacing:.06em;text-transform:uppercase;box-sizing:border-box}
+.nav{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;border-radius:10px;color:#A3A6B0;text-decoration:none;font-size:14px;font-weight:500}
+.nav:hover{background:#1A1C22;color:#EDEEF1}
+.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8px;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.pill{display:flex;align-items:center;height:28px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,0.08);font-size:12px;color:#C9CBD2}
+.top{display:flex;align-items:center;height:56px;padding:0 14px;box-sizing:border-box;color:#A3A6B0;text-decoration:none;font-size:14px;font-weight:500;border-bottom:2px solid transparent}
+.top:hover{color:#EDEEF1}
+.top[aria-current]{color:#EDEEF1;font-weight:600;border-bottom-color:#FF7A3D}
+.iconbtn{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#A3A6B0;text-decoration:none}
+.iconbtn:hover{background:#1A1C22;color:#EDEEF1}
+</style>
+</head>
+<body>
+<template id="dc">
+<div style="width: 1280px; height: 800px; display: flex; flex-direction: column; background: #0E0F13; color: #EDEEF1; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 20px; padding: 0 20px 0 28px; background: #121318; border-bottom: 1px solid #24262E; position: relative; z-index: 2">
+<div style="font-size: 20px; font-weight: 800; margin-right: 8px">Ani<span style="color: #FF7A3D">GUI</span></div>
+<nav aria-label="Main" style="display: flex; align-self: stretch"><a class="top" href="Main.dc.html">Home</a><a class="top" href="Library.dc.html">Library</a><a class="top" href="Main.dc.html">Calendar</a><a class="top" href="Main.dc.html">Stats</a></nav>
+<div style="flex-grow: 1"></div>
+<a href="Search.dc.html" style="display: flex; align-items: center; gap: 10px; width: 260px; height: 38px; padding: 0 14px; box-sizing: border-box; border-radius: 19px; background: #1A1C22; border: 1px solid #2A2C34; color: #8A8E9A; text-decoration: none; font-size: 13px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span style="flex-grow: 1">Search shows</span><span style="font-size: 12px">⌘K</span></a>
+<a class="iconbtn" href="Main.dc.html" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></a>
+</header>
+<main style="flex-grow: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 280px; flex-shrink: 0; box-sizing: border-box; padding: 24px 32px; background: #231B17; position: relative; display: flex; gap: 28px; align-items: flex-end">
+<div style="position: absolute; top: 18px; right: 24px; color: #B8A99F; font-size: 11px; letter-spacing: .06em; text-transform: uppercase">Tinted with the cover's colour</div>
+<a href="Main.dc.html" style="position: absolute; top: 20px; left: 32px; display: flex; align-items: center; gap: 4px; font-size: 13px; color: #C9BDB5; text-decoration: none"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>Home</a>
+<div class="ph" style="width: 160px; height: 240px; flex-shrink: 0; background: #2E2420; border-color: #5A4A42; color: #B8A99F">Cover</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding-bottom: 4px; min-width: 0">
+<h1 style="margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -0.02em">Show title</h1>
+<div style="font-size: 13px; color: #C9BDB5">[Year] · TV · [Episodes] episodes · Airing, next episode in [time]</div>
+<div style="display: flex; gap: 8px"><span class="pill">[Genre]</span><span class="pill">[Genre]</span><span class="pill">[Studio]</span></div>
+<div style="display: flex; gap: 10px; margin-top: 8px; align-items: center">
+<a href="Player.dc.html" style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 12px; background: #FF7A3D; color: #1A0E07; font-weight: 700; font-size: 14px; text-decoration: none"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="fill: currentColor; stroke: none"><path d="M7 4v16l13-8z"></path></svg>Resume episode 6</a>
+<div role="group" aria-label="Audio" style="display: flex; height: 44px; padding: 4px; box-sizing: border-box; border-radius: 12px; background: rgba(255,255,255,0.08)">
+<button aria-pressed="true" style="height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: rgba(255,255,255,0.16); color: #EDEEF1; font: 600 13px Inter, sans-serif; cursor: pointer">Sub</button>
+<button aria-pressed="false" style="height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: #C9BDB5; font: 600 13px Inter, sans-serif; cursor: pointer">Dub</button>
+</div>
+<button style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 12px; background: rgba(255,255,255,0.08); border: 0; color: #EDEEF1; font: 600 14px Inter, sans-serif; cursor: pointer"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg>In library</button>
+</div>
+</div>
+</header>
+<div role="tablist" aria-label="Show sections" style="display: flex; gap: 24px; padding: 0 32px; height: 52px; align-items: stretch; border-bottom: 1px solid #24262E; flex-shrink: 0">
+<button role="tab" aria-selected="true" style="border: 0; background: none; color: #EDEEF1; font: 600 14px Inter, sans-serif; border-bottom: 2px solid #FF7A3D; padding: 0; cursor: pointer">Episodes</button>
+<button role="tab" aria-selected="false" style="border: 0; background: none; color: #A3A6B0; font: 500 14px Inter, sans-serif; padding: 0; cursor: pointer">Details</button>
+<button role="tab" aria-selected="false" style="border: 0; background: none; color: #A3A6B0; font: 500 14px Inter, sans-serif; padding: 0; cursor: pointer">Related</button>
+<div style="flex-grow: 1"></div>
+<div style="display: flex; align-items: center; font-size: 13px; color: #A3A6B0">5 of [Episodes] watched</div>
+</div>
+<div style="padding: 20px 32px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{ eps }}" as="e" hint-placeholder-count="10">
+<a href="Player.dc.html" style="display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: #EDEEF1">
+<div class="ph" style="aspect-ratio: 16 / 9; position: relative; overflow: hidden; border: {{ e.ring }}">Still
+<sc-if value="{{ e.isNew }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: 8px; left: 8px; height: 22px; padding: 0 8px; border-radius: 6px; background: #FF7A3D; color: #1A0E07; font-size: 11px; font-weight: 700; display: flex; align-items: center; letter-spacing: 0; text-transform: none">New</span></sc-if>
+<div style="position: absolute; left: 0; bottom: 0; height: 3px; background: {{ e.barColor }}; width: {{ e.pct }}"></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; color: {{ e.labelColor }}; font-weight: 600">{{ e.label }}</span>
+<span style="font-size: 13px; font-weight: 600; color: {{ e.titleColor }}">Episode title</span>
+</div>
+</a>
+</sc-for>
+</div>
+</main>
+</div>
+</template>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+const watched = { pct: '100%', barColor: '#5C606B', ring: '1px dashed #3A3D47', labelColor: '#8A8E9A', titleColor: '#A3A6B0', isNew: false };
+const fresh = { pct: '0%', barColor: '#FF7A3D', ring: '1px dashed #3A3D47', labelColor: '#A3A6B0', titleColor: '#EDEEF1', isNew: false };
+return {
+eps: [
+Object.assign({}, watched, { label: 'Episode 1 · Watched' }),
+Object.assign({}, watched, { label: 'Episode 2 · Watched' }),
+Object.assign({}, watched, { label: 'Episode 3 · Watched' }),
+Object.assign({}, watched, { label: 'Episode 4 · Watched' }),
+Object.assign({}, watched, { label: 'Episode 5 · Watched' }),
+Object.assign({}, fresh, { label: 'Episode 6 · 9 min left', pct: '62%', ring: '2px solid #FF7A3D', labelColor: '#FF7A3D' }),
+Object.assign({}, fresh, { label: 'Episode 7' }),
+Object.assign({}, fresh, { label: 'Episode 8' }),
+Object.assign({}, fresh, { label: 'Episode 9' }),
+Object.assign({}, fresh, { label: 'Episode 10', isNew: true })
+]
+};
+}
+}
+</script>
+<script>
+// Fills in the wireframe's sample data ({{ }}, <sc-for>, <sc-if>) the way the design canvas does.
+class DCLogic {}
+(function () {
+  const logic = document.querySelector('script[type="text/x-dc"]');
+  let vals = {};
+  if (logic) { const Component = new Function('DCLogic', logic.textContent + '\nreturn Component;')(DCLogic); vals = new Component().renderVals() || {}; }
+  const ev = (src, scope) => new Function('scope', 'with (scope) { return (' + src + '); }')(scope);
+  const fill = (text, scope) => text.replace(/\{\{\s*([\s\S]+?)\s*\}\}/g, (_, e) => { const v = ev(e, scope); return v == null ? '' : String(v); });
+  const bare = (text) => text.replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, '');
+  function expand(node, scope) {
+    if (node.nodeType === 3) return [document.createTextNode(fill(node.textContent, scope))];
+    if (node.nodeType !== 1) return [];
+    const tag = node.tagName.toLowerCase();
+    const kids = (s) => Array.from(node.childNodes).flatMap((c) => expand(c, s));
+    if (tag === 'sc-for') {
+      const list = ev(bare(node.getAttribute('list')), scope) || [];
+      const as = node.getAttribute('as') || 'item';
+      return list.flatMap((item, i) => kids(Object.assign({}, scope, { [as]: item, index: i })));
+    }
+    if (tag === 'sc-if') return ev(bare(node.getAttribute('value')), scope) ? kids(scope) : [];
+    const el = node.cloneNode(false);
+    for (const a of Array.from(el.attributes)) {
+      if (a.name.startsWith('hint-')) el.removeAttribute(a.name); else el.setAttribute(a.name, fill(a.value, scope));
+    }
+    kids(scope).forEach((k) => el.appendChild(k));
+    return [el];
+  }
+  const tpl = document.getElementById('dc');
+  Array.from(tpl.content.childNodes).flatMap((c) => expand(c, vals)).forEach((n) => document.body.appendChild(n));
+})();
+</script>
+</body>
+</html>

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from core import __version__
 
 from .context import AppContext
+from .episodes import Switch
 from .widgets import Combo
 from .detail_page import QUALITIES
 from .showprefs import SUB_COLORS, SUB_SIZES
@@ -133,6 +134,13 @@ class SettingsDialog(QDialog):
         self.controls[key] = box
         return box
 
+    def _switch(self, key: str, text: str) -> Switch:
+        switch = Switch(text)
+        switch.setChecked(bool(self.ctx.pref(key)))
+        switch.toggled.connect(lambda on, k=key: self.ctx.set_pref(k, on))
+        self.controls[key] = switch
+        return switch
+
     def _choice(self, key: str, options: list[tuple[str, Any]]) -> QComboBox:
         combo = Combo(cursor=Qt.CursorShape.PointingHandCursor)
         combo.setFixedWidth(250)
@@ -193,6 +201,8 @@ class SettingsDialog(QDialog):
             SettingRow("Media keys and Now Playing", "Your keyboard's ⏯ and ⏭ keys, AirPods and Control Center "
                        "control the built-in player, and show what's playing. It stays on your Mac.",
                        self._check("media_keys")),
+            SettingRow("New player (preview)", "Tries the AniGUI 3.0 player: frosted-glass controls over a picture "
+                       "that's never dimmed. Starts with the next episode you play.", self._check("new_player")),
             SettingRow("Sharper picture", "Cleans up and sharpens the picture with Anime4K, on your Mac's graphics "
                        "chip. Best for 1080p and lower; uses more battery. Built-in player only. You can also switch "
                        "it in the player's ⚙ menu.", self._check("sharper")),
@@ -393,15 +403,15 @@ class SettingsDialog(QDialog):
         menu.exec(QCursor.pos())
 
     def _appearance(self) -> list[QWidget]:
-        import datetime as dt
-
         from core import holiday
-        first = holiday.season_start("auto", dt.date.today().year)
+        first = holiday.season_start("auto", holiday.current_day().year)
         start = f"{first:%b} {first.day}"
         return [
+            SettingRow("Look", "Turn this off to go back to the 2.x look. The 2.x look will be removed in a "
+                       "future update.", self._switch("new_look", "Use the 3.0 look")),
             SettingRow("Holiday theme", "Red-and-green colors, snow on Home and a few festive touches. "
                        f"Auto starts the day after Thanksgiving ({start}); Early starts Nov 1. Both end after "
-                       "New Year's Day.",
+                       "New Year's Day.\nSnow and lights use a little more battery. Turn the holiday theme off to save it.",
                        self._choice("holiday_theme", HOLIDAY_MODES)),
             SettingRow("Lights around the player", "With the holiday theme: lights above the built-in player and a "
                        "garland under it.", self._check("player_lights")),
@@ -444,12 +454,12 @@ class SettingsDialog(QDialog):
     def _updates(self) -> list[QWidget]:
         self.versions = QLabel(f"AniGUI {__version__}", objectName="Muted")
         return [
+            SettingRow("Version", "", self.versions),
             SettingRow("Check for updates automatically", "Looks for new versions of AniGUI once a day. ani-cli comes with AniGUI updates, already tested.",
                        self._check("check_updates")),
             SettingRow("Check now", "", self._button("Check for Updates", self.checkUpdatesRequested.emit)),
             SettingRow("What's new", "See what changed in each version.",
                        self._button("What's New", self.whatsNewRequested.emit)),
-            SettingRow("Version", "", self.versions),
         ]
 
     # -- live updates -------------------------------------------------------------------
@@ -469,7 +479,7 @@ class SettingsDialog(QDialog):
 
     def _pref_changed(self, key: str, value) -> None:
         control = self.controls.get(key)
-        if isinstance(control, QCheckBox):
+        if isinstance(control, (QCheckBox, Switch)):
             control.blockSignals(True)
             control.setChecked(bool(self.ctx.pref(key)))
             control.blockSignals(False)

@@ -399,8 +399,9 @@ def test_new_features_start_off():
 
 def test_updating_from_1x_shows_the_tour_once(win, monkeypatch):
     from core import __version__
+    from core.setup import parse_version
     from ui.tour import TourDialog
-    assert __version__.startswith("2.")
+    assert parse_version(__version__) >= (2, 0, 0)
     win.ctx.set_pref("setup_done", True)
     win.ctx.set_pref("last_version", "1.11.1")
     dlg = win._maybe_show_whats_new()

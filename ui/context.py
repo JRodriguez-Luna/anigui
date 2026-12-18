@@ -38,6 +38,8 @@ DEFAULTS: dict[str, Any] = {
     "welcomed": False,           # Welcome (2.0) shown (or not needed: you had history)
     "downloads_folder": "",      # Downloads (2.0); empty: ~/Movies/AniGUI
     "media_keys": True,          # Now Playing in Control Center, ⏯ ⏭ keys (built-in player)
+    "new_player": False,         # the 3.0 player in Qt Quick, as a preview (built-in player)
+    "new_look": True,            # the 3.0 top bar instead of the 2.x sidebar (off: back to 2.x)
     "sharper": False,            # Sharper picture (Anime4K shaders, built-in player)
     "weekly_goal": 0,            # Goals (2.0): episodes a week (0 = off)
     "lock_app": False,           # Touch ID to open AniGUI (2.0)
@@ -52,6 +54,7 @@ DEFAULTS: dict[str, Any] = {
     "app_icon": "classic",       # classic | accent (tinted to your accent)
     "your_name": "",             # for Home's greeting (empty: no greeting)
     "home_rows": "",             # Home's rows, in your order: "key:1,key:0,…" ("" = the usual)
+    "library_sort": "watched",   # 3.0 Library: watched | added | rating | title
     "holiday_theme": "auto",     # auto (day after Thanksgiving to Jan 1) | early (from Nov 1) | off
     "holiday_banner_seen": "",   # the year November's "holiday theme is ready" banner was answered
 }

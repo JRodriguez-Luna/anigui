@@ -147,6 +147,10 @@ class AniListError(RuntimeError):
     pass
 
 
+class AniListBusy(AniListError):
+    """AniList's rate limit (HTTP 429), still there after the one wait allowed (MAX_RETRY_WAIT)."""
+
+
 class Cache(Protocol):
     def cache_get_json(self, key: str) -> Any | None: ...
     def cache_put_json(self, key: str, value: Any, ttl: float) -> None: ...
@@ -428,7 +432,7 @@ class AniListClient:
         if resp.status == 404 and allow_not_found:
             return {}
         if resp.status == 429:
-            raise AniListError("AniList rate limit reached; try again in a minute")
+            raise AniListBusy("AniList rate limit reached; try again in a minute")
         if resp.status != 200 or body.get("errors"):
             msgs = "; ".join(e.get("message", "?") for e in body.get("errors") or [])
             raise AniListError(f"AniList error (HTTP {resp.status}){': ' + msgs if msgs else ''}")

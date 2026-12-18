@@ -163,6 +163,9 @@ class Placeholder(QWidget):
     def paintEvent(self, _e) -> None:
         QPainter(self).fillRect(self.rect(), QColor("#000000"))
 
+    def close_engine(self) -> None:
+        pass
+
 
 # -- icons (drawn, so they're sharp at any size) -------------------------------------------------------
 
@@ -283,6 +286,9 @@ class PlayerControls(QWidget):
         self.flakes: list[list[float]] = []
         self._snow = QTimer(self, interval=33)
         self._snow.timeout.connect(self._snow_step)
+
+    def set_buffered(self, _seconds: float) -> None:
+        """(The 3.0 player shows how much is buffered; these controls don't.)"""
 
     def set_paused(self, paused: bool) -> None:
         self.paused = paused
@@ -723,11 +729,9 @@ class PlayerHost(QWidget):
         self.video: QWidget | None = None
         self.mode = "hidden"             # hidden (no video) | away | theater | full
         self.slot = None                 # callable -> the playing show's video slot, when its page is open
-        self.controls = PlayerControls(self)
-        self.controls.action.connect(self._action)
-        self.controls.seekTo.connect(lambda t: self._cmd("seek", f"{t:.2f}", "absolute"))
-        self.controls.skip.connect(self._skip)
-        self.controls.upNext.connect(self._up_next)
+        self.widget_controls = PlayerControls(self)       # 2.x; the 3.0 player brings its own (QuickPlayer)
+        self.controls = self.widget_controls
+        self._connect_controls(self.controls)
         # On battery, once: IINA uses less (2.0.1)
         from .player_choice import BatteryHint
         self.battery_hint = BatteryHint(ctx, self)
@@ -755,6 +759,12 @@ class PlayerHost(QWidget):
         self._refresh_prefs()
         ctx.events.changed.connect(lambda key, _v: key.startswith("player_") and self._refresh_prefs())
 
+    def _connect_controls(self, c) -> None:
+        c.action.connect(self._action)
+        c.seekTo.connect(lambda t: self._cmd("seek", f"{t:.2f}", "absolute"))
+        c.skip.connect(self._skip)
+        c.upNext.connect(self._up_next)
+
     def _refresh_prefs(self) -> None:
         for key in ("player_lights", "player_snow", "player_bow"):
             _prefs[key] = bool(self.ctx.pref(key, True))
@@ -765,11 +775,22 @@ class PlayerHost(QWidget):
     def start(self, options: dict | None, url: str, tracks: list) -> None:
         """Player.launch's embed hook: make the video (libmpv), or a stand-in for tests."""
         self.stop_engine()
-        if options is not None:
-            self.video = VideoView(options, url, tracks, self)
+        if self.ctx.pref("new_player", False):            # 3.0 player (preview): video and controls in one
+            from .quick_player import QuickPlayer
+            self.video = QuickPlayer(options, url, tracks, self)
+            self.video.set_accent(theme.ACCENT)
+            self._connect_controls(self.video)
             self.video.shutdown.connect(self._engine_shutdown)
+            self.controls = self.video
+            self.widget_controls.hide()
         else:
-            self.video = Placeholder(self)
+            if options is not None:
+                self.video = VideoView(options, url, tracks, self)
+                self.video.shutdown.connect(self._engine_shutdown)
+            else:
+                self.video = Placeholder(self)
+            self.controls = self.widget_controls
+            self.controls.show()
         self.video.lower()
         self.controls.raise_()
         self.controls.position = self.controls.duration = None
@@ -789,15 +810,17 @@ class PlayerHost(QWidget):
         session.ipc.connected.connect(self._observe)
         if session.ipc.is_connected:
             self._observe()
-        session.osd.connect(self.controls.show_message)
+        session.osd.connect(lambda text, ms: self.controls.show_message(text, ms))
         session.countdown.connect(self._on_countdown)
         session.ended.connect(self.stop)
         session.episodeChanged.connect(lambda *_: self._new_episode())
         self._new_episode()
 
     def _observe(self) -> None:
+        ipc = self.session.ipc
         for name in ("volume", "mute", "track-list", "speed"):
-            self.session.ipc.observe(name)
+            ipc.observe(name)
+        (ipc.poll if self.three_player() else ipc.observe)("demuxer-cache-time")
 
     def _new_episode(self) -> None:
         s = self.session
@@ -820,9 +843,11 @@ class PlayerHost(QWidget):
 
     def stop_engine(self) -> None:
         if self.video is not None:
-            if isinstance(self.video, VideoView):
-                self.video.close_engine()
+            self.video.close_engine()
             self.video.deleteLater()
+            if self.controls is self.video:               # the 3.0 player was both: back to the 2.x controls
+                self.controls = self.widget_controls
+                self.controls.hide()
             self.video = None
 
     def stop(self) -> None:
@@ -892,6 +917,9 @@ class PlayerHost(QWidget):
             self._volume = float(value)
         elif name == "speed" and isinstance(value, (int, float)):
             self._speed = float(value)
+        elif name == "demuxer-cache-time" and isinstance(value, (int, float)):
+            c.set_buffered(float(value))               # (the 3.0 player's buffered bar)
+            return
         elif name == "track-list" and isinstance(value, list):
             self._tracks = [t for t in value if isinstance(t, dict)]
         else:
@@ -1178,6 +1206,10 @@ class PlayerHost(QWidget):
         if had:
             self.setFocus()
 
+    def three_player(self) -> bool:
+        """The 3.0 player (preview) is playing."""
+        return self.controls is not self.widget_controls
+
     # -- sleep timer (2.0) -----------------------------------------------------------------
 
     def set_sleep(self, value) -> None:
@@ -1233,7 +1265,7 @@ class PlayerHost(QWidget):
     # -- Moments (2.0) ---------------------------------------------------------------------
 
     def save_moment(self) -> int | None:
-        """Keep this frame and the time: Library → Moments takes you back to it."""
+        """Keep this frame and the time: Library → Moments (New look: Stats › History) takes you back to it."""
         s = self.session
         if s is None or self.controls.position is None:
             return None
@@ -1247,6 +1279,7 @@ class PlayerHost(QWidget):
         image = folder / f"{safe}-ep{n.episode}-{int(pos)}-{int(time.time())}.jpg"
         self._cmd("screenshot-to-file", str(image), "video")
         moment = self.ctx.store.add_moment(n.anime_id, n.episode, pos, str(image))
-        self.controls.show_message(("❄  " if theme.HOLIDAY else "✨  ") + "Moment saved: Library → Moments", 2200)
+        where = "Stats › History" if self.ctx.pref("new_look") else "Library → Moments"
+        self.controls.show_message(("❄  " if theme.HOLIDAY else "✨  ") + f"Moment saved: {where}", 2200)
         self.momentSaved.emit()
         return moment

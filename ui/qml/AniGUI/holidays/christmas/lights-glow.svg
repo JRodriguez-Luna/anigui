@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="208" height="30" viewBox="0 0 208 30">
+  <!-- Stand-in art (see NOTE.md): a soft glow around each bulb of lights.svg. Its opacity fades in
+       and out over the lights: that fade is the twinkle. -->
+  <defs>
+    <radialGradient id="r"><stop offset="0" stop-color="#FF8A8D" stop-opacity="0.9"/><stop offset="1" stop-color="#E5484D" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g"><stop offset="0" stop-color="#8FE0B0" stop-opacity="0.9"/><stop offset="1" stop-color="#3FA66B" stop-opacity="0"/></radialGradient>
+    <radialGradient id="y"><stop offset="0" stop-color="#FFE7A0" stop-opacity="0.9"/><stop offset="1" stop-color="#F5C542" stop-opacity="0"/></radialGradient>
+    <radialGradient id="b"><stop offset="0" stop-color="#A8C8FF" stop-opacity="0.9"/><stop offset="1" stop-color="#4C8DF6" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse cx="30" cy="16" rx="9" ry="11" fill="url(#r)"/>
+  <ellipse cx="82" cy="22" rx="9" ry="8" fill="url(#g)"/>
+  <ellipse cx="134" cy="16" rx="9" ry="11" fill="url(#y)"/>
+  <ellipse cx="186" cy="22" rx="9" ry="8" fill="url(#b)"/>
+</svg>

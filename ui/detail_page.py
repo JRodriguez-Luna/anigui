@@ -16,6 +16,7 @@ from core.seasons import Series
 from core.store import episode_key
 
 from .cards import CardRow, media_card
+from .downloads import downloading_note
 from . import theme
 from .content_notes import ContentLine
 from .library import ListsButton, YourNotes
@@ -919,7 +920,7 @@ class DetailPage(QScrollArea):
         dl = self.ctx.downloads
         if action == "download" and dl is not None:
             if dl.start(self.anime_id, self.show_title, episode):
-                self.toast.emit(f"Downloading episode {episode}. You'll find it in My Library → Downloads.", False)
+                self.toast.emit(downloading_note(self.ctx, episode), False)
             return
         if action == "cancel_download" and dl is not None:
             dl.cancel(self.anime_id, episode)
@@ -1019,8 +1020,7 @@ class DetailPage(QScrollArea):
         t.door_chip.setVisible(bool(door))
         day = None
         if theme.HOLIDAY:
-            import datetime as _dt
-            today = _dt.date.today()
+            today = holiday.current_day()
             start, end = holiday.challenge_window(holiday.season_year(today))
             if start <= today <= end:
                 day = (today - start).days + 1

@@ -209,7 +209,7 @@ class StatsPage(QScrollArea):
 
     def set_holiday(self, on: bool) -> None:
         """The title sits on a knitted sweater band while the holiday theme is on."""
-        self.sweater.setVisible(on)
+        self.sweater.setVisible(on and not self.headed)
         self.title.setProperty("sweater", on)
         self.title.setContentsMargins(22 if on else 0, 0, 0, 0)
         self.title.style().unpolish(self.title)
@@ -223,6 +223,7 @@ class StatsPage(QScrollArea):
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.stats: Stats | None = None
+        self.headed = False             # under 3.0's Stats header (under_header)
 
         title = QLabel("Your Stats", objectName="SectionTitle")
         self.title = title
@@ -323,6 +324,14 @@ class StatsPage(QScrollArea):
         self.setWidget(body)
         self.content.setVisible(False)
         self.empty.setVisible(False)
+
+    def under_header(self) -> None:
+        """Numbers on 3.0's Stats (ui/stats_view.py): its header has the title, so this page shows
+        none of its own (Wrapped stays at the right), and its sides line up with the 3.0 page's."""
+        self.headed = True
+        self.title.hide()
+        self.sweater.hide()
+        self.widget().layout().setContentsMargins(32, 0, 32, 40)
 
     def refresh_goal(self) -> None:
         from core import goals
