@@ -27,14 +27,16 @@ Rectangle {
         function onOpened() { grid.positionViewAtBeginning() }
     }
 
-    // a genre (Browse.html .chip): outlined; chosen, filled white
+    // a genre (Browse.html .chip): outlined; chosen, filled white. The More chip carries the
+    // pickers' down arrow after its label
     component Chip: Rectangle {
         id: chip
         property alias text: label.text
         property bool on: false
+        property bool chevron: false
         signal clicked(real x, real y)
         height: Theme.browseChip
-        width: label.implicitWidth + 2 * Theme.browseChipPad
+        width: chipRow.implicitWidth + 2 * Theme.browseChipPad
         radius: height / 2
         color: on ? Theme.text : chipArea.containsMouse ? Theme.surface1 : "transparent"
         border { width: 1; color: on ? Theme.text : Theme.line }
@@ -48,12 +50,25 @@ Rectangle {
             chip.clicked(p.x, p.y)
         }
 
-        Text {
-            id: label
+        Row {
+            id: chipRow
             anchors.centerIn: parent
-            color: chip.on ? Theme.bg : Theme.pillText
-            font { family: Theme.font; pixelSize: Theme.size13; weight: chip.on ? Font.DemiBold : Font.Medium }
-            textFormat: Text.PlainText
+            spacing: Theme.grid
+            Text {
+                id: label
+                anchors.verticalCenter: parent.verticalCenter
+                color: chip.on ? Theme.bg : Theme.pillText
+                font { family: Theme.font; pixelSize: Theme.size13; weight: chip.on ? Font.DemiBold : Font.Medium }
+                textFormat: Text.PlainText
+            }
+            Icon {
+                objectName: "chipChevron"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: chip.chevron
+                path: root.chevron
+                size: Theme.libraryToolIcon
+                color: label.color
+            }
         }
         MouseArea {
             id: chipArea
@@ -219,6 +234,7 @@ Rectangle {
                     objectName: "more"
                     text: browse.moreLabel
                     on: browse.moreOn
+                    chevron: true
                     onClicked: (x, y) => browse.moreMenu(x, y)
                 }
             }

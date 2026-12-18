@@ -185,7 +185,6 @@ class BrowseModel(ViewState):
     """What Browse.qml sees as `browse`; its cards are in `cards`."""
 
     openItem = Signal(object)          # Media: its show page
-    backRequested = Signal()
     opened = Signal()                  # Browse opened (the tab or a See all): back to the top
 
     title, titleChanged = _prop("title", str, TITLE)
@@ -265,10 +264,11 @@ class BrowseModel(ViewState):
 
     def _render(self) -> None:
         q = self.query
-        view = browse_view(self.remote, hiding(self.ctx))
+        hidden = hiding(self.ctx)
+        view = browse_view(self.remote, hidden)
         self.cards.set_items(list(view.cards))
         year, fmt, sort = picker_labels(q)
-        more = sum(1 for g in q.genres if g in MORE_GENRES)
+        more = sum(1 for g in q.genres if g in more_genres(hidden))     # what the More menu lists
         for name, value in (("genres", sorted(q.genres)), ("season", q.season or ""), ("yearLabel", year),
                             ("formatLabel", fmt), ("sortLabel", sort), ("placeholders", view.placeholders),
                             ("message", view.message), ("retry", view.retry),
@@ -337,10 +337,6 @@ class BrowseModel(ViewState):
             self.openItem.emit(self.cards.items[row].item)
 
     @Slot()
-    def back(self) -> None:
-        self.backRequested.emit()
-
-    @Slot()
     def showHidden(self) -> None:
         """The 18+ note's "Show them": Hide 18+ shows off, as on Search."""
         self.ctx.set_pref("hide_mature", False)
@@ -354,21 +350,25 @@ class BrowseModel(ViewState):
     def _restyle(self) -> None:
         self.set("tokens", theme_tokens(self.package, theme.user_accent()))
 
-    def _pref_changed(self, key: str, _value) -> None:
+    def _pref_changed(self, key: str, value) -> None:
         if key == "accent":
             QTimer.singleShot(0, self._restyle)       # after the window set your accent
         elif key == "hide_mature" and self.remote is not None:
-            self._render()
+            if value and self.query.genres & ADULT_GENRES:
+                # Ecchi leaves the More menu with Hide 18+ on: drop it from the picks too, so it
+                # can't stay chosen out of sight (and AniList is asked again without it)
+                self.choose(replace(self.query, genres=self.query.genres - ADULT_GENRES))
+            else:
+                self._render()
 
 
 # -- the page ------------------------------------------------------------------------------------------
 
 class QuickBrowsePage(QQuickWidget):
     """The 3.0 Browse. The window opens it with choices (open) and answers what it asks for
-    (openItem, backRequested)."""
+    (openItem)."""
 
     openItem = Signal(object)
-    backRequested = Signal()
 
     def __init__(self, ctx, parent=None) -> None:
         use_opengl()
@@ -378,7 +378,6 @@ class QuickBrowsePage(QQuickWidget):
         self.cards = HomeCardsModel(self.pictures.source, self)
         self.model = BrowseModel(ctx, self.cards, self)
         self.model.openItem.connect(self.openItem)
-        self.model.backRequested.connect(self.backRequested)
         self.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
         self.setClearColor(QColor("#0E0F13"))                  # Theme.bg
         self.engine().addImportPath(str(QML_DIR))
