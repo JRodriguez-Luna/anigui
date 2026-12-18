@@ -366,7 +366,7 @@ class FakePlayer:
         return "mpv"
 
 
-def fake_context(root: Path, with_history: bool = True) -> AppContext:
+def fake_context(root: Path, with_history: bool = True, new_look: bool | None = False) -> AppContext:
     store = Store(root / "anigui.db")
     hianime = FakeHianime()
     catalog = Catalog(store, hianime=hianime, anilist=AniListClient(cache=store, transport=fake_anilist_transport),
@@ -383,6 +383,8 @@ def fake_context(root: Path, with_history: bool = True) -> AppContext:
         store.set_in_library(slug(SHOWS[4][0], 4), True)
         store.set_in_library(slug(SHOWS[10][0], 10), True)
     settings = QSettings(str(root / "settings.ini"), QSettings.Format.IniFormat)
+    if new_look is not None:       # (opt the 2.x UI tests out; None leaves a fresh context's default)
+        settings.setValue("new_look", new_look)
     return AppContext(
         store=store, catalog=catalog, runner=TaskRunner(),
         images=ImageLoader(CoverCache(root / "covers", fetcher=fake_art)),

@@ -352,6 +352,7 @@ def test_a_list_renamed_then_locked_is_never_named(win):
 
 
 def test_new_look_off_keeps_todays_stats_and_never_makes_the_3_0_one(win):
+    new_look(win, False)
     win.open_tab("stats")
     assert isinstance(win.stack.currentWidget(), StatsPage) and win.stack.currentWidget() is win.stats
     assert not win.stats.title.isHidden()
