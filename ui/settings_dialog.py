@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from core import __version__
 
 from .context import AppContext
+from .episodes import Switch
 from .widgets import Combo
 from .detail_page import QUALITIES
 from .showprefs import SUB_COLORS, SUB_SIZES
@@ -132,6 +133,13 @@ class SettingsDialog(QDialog):
         box.toggled.connect(lambda on, k=key: self.ctx.set_pref(k, on))
         self.controls[key] = box
         return box
+
+    def _switch(self, key: str, text: str) -> Switch:
+        switch = Switch(text)
+        switch.setChecked(bool(self.ctx.pref(key)))
+        switch.toggled.connect(lambda on, k=key: self.ctx.set_pref(k, on))
+        self.controls[key] = switch
+        return switch
 
     def _choice(self, key: str, options: list[tuple[str, Any]]) -> QComboBox:
         combo = Combo(cursor=Qt.CursorShape.PointingHandCursor)
@@ -399,8 +407,8 @@ class SettingsDialog(QDialog):
         first = holiday.season_start("auto", holiday.current_day().year)
         start = f"{first:%b} {first.day}"
         return [
-            SettingRow("New look (preview)", "Tries the AniGUI 3.0 look: tabs along the top, a floating search box, "
-                       "and the new show page. Other pages keep today's look for now.", self._check("new_look")),
+            SettingRow("Look", "Turn this off to go back to the 2.x look. The 2.x look will be removed in a "
+                       "future update.", self._switch("new_look", "Use the 3.0 look")),
             SettingRow("Holiday theme", "Red-and-green colors, snow on Home and a few festive touches. "
                        f"Auto starts the day after Thanksgiving ({start}); Early starts Nov 1. Both end after "
                        "New Year's Day.\nSnow and lights use a little more battery. Turn the holiday theme off to save it.",
@@ -471,7 +479,7 @@ class SettingsDialog(QDialog):
 
     def _pref_changed(self, key: str, value) -> None:
         control = self.controls.get(key)
-        if isinstance(control, QCheckBox):
+        if isinstance(control, (QCheckBox, Switch)):
             control.blockSignals(True)
             control.setChecked(bool(self.ctx.pref(key)))
             control.blockSignals(False)

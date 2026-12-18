@@ -634,6 +634,7 @@ def test_clicking_browse_tab_after_see_all_is_plain_and_back_still_works(win):
 
 
 def test_see_all_with_new_look_off_opens_todays_search_filters_as_before(win):
+    new_look(win, False)
     win._see_all("trending")
     assert win.stack.currentWidget() is win.search
     assert win.search.filter_bar.filters().sort == "TRENDING_DESC"

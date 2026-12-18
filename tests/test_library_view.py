@@ -741,6 +741,7 @@ def test_turning_new_look_on_or_off_keeps_the_list_youre_on(win):
 
 
 def test_new_look_off_keeps_todays_library_and_never_makes_the_3_0_one(win):
+    new_look(win, False)
     assert win.ctx.pref("new_look") is False
     win.open_tab("library")
     assert isinstance(win.stack.currentWidget(), LibraryPage)

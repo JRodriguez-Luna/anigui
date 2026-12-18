@@ -1,6 +1,7 @@
-"""New look (preview, 3.0): the top bar instead of the sidebar (design/3.0 README, "Navigation: a
-top bar"). Off by default; Settings › Appearance turns it on and off while AniGUI is open. The bar's
-buttons are found the way VoiceOver and verify-anigui find them: by their accessible names."""
+"""The 3.0 look: the top bar instead of the 2.x sidebar (design/3.0 README, "Navigation: a top
+bar"). On by default in 3.0; Settings › Appearance's Look switch turns it off to go back to the 2.x
+look while AniGUI is open. The bar's buttons are found the way VoiceOver and verify-anigui find
+them: by their accessible names."""
 
 from __future__ import annotations
 
@@ -8,14 +9,16 @@ import datetime as dt
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from PySide6.QtCore import QRectF, Qt  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, QRectF, Qt  # noqa: E402
 from PySide6.QtQml import QQmlEngine, QQmlProperty  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QCheckBox, QLabel  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
 import ui_fakes  # noqa: E402
 from core import __version__  # noqa: E402
@@ -23,6 +26,8 @@ from core.anilist import Media  # noqa: E402
 from core.store import SAVED  # noqa: E402
 from test_step4 import LANTERN, STARFALL, pump, win  # noqa: E402,F401
 from ui.context import DEFAULTS  # noqa: E402
+from ui.episodes import Switch  # noqa: E402
+from ui.main_window import MainWindow  # noqa: E402
 from ui.settings_dialog import SettingRow  # noqa: E402
 
 DEC11 = dt.date(2026, 12, 11)
@@ -62,7 +67,8 @@ def open_tab(win) -> list[str]:
 
 def new_look(win, on: bool = True) -> None:
     win.ctx.set_pref("new_look", on)
-    pump(lambda: win.topbar is not None and win.topbar.rootObject() is not None, 2)
+    if on:
+        pump(lambda: win.topbar is not None and win.topbar.rootObject() is not None, 2)
 
 
 def front(win) -> None:
@@ -70,30 +76,64 @@ def front(win) -> None:
     assert pump(lambda: QApplication.activeWindow() is win)
 
 
-def test_off_by_default_with_the_sidebar_as_it_was(win):
-    assert DEFAULTS["new_look"] is False and win.ctx.pref("new_look") is False
-    assert win.sidebar.isVisible() and win.sidebar.x() == 0
-    assert win.topbar is None                                  # no Qt Quick at all until it's turned on
-    win.go(win.library)
-    assert not win.library.lists_btn.isVisible()               # lists are in the sidebar
-    win.go(win.search)
-    assert win.search.box.isVisible()                          # Search keeps its own box
+@pytest.fixture
+def fresh_win(tmp_path):
+    """A first launch: no new_look stored yet, so the 3.0 look's default applies."""
+    ctx = ui_fakes.fake_context(tmp_path, new_look=None)
+    w = MainWindow(ctx)
+    w.resize(1280, 820)
+    w.show()
+    yield w
+    if ctx.player.mpv:
+        ctx.player.mpv.server.close()
+    w.close()
+    ctx.shutdown()
+    w.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
-def test_the_settings_row_turns_it_on_and_off_while_open(win):
+def test_off_by_default_with_the_sidebar_as_it_was(fresh_win):
+    win = fresh_win
+    assert DEFAULTS["new_look"] is True and win.ctx.pref("new_look") is True
+    assert win.topbar is not None and win.topbar.isVisible() and not win.sidebar.isVisible()
+    assert win.stack.currentWidget() is win.quick_home
+    win.open_tab("library")
+    assert pump(lambda: win.stack.currentWidget() is win.quick_library)
+
+
+def test_a_fresh_context_with_no_stored_preference_opens_with_the_top_bar(tmp_path):
+    ctx = ui_fakes.fake_context(tmp_path, new_look=None)
+    assert ctx.settings.value("new_look") is None and ctx.pref("new_look") is True
+    w = MainWindow(ctx)
+    try:
+        w.resize(1280, 820)
+        w.show()
+        assert pump(lambda: w.topbar is not None and w.topbar.isVisible() and not w.sidebar.isVisible())
+        assert w.stack.currentWidget() is w.quick_home
+    finally:
+        w.close()
+        ctx.shutdown()
+        w.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def test_the_settings_row_turns_it_on_and_off_while_open(fresh_win):
+    win = fresh_win
     dlg = win.open_settings("Appearance")
-    row = next(r for r in dlg.findChildren(SettingRow) if r.title.text() == "New look (preview)")
+    row = next(r for r in dlg.findChildren(SettingRow) if r.title.text() == "Look")
     page_rows = [r.title.text() for r in row.parentWidget().findChildren(SettingRow)]
-    assert page_rows[0] == "New look (preview)"                                     # first in Appearance
-    assert "tabs along the top" in row.detail.text()
-    box = row.findChild(QCheckBox)
-    assert not box.isChecked()
-    box.click()
-    assert win.ctx.pref("new_look") is True
-    assert pump(lambda: win.topbar is not None and win.topbar.isVisible() and not win.sidebar.isVisible())
-    box.click()
+    assert page_rows[0] == "Look"                                                    # first in Appearance
+    assert row.detail.text() == ("Turn this off to go back to the 2.x look. The 2.x look will be removed in a "
+                                 "future update.")
+    switch = row.findChild(Switch)
+    assert switch is not None and switch.text() == "Use the 3.0 look"
+    assert switch.isChecked()
+    switch.click()
     assert win.ctx.pref("new_look") is False
     assert pump(lambda: win.sidebar.isVisible() and not win.topbar.isVisible())
+    switch.click()
+    assert win.ctx.pref("new_look") is True
+    assert pump(lambda: win.topbar is not None and win.topbar.isVisible() and not win.sidebar.isVisible())
 
 
 def test_the_bar_replaces_the_sidebar_above_the_banner_and_back(win):

@@ -21,6 +21,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 import ui_fakes  # noqa: E402
 from core import holiday, home_snapshot, recommend  # noqa: E402
 from core.anilist import Media  # noqa: E402
+from test_new_look import new_look  # noqa: E402
 from test_step4 import pump, win  # noqa: E402,F401
 from ui import holiday_package, motion, theme  # noqa: E402
 from ui.holiday_package import PackageError, parse  # noqa: E402
@@ -445,6 +446,7 @@ def test_nothing_draws_while_nothing_changes(ctx, page):
 # -- in the window ------------------------------------------------------------------------------------------
 
 def test_new_look_off_leaves_todays_home_untouched(win):
+    new_look(win, False)
     assert win.built("quick_home") is None and win._home() is win.home
     win.ctx.set_pref("new_look", True)
     assert pump(lambda: win.built("quick_home") is not None and win.stack.currentWidget() is win.quick_home)

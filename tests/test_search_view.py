@@ -631,6 +631,7 @@ def test_switching_look_on_search_keeps_the_search_on_the_other_page(win):
 
 
 def test_new_look_off_keeps_todays_search_and_never_makes_the_3_0_one(win):
+    new_look(win, False)
     front(win)
     win.go_actions["Search"].trigger()
     assert win.stack.currentWidget() is win.search and QApplication.focusWidget() is win.search.box
@@ -643,6 +644,7 @@ def test_new_look_off_keeps_todays_search_and_never_makes_the_3_0_one(win):
 
 
 def test_new_look_off_keeps_todays_18_plus_note(win):
+    new_look(win, False)
     win.go_actions["Search"].trigger()
     win.search.box.setText("et")
     assert pump(lambda: win.search.hidden_note.isVisible())
