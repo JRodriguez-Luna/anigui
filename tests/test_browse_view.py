@@ -311,6 +311,45 @@ def test_more_genre_changes_the_request_the_chip_and_any_genre_clears_it(ctx, pa
     assert "genres" not in sent[-1]
 
 
+def test_turning_on_hide_18_plus_clears_ecchi_and_the_more_chip_matches_its_menu(ctx, page):
+    """Ecchi is only in the More menu while Hide 18+ shows is off: turning it on drops Ecchi from
+    the choices, so it can't stay picked out of sight, and the chip's count is what the menu shows."""
+    sent = asked(ctx)
+    ctx.set_pref("hide_mature", False)
+    page.open(origin("trending"))
+    assert pump(lambda: len(sent) == 1)
+    model = page.model
+    model.moreMenu(0, 0)
+    choose_from(model.last_menu, "Ecchi")
+    assert model.get("genres") == ["Ecchi"]
+    assert model.get("moreLabel") == "More · 1" and model.get("moreOn") is True
+    assert pump(lambda: len(sent) == 2)
+    assert sent[-1].get("genres") == ["Ecchi"]
+    ctx.set_pref("hide_mature", True)                                    # Settings › Content
+    assert model.get("genres") == []
+    assert model.get("moreLabel") == "More" and model.get("moreOn") is False
+    assert pump(lambda: len(sent) == 3)
+    assert "genres" not in sent[-1]                                      # AniList asked again without it
+    model.moreMenu(0, 0)
+    actions = model.last_menu.actions()
+    assert "Ecchi" not in [a.text() for a in actions] and not any(a.isChecked() for a in actions)
+
+
+def test_the_more_chip_has_the_chevron_the_pickers_have(ctx, page):
+    """Browse.html's More chip: the pickers' down arrow, at their size, in the chip's text colour."""
+    page.open(origin("trending"))
+    root = page.rootObject()
+    more = root.findChild(QQuickItem, "more")
+    chevron = more.findChild(QQuickItem, "chipChevron")
+    year_icon = next(i for i in items(root.findChild(QQuickItem, "year"))
+                     if i.metaObject().className().startswith("Icon"))
+    more_label = next(i for i in items(more) if i.metaObject().className().startswith("QQuickText"))
+    assert chevron is not None and pump(lambda: chevron.isVisible())
+    assert chevron.property("path") == year_icon.property("path") == "m6 9 6 6 6-6"
+    assert chevron.property("size") == year_icon.property("size") == 16      # Theme.libraryToolIcon
+    assert chevron.property("color") == more_label.property("color")
+
+
 def test_quick_choices_ask_anilist_once_for_the_last_of_them(ctx, page):
     """Fast clicks share the runner with Play's stream lookup: only the last of them goes out, and
     the placeholders still come at the first click."""
@@ -487,16 +526,13 @@ def test_an_answer_after_the_page_is_gone_is_dropped(ctx, monkeypatch):
     assert errors == []
 
 
-def test_a_card_opens_its_show_and_home_asks_to_go_back(ctx, page):
-    opened, back = [], []
+def test_a_card_opens_its_show(ctx, page):
+    opened = []
     page.openItem.connect(opened.append)
-    page.backRequested.connect(lambda: back.append(1))
     page.open(origin("trending"))
     assert pump(lambda: titles(page))
     page.model.open("anilist:502")
     assert [m.display_title for m in opened] == ["Ashen Blade"] and isinstance(opened[0], Media)
-    page.model.back()
-    assert back == [1]
 
 
 # -- the window ----------------------------------------------------------------------------------------
@@ -619,8 +655,7 @@ def test_see_all_starts_from_its_rows_choices_each_time(win):
 def test_back_and_esc_return_home(win):
     new_look(win)
     home = win.quick_home
-    for leave in (lambda: win.browse.model.back(),                       # the page's Back
-                  lambda: win.go_actions["Back"].trigger(),              # ⌘[
+    for leave in (lambda: win.go_actions["Back"].trigger(),              # ⌘[
                   lambda: (front(win), QTest.keyClick(win, Qt.Key.Key_Escape))):
         home.seeAllRequested.emit("trending")
         assert on_browse(win)

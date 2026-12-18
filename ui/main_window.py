@@ -379,7 +379,6 @@ class MainWindow(QMainWindow):
         from .browse_view import QuickBrowsePage
         page = QuickBrowsePage(self.ctx)
         page.openItem.connect(self.open_item)
-        page.backRequested.connect(self.back)
         page.set_holiday(self.holiday_pkg)
         return page
 
