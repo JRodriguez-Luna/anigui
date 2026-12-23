@@ -57,7 +57,7 @@ The rules above win over pstack's:
 
 - `core/`: no UI. `store.py` (SQLite), `catalog.py` (shows/episodes, AniList matching),
   `hianime.py` (first source), `miruro.py` + `jsobj.py` (second source), `resolver.py` (in-app
-  stream lookup), `ani_cli.py` (pinned ani-cli 5.1.8, fallback), `libmpv.py` (ctypes render API),
+  stream lookup), `ani_cli.py` (pinned ani-cli 5.2.4, fallback), `libmpv.py` (ctypes render API),
   `player.py` (IINA/mpv/built-in options), `privacy.py` (every host AniGUI contacts),
   `home_snapshot.py` (Home's AniList rows saved on quit and shown at launch, then refreshed in place).
 - `ui/`: PySide6 widgets. `playback.py` (StreamResolver, Session, PlaybackController),

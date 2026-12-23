@@ -29,9 +29,9 @@ from .env import find_player
 from .hianime import NETWORK_EXIT_CODES, SEARCH_URL, HianimeClient, parse_search
 
 # The ani-cli build AniGUI is tested against (CI runs the suite on this exact file).
-ANI_CLI_PIN_VERSION = "5.1.8"
-ANI_CLI_PIN_COMMIT = "8527f185a12c6b5d0247a30b2217000dd65457fe"
-ANI_CLI_PIN_SHA256 = "24ada974b567789da4ea51f9f92ec5b975b43fc0e999543f9053bcf5a628105c"
+ANI_CLI_PIN_VERSION = "5.2.4"
+ANI_CLI_PIN_COMMIT = "61606c9c73ef8bdee47fc35f47545d5e94914e48"
+ANI_CLI_PIN_SHA256 = "5b53e84d811014e90d8990d496079a8987f845ad929d1f45313504ed32cf2275"
 ANI_CLI_RAW = "https://raw.githubusercontent.com/pystardust/ani-cli/{ref}/ani-cli"
 
 IINA_RELEASES = "https://api.github.com/repos/iina/iina/releases/latest"
