@@ -24,7 +24,7 @@ from .env import child_env, find_curl, find_player, which
 from . import paths
 from .hianime import UNREACHABLE_MESSAGE, normalize_query
 
-SUPPORTED_VERSIONS = ("5.1",)  # major.minor prefixes this parser was verified against
+SUPPORTED_VERSIONS = ("5.2",)  # major.minor prefixes this parser was verified against
 DEFAULT_TIMEOUT = 60.0
 
 _SHIM_SOURCE = Path(__file__).parent / "bin" / "anigui-mpv-shim"
@@ -278,9 +278,38 @@ def friendly(message: str) -> str:
 
 # -- Synchronous resolve (used by tests and the terminal tool) -----------------
 
+_NO_SOURCES = re.compile(r"no sources found", re.IGNORECASE)
+
+
+def _diagnose_blocked(req: ResolveRequest) -> str | None:
+    """ani-cli 5.2+ hides the server it couldn't reach (just "No sources found").
+    Read the same Miruro episode page to find which stream host didn't answer."""
+    from urllib.parse import quote
+
+    from .miruro import WATCH_URL, MiruroClient, MiruroError, candidates
+
+    query = normalize_query(req.query).lstrip("-").strip()
+    try:
+        client = MiruroClient()
+        shows = client.search(query)
+        if not 1 <= req.index <= len(shows):
+            return None
+        show = shows[req.index - 1]
+        page = client._get(WATCH_URL.format(quote(show.miruro_id, safe=""), quote(req.episode, safe=".")))
+        found = candidates(page, req.dub)
+    except (MiruroError, OSError, ValueError):
+        return None
+    for cand in found:
+        status, _body = client.fetch(cand.url, cand.referrer, cand.origin)
+        if status is None:
+            return blocked_message(cand.url)
+        if 200 <= status < 300:
+            return None
+    return None
+
+
 def resolve_stream(req: ResolveRequest, timeout: float = DEFAULT_TIMEOUT) -> StreamInfo:
-    privacy.LOG.record("https://hianime.at/")          # (ani-cli asks hianime for the video;
-    privacy.LOG.record("https://hianime.fm/")          #  5.1.8 still asks hianime.at, which redirects)
+    privacy.LOG.record("https://miruro.cx/")   # ani-cli 5.2+ asks Miruro for the video
     ani_cli = find_ani_cli()
     shim = install_shim()
     fd, capture = tempfile.mkstemp(prefix="anigui-", suffix=".args")
@@ -297,7 +326,12 @@ def resolve_stream(req: ResolveRequest, timeout: float = DEFAULT_TIMEOUT) -> Str
 
         data = Path(capture).read_bytes()
         if proc.returncode != 0 or not data:
-            raise AniCliError(error_message(proc.stdout, proc.stderr, proc.returncode))
+            message = error_message(proc.stdout, proc.stderr, proc.returncode)
+            if _NO_SOURCES.search(message):
+                blocked = _diagnose_blocked(req)
+                if blocked:
+                    raise AniCliError(blocked)
+            raise AniCliError(message)
         return parse_capture(data)
     finally:
         try:

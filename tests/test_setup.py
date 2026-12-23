@@ -237,17 +237,17 @@ def released(script: bytes, tag: str | None = None):
 
 def test_ani_cli_update_checks(tmp_path):
     store = Store(tmp_path / "u.db")
-    newer = b'#!/bin/sh\nversion_number="5.1.7"\n'
-    upd = updates.check_ani_cli("5.1.6", store, fetch=released(newer))
-    assert (upd.current, upd.latest, upd.compatible) == ("5.1.6", "5.1.7", True)
+    newer = b'#!/bin/sh\nversion_number="5.2.7"\n'
+    upd = updates.check_ani_cli("5.2.6", store, fetch=released(newer))
+    assert (upd.current, upd.latest, upd.compatible) == ("5.2.6", "5.2.7", True)
     assert upd.script == newer
-    assert updates.check_ani_cli("5.1.6", store, fetch=released(newer)) is None  # checked today already
-    major = b'#!/bin/sh\nversion_number="5.2.0"\n'
-    assert updates.check_ani_cli("5.1.6", None, fetch=released(major)).compatible is False
-    assert updates.check_ani_cli("5.1.6", None, fetch=released(SCRIPT)) is None   # same version
+    assert updates.check_ani_cli("5.2.6", store, fetch=released(newer)) is None  # checked today already
+    major = b'#!/bin/sh\nversion_number="5.3.0"\n'
+    assert updates.check_ani_cli("5.2.6", None, fetch=released(major)).compatible is False
+    assert updates.check_ani_cli("5.2.6", None, fetch=released(SCRIPT)) is None   # same version
     assert updates.check_ani_cli(None, None, fetch=released(newer)) is None
     # The script inside a release must say the release's version
-    assert updates.check_ani_cli("5.1.6", None, fetch=released(newer, tag="v5.1.8")) is None
+    assert updates.check_ani_cli("5.2.6", None, fetch=released(newer, tag="v5.2.8")) is None
 
 
 def test_anigui_update_checks(tmp_path, monkeypatch):
