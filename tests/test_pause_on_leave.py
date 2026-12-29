@@ -169,6 +169,7 @@ def test_leaving_stops_up_next_from_starting_the_next_episode(win, monkeypatch):
     monkeypatch.setattr(playback, "COUNTDOWN_S", 30)
     mpv, host = playing_at(win)
     session = win.playback.session
+    assert pump(lambda: session.episodes)          # (the episode list loads on a thread)
     session._advance()
     assert pump(lambda: host.controls.countdown is not None)
     win.go(win.home)

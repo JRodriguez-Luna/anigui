@@ -345,7 +345,7 @@ def run_switch() -> None:
 # -- scroll -------------------------------------------------------------------------------------------------
 
 def run_scroll() -> None:
-    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtCore import Qt
     from PySide6.QtQuick import QQuickItem
     ctx, win = window()
     win.open_tab("library")
@@ -364,32 +364,38 @@ def run_scroll() -> None:
     made: list[str] = []
     page.pictures.ready.connect(made.append)
 
+    pos, direction, trips = [top], [1], [0]
+    moves: list[float] = []
+    done = [False]
+
     def frame():
         now = time.perf_counter()
         frames.append(now)
         if began:
             work.append((now - began.pop()) * 1000)
-    view.afterAnimating.connect(lambda: began.append(time.perf_counter()), Qt.ConnectionType.DirectConnection)
-    view.afterRendering.connect(frame, Qt.ConnectionType.DirectConnection)
-    pos, direction, trips = [top], [1], [0]
-    moves: list[float] = []
-    driver = QTimer(interval=max(1, round(budget)), timerType=Qt.TimerType.PreciseTimer)
-
-    def move():
-        pos[0] += direction[0] * step
-        if pos[0] >= end or pos[0] <= top:
-            pos[0] = min(end, max(top, pos[0]))
+        if done[0]:
+            return
+        # A trackpad moves the page once per screen refresh. Step it from the render loop's
+        # own frames: a QTimer at round(1000 / refreshRate) isn't tied to the screen, and on
+        # a 120 Hz screen its rounded 8 ms interval drifts against refresh and drops frames.
+        next_pos = pos[0] + direction[0] * step
+        if next_pos >= end or next_pos <= top:
+            next_pos = min(end, max(top, next_pos))
             direction[0] *= -1
             trips[0] += 1
             if trips[0] >= 4:
-                driver.stop()
+                done[0] = True
+                return
+        pos[0] = next_pos
         m0 = time.perf_counter()
         grid.setProperty("contentY", pos[0])
         moves.append((time.perf_counter() - m0) * 1000)
-    driver.timeout.connect(move)
+
+    view.afterAnimating.connect(lambda: began.append(time.perf_counter()), Qt.ConnectionType.DirectConnection)
+    view.afterRendering.connect(frame, Qt.ConnectionType.DirectConnection)
     t0 = time.perf_counter()
-    driver.start()
-    while driver.isActive():
+    grid.setProperty("contentY", pos[0])
+    while not done[0]:
         pump(0.2)
     wall = time.perf_counter() - t0
     gaps = [(b - a) * 1000 for a, b in zip(frames, frames[1:])]
