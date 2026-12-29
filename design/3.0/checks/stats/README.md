@@ -15,6 +15,7 @@ with their frames; the saves and list additions moved to yesterday evening):
 | `Stats-History-moment-menu.png` | Stats-History.png | A moment's right-click: today's menu, "Add a note…" and "Delete this moment". Deleting one left "3 kept", and the database had 3 |
 | `Moment-saved-toast.png` | Player.png | Playing, B keeps the frame: "Moment saved: Stats › History" |
 | `Stats-History-new-moment.png` | Stats-History.png | Back on Stats › History, that frame is first among the moments |
+| `Stats-History-Rows.png` | Stats-History-Rows.png | Dec 29: the timeline with "Kept a moment" (today 9:20 PM) and "Finished the show" (yesterday 10:30 PM) mixed in newest first with the other rows, on a run seeded with the mockup's sample times |
 
 Also checked in the run: clicking a timeline row ("Rated it ★★★★★, Spirit Rail") opened Spirit
 Rail's 3.0 show page, and Esc came back to History. Clicking Starfall Academy's moment at 14:32
@@ -34,8 +35,9 @@ Stats tab opened on Numbers never makes History, and the reverse.
 ## Differences from the wireframe
 
 - The timeline uses today's words: "Saved it", "Rated it ★★★★", "Added to Watching", "Watched
-  episodes 1, 2, 3" (the wireframe's "Saved", "Rated ★ 8"). It has no "Kept a moment" or "Finished
-  the show" rows: today's timeline has neither (moments are on the right).
+  episodes 1, 2, 3" (the wireframe's "Saved", "Rated ★ 8"). It now also has "Kept a moment" rows
+  (at the time the frame was kept) and "Finished the show" rows (at the time the last episode
+  finished), sorted with the rest newest first by time within each day (`Stats-History-Rows.png`).
 - "Added to <list>" is a row only while that name is one of your open lists. The timeline keeps
   a list's name as it was when the show was added, so a list since locked (opened or not), renamed
   or deleted isn't named (today's 2.x timeline still names a locked list when the show is also in

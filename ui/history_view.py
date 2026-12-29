@@ -14,6 +14,10 @@ What stays private: a show that's only in locked lists you haven't opened isn't 
 Moments (today's rule), and a locked list's name never appears. The timeline keeps a list's name as
 it was when the show was added, so "Added to <list>" is a row only while that name is an open list's
 now: a list since locked, renamed or deleted isn't named.
+
+The timeline also shows the frames you kept ("Kept a moment", at the time you kept the frame) and
+the shows you finished ("Finished the show", at the time the last episode finished), mixed in with
+the rest, newest first by time within each day.
 """
 
 from __future__ import annotations
@@ -38,6 +42,8 @@ from .show_view import ShowPictures
 
 PRIVATE = "Everything here stays on this Mac"
 EMPTY_TIMELINE = "Your timeline fills in as you watch, save, list and rate shows."          # today's words
+TIMELINE_DAYS = 90
+KEPT_A_MOMENT = "Kept a moment"
 KEEP_HINT = "Press B (or ⌘S) while an episode plays to keep that frame."
 EMPTY_MOMENTS = KEEP_HINT + " Your moments show up here; click one to watch from that second."   # today's
 WATCH_HERE = "click to watch from here"
@@ -49,7 +55,7 @@ WATCH_HERE = "click to watch from here"
 class TimelineRow:
     key: str
     day: str                   # "Today", "Yesterday", "Monday", "December 2"
-    what: str                  # today's words: "Watched episode 8", "Saved it", "Rated it ★★★★"
+    what: str                  # "Watched episode 8", "Saved it", "Rated it ★★★★", "Kept a moment"…
     title: str
     poster: str | None
     time: str                  # "9:41 PM"
@@ -72,6 +78,7 @@ class HistoryState:
     today: dt.date
     hidden: frozenset[str] = frozenset()         # shows only in locked lists you haven't opened
     lists: frozenset[str] = frozenset()          # your open lists' names now, case folded
+    finished: tuple[Moment, ...] = ()            # shows whose episodes are all watched, kind "finished"
 
 
 @dataclass(frozen=True)
@@ -94,15 +101,68 @@ def _private(m: Moment, s: HistoryState) -> bool:
     return m.anime_id in s.hidden or (m.kind == "listed" and m.detail.casefold() not in s.lists)
 
 
+def _time(at: float) -> str:
+    return dt.datetime.fromtimestamp(at).strftime("%-I:%M %p")
+
+
 def history_view(s: HistoryState) -> HistoryView:
-    rows = tuple(TimelineRow(f"{m.kind}:{m.anime_id}:{m.at}", day_label(m.day, s.today), moment_text(m), m.title,
-                             m.poster, dt.datetime.fromtimestamp(m.at).strftime("%-I:%M %p"), m.anime_id)
-                 for m in s.events if not _private(m, s))
+    entries: list[tuple[float, TimelineRow]] = []
+    for m in (*s.events, *s.finished):
+        if not _private(m, s):
+            entries.append((m.at, TimelineRow(f"{m.kind}:{m.anime_id}:{m.at}", day_label(m.day, s.today),
+                                              moment_text(m), m.title, m.poster, _time(m.at), m.anime_id)))
+    for m in s.moments:
+        if m.anime_id not in s.hidden:
+            entries.append((m.at, TimelineRow(f"kept:{m.moment_id}",
+                                              day_label(dt.date.fromtimestamp(m.at).isoformat(), s.today),
+                                              KEPT_A_MOMENT, m.title, m.poster, _time(m.at), m.anime_id)))
+    entries.sort(key=lambda entry: entry[0], reverse=True)
+    rows = tuple(row for _at, row in entries)
     moments = tuple(MomentCard(f"moment:{m.moment_id}", f"{m.title} · Ep {m.episode}",
                                f"{clock(m.position)} · {m.note or WATCH_HERE}", m.image, m)
                     for m in s.moments if m.anime_id not in s.hidden)
     return HistoryView(rows, moments, f"{len(moments)} kept" if moments else "",
                        "" if rows else EMPTY_TIMELINE, "" if moments else EMPTY_MOMENTS)
+
+
+def finished_shows(store, catalog=None, today: dt.date | None = None) -> tuple[Moment, ...]:
+    """Shows you finished in the timeline's window: one Moment per show (kind "finished"), at the
+    time its last episode finished. A show's episode list on disk says what's left; without one,
+    AniList's finished count does (an airing show is only caught up, not finished)."""
+    today = today or dt.date.today()
+    since = dt.datetime.combine(today - dt.timedelta(days=TIMELINE_DAYS), dt.time.min).timestamp()
+    by_show: dict[str, list] = {}
+    for p in store.all_progress():
+        if p.completed:
+            by_show.setdefault(p.anime_id, []).append(p)
+    if not by_show:
+        return ()
+    saved = store.saved_episodes_many(by_show)
+    shows = {aid: show for aid in by_show if (show := store.get_show(aid)) is not None}
+    kept = catalog.kept_media_many(s.anilist_id for s in shows.values()) if catalog is not None else {}
+    out: list[Moment] = []
+    for aid, done in by_show.items():
+        show = shows.get(aid)
+        if show is None:
+            continue
+        media = kept.get(show.anilist_id or -1)
+        if media is not None and (media.status or "") == "RELEASING":
+            continue
+        episodes = saved.get(aid)
+        if episodes:
+            numbers = {str(n) for n, _i, _t in episodes}
+            watched = {p.episode for p in done}
+            if not numbers or not numbers <= watched:
+                continue
+            at = max(p.updated_at for p in done if p.episode in numbers)
+        else:
+            if media is None or media.status != "FINISHED" or not media.episodes or len(done) < media.episodes:
+                continue
+            at = max(p.updated_at for p in done)
+        if at < since:
+            continue
+        out.append(Moment(at, dt.date.fromtimestamp(at).isoformat(), "finished", aid, "", show.title, show.poster))
+    return tuple(sorted(out, key=lambda m: m.at, reverse=True))
 
 
 # -- what QML reads ----------------------------------------------------------------------------------
@@ -164,7 +224,7 @@ class HistoryModel(ViewState):
         store = self.ctx.store
         view = history_view(HistoryState(
             tuple(store.timeline()), tuple(store.moments()), self.today(), frozenset(self.hidden()),
-            open_lists(store)))
+            open_lists(store), finished_shows(store, self.ctx.catalog, self.today())))
         self.timeline.set_items(list(view.rows))
         self.moments.set_items(list(view.moments))
         for name, value in (("kept", view.kept), ("timelineEmpty", view.timeline_empty),
