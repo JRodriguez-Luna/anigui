@@ -24,7 +24,7 @@ import ui_fakes  # noqa: E402
 from test_new_look import click, new_look, open_tab  # noqa: E402
 from test_step4 import pump, win  # noqa: E402,F401
 from ui.history_view import (EMPTY_MOMENTS, EMPTY_TIMELINE, HistoryState, QuickHistoryView, clock,  # noqa: E402
-                             history_view)
+                             finished_shows, history_view)
 from ui.stats_page import StatsPage  # noqa: E402
 from ui.show_view import ShowPictures  # noqa: E402
 from ui.stats_view import QuickStatsPage  # noqa: E402
@@ -63,6 +63,42 @@ def test_the_timeline_is_todays_words_by_day_newest_first():
         ("Today", "Watched episode 8", "A", "9:41 PM"), ("Today", "Rated it ★★★★", "B", "8:02 PM"),
         ("Yesterday", "Saved it", "C", "11:15 PM"), ("Yesterday", "Added to Watching", "D", "6:48 PM")]
     assert view.timeline_empty == ""
+
+
+def test_kept_a_moment_and_finished_the_show_rows_sort_newest_first_within_each_day():
+    events = (event("rated", "b", "8", at(TODAY, 20, 2)), event("watched", "a", "8", at(TODAY, 21, 41)),
+              event("listed", "d", "Watching", at(YESTERDAY, 18, 48)), event("saved", "c", "", at(YESTERDAY, 23, 15)))
+    finished = (event("finished", "d", "", at(YESTERDAY, 22, 30)),)
+    moments = (Moment_(21, "a", "12", 872, "/m/1.jpg", "", at(TODAY, 21, 20), "A"),
+               Moment_(22, "c", "5", 190, "/m/2.jpg", "", at(YESTERDAY, 20, 0), "C"))
+    view = history_view(HistoryState(events, moments, TODAY, lists=frozenset({"watching"}), finished=finished))
+    assert [(r.day, r.what, r.title, r.time) for r in view.rows] == [
+        ("Today", "Watched episode 8", "A", "9:41 PM"), ("Today", "Kept a moment", "A", "9:20 PM"),
+        ("Today", "Rated it ★★★★", "B", "8:02 PM"),
+        ("Yesterday", "Saved it", "C", "11:15 PM"), ("Yesterday", "Finished the show", "D", "10:30 PM"),
+        ("Yesterday", "Kept a moment", "C", "8:00 PM"), ("Yesterday", "Added to Watching", "D", "6:48 PM")]
+
+
+def test_finished_the_show_is_the_time_the_last_episode_finished(ctx, monkeypatch):
+    store = ctx.store
+    store.upsert_show(TEA, "Tea House on Cloud Street")
+    store.save_episodes(TEA, [("1", "tea-1", None), ("2", "tea-2", None), ("3", "tea-3", None)])
+    clock = [at(YESTERDAY, 21, 0)]
+
+    class Clock:
+        @staticmethod
+        def time() -> float:
+            return clock[0]
+
+    monkeypatch.setattr("core.store.time", Clock)
+    for ep, when in (("1", at(YESTERDAY, 21, 0)), ("2", at(YESTERDAY, 21, 30)), ("3", at(YESTERDAY, 22, 30))):
+        clock[0] = when
+        store.mark_watched(TEA, ep)
+    finished = finished_shows(store, ctx.catalog, TODAY)
+    assert [(m.kind, m.anime_id, m.title, m.at, m.day) for m in finished] == [
+        ("finished", TEA, "Tea House on Cloud Street", at(YESTERDAY, 22, 30), "2026-12-13")]
+    store.mark_watched(TEA, "3", False)
+    assert finished_shows(store, ctx.catalog, TODAY) == ()
 
 
 def test_moments_say_where_in_the_episode_and_your_note_if_you_wrote_one():
@@ -168,6 +204,40 @@ def test_history_draws_the_timeline_by_day_and_the_moments(ctx, view):
     assert view.model.get("kept") == "2 kept"
     hint = view.rootObject().findChild(QQuickItem, "hint")
     assert hint.property("text") == "Press B (or ⌘S) while an episode plays to keep that frame."
+    assert "Kept a moment" in words
+
+
+def test_history_draws_kept_a_moment_and_finished_the_show_rows(ctx, tmp_path, monkeypatch):
+    store = ctx.store
+    store.upsert_show(TEA, "Tea House on Cloud Street")
+    store.save_episodes(TEA, [("1", "tea-1", None), ("2", "tea-2", None)])
+    now = [at(TODAY, 22, 30)]
+
+    class Clock:
+        @staticmethod
+        def time() -> float:
+            return now[0]
+
+    monkeypatch.setattr("core.store.time", Clock)
+    store.mark_watched(TEA, "1")
+    store.mark_watched(TEA, "2")
+    store.add_moment(TEA, "2", 190, frame(tmp_path, "tea"))
+    v = QuickHistoryView(ctx)
+    v.resize(1280, 700)
+    v.show()
+    v.model.today = lambda: TODAY
+    try:
+        v.refresh()
+        assert v.errors() == []
+        assert pump(lambda: "Kept a moment" in drawn(v, "timeline") and "Finished the show" in drawn(v, "timeline"))
+        words = drawn(v, "timeline")
+        assert words.index("Finished the show") < words.index("Kept a moment")   # same day, newest first
+        rows = [(r.what, r.time) for r in v.timeline.items if r.anime_id == TEA
+                and r.what in ("Finished the show", "Kept a moment")]
+        assert rows == [("Finished the show", "10:30 PM"), ("Kept a moment", "10:30 PM")]
+    finally:
+        v.close()
+        v.deleteLater()
 
 
 def test_a_moments_frame_is_read_from_this_mac(ctx, view):

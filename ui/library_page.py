@@ -55,6 +55,8 @@ def moment_text(m: Moment) -> str:
         return "Started rewatching it" + (f" (time {int(m.detail) + 1})" if m.detail.isdigit() and int(m.detail) > 1 else "")
     if m.kind == "rated":
         return f"Rated it {stars(int(m.detail))}" if m.detail.isdigit() else "Rated it"
+    if m.kind == "finished":
+        return "Finished the show"
     return m.kind
 
 
